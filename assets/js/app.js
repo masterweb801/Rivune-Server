@@ -693,8 +693,14 @@
       if(excluded.length)params.set('exclude',excluded.join(','));
       const response=await fetch('api-shuffle.php?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
       if(!response.ok)throw new Error('Random request failed (HTTP '+response.status+')');
-      const data=await response.json();
-      const selected=Array.isArray(data.tracks)?data.tracks[0]:null;
+      let data=await response.json();
+      let selected=Array.isArray(data.tracks)?data.tracks[0]:null;
+      if(!selected&&excluded.length){
+        const retryParams=new URLSearchParams({mode:'random'});
+        if(currentId!=null)retryParams.set('exclude',String(currentId));
+        const retryResponse=await fetch('api-shuffle.php?'+retryParams.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
+        if(retryResponse.ok){data=await retryResponse.json();selected=Array.isArray(data.tracks)?data.tracks[0]:null;}
+      }
       if(!selected)return;
       playbackMode='shuffle';shuffled=true;
       playTrack(selected);sync();
