@@ -160,8 +160,12 @@
     }else{element.append(icon('music',22));}
   }
 
-  function shuffledCopy(items){
-    const result=items.slice();
+  function shuffledCopy(items,excludedId=null){
+    const result=[];
+    for(const item of items){
+      if(excludedId!==null&&String(item.id)===String(excludedId))continue;
+      result.push(item);
+    }
     for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}
     return result;
   }
@@ -368,13 +372,14 @@
   async function ensureFullLibrary(){
     if(fullLibraryLoaded)return;
     const activeId=queue[current]?.id==null?null:String(queue[current].id);
-    const allTracks=[];
-    const known=new Set();
-    let nextPage=1,total=libraryTotal,more=true;
-    // api.php is paginated (50 by default, 100 max). Fetch every page before
-    // marking the library complete so Shuffle never silently uses page one only.
+    // Reuse pages already loaded by the visible library. Random/Shuffle should
+    // fetch only the missing catalogue pages, not download page one again.
+    const allTracks=tracks.slice();
+    const known=new Set(allTracks.map(track=>String(track.id)));
+    const pageSize=50;
+    let nextPage=Math.floor(allTracks.length/pageSize)+1,total=libraryTotal,more=allTracks.length<total;
     while(more){
-      const params=new URLSearchParams({page:String(nextPage),limit:'100',sort:sortMode});
+      const params=new URLSearchParams({page:String(nextPage),limit:String(pageSize),sort:sortMode});
       const response=await fetch('api.php?'+params.toString(),{headers:{Accept:'application/json'}});
       if(!response.ok)throw new Error('Could not load full library (page '+nextPage+')');
       const data=await response.json();
@@ -388,10 +393,8 @@
     }
     const stillActive=activeId===null?-1:allTracks.findIndex(t=>String(t.id)===activeId);
     tracks=allTracks;
-    queue=[...allTracks];
+    queue=allTracks.slice();
     current=stillActive;
-    // Keep the visible list lazy-loaded. Only the playback catalogue/queue
-    // becomes complete; displayTracks remains the pages already rendered.
     libraryTotal=total;
     fullLibraryLoaded=true;
     if(nativeMode){sendNative('libraryChanged',{tracks:tracks.map(track=>({...track}))});publishQueue();}
@@ -549,7 +552,7 @@
   function playTrack(t){
     resetPlaybackRecovery(t.id);
     resetListenTracker(t.id,0);
-    if(shuffled){queue=[t,...shuffledCopy(tracks.filter(x=>x.id!==t.id))];current=0;}
+    if(shuffled){queue=[t,...shuffledCopy(tracks,t.id)];current=0;}
     else{queue=[...tracks];if(!queue.some(x=>String(x.id)===String(t.id)))queue.unshift(t);current=queue.findIndex(x=>String(x.id)===String(t.id));}
     if(nativeMode){
       nativePlaybackState={...(nativePlaybackState||{}),isPlaying:true,positionMs:0};
@@ -597,7 +600,7 @@
     playbackMode=nextMode;
     shuffled=playbackMode==='shuffle';
     if(playbackMode==='shuffle'){
-      const rest=shuffledCopy(tracks.filter(track=>!now||String(track.id)!==String(now.id)));
+      const rest=shuffledCopy(tracks,now?.id??null);
       queue=now?[now,...rest]:rest;
       current=now?0:-1;
     }else{
@@ -612,16 +615,21 @@
     sync();
   }
   async function playRandom(){
-    if(!fullLibraryLoaded){try{await ensureFullLibrary();}catch(error){return;}}
+    if(!fullLibraryLoaded){try{await ensureFullLibrary();}catch(error){console.warn('Random play unavailable',error);return;}}
     if(!tracks.length)return;
-    let choices=tracks;if(tracks.length>1&&queue[current])choices=tracks.filter(t=>String(t.id)!==String(queue[current].id));
+    const currentId=queue[current]?.id;
+    let selectedIndex=Math.floor(Math.random()*tracks.length);
+    if(tracks.length>1&&currentId!=null){
+      while(String(tracks[selectedIndex].id)===String(currentId)){
+        selectedIndex=Math.floor(Math.random()*tracks.length);
+      }
+    }
     playbackMode='shuffle';shuffled=true;
     if(nativeMode){
       sendNative('repeatModeChanged',{mode:'shuffle'});
       sendNative('shuffleChanged',{enabled:true});
     }
-    const selected=choices[Math.floor(Math.random()*choices.length)];
-    playTrack(selected);
+    playTrack(tracks[selectedIndex]);
     sync();publishQueue();
   }
   function seekTo(value){
