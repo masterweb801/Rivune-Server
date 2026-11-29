@@ -138,7 +138,11 @@ Position updates around 500–1000 ms while playing are sufficient for the websi
 - Resolve only same-origin stream URLs from the trusted RIVUNE host. Do not accept arbitrary URLs from JavaScript messages.
 - Use `WebView.post` / the UI thread for WebView callbacks as required by Android.
 
-## 7. Current limitations
+## 7. Native shuffle implementation handoff
+
+The website now sends a one-track shuffle seed to Android and exposes the cursor-based batch API for service-owned shuffle. The Android service must fetch and append future batches independently of the WebView. See [ANDROID_NATIVE_SHUFFLE.md](ANDROID_NATIVE_SHUFFLE.md) for the full API contract, queue lifecycle, state callback requirements, and acceptance tests.
+
+## 8. Current limitations
 
 - This contract does not itself create the Android Media3 service, notification, lock-screen controls, Bluetooth handling, audio focus, or headset event handling. Those remain Android responsibilities.
 - The website bridge is optional and browser fallback remains intact.
