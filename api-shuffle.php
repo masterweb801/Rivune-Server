@@ -34,28 +34,26 @@ try {
     exit;
   }
 
-  $baseSql = 'SELECT t.id,t.title,t.artist,t.album,t.original_name,t.created_at,0 AS play_count
-              FROM tracks t WHERE t.id >= ?';
-  $excludeSql = '';
-  if ($excluded) {
-    $excludeSql = ' AND t.id NOT IN (' . implode(',', array_fill(0, count($excluded), '?')) . ')';
-  }
-  $seek = $pdo->prepare($baseSql . $excludeSql . ' ORDER BY t.id ASC LIMIT 1');
-  $wrap = $pdo->prepare('SELECT t.id,t.title,t.artist,t.album,t.original_name,t.created_at,0 AS play_count
-                         FROM tracks t WHERE 1=1' .
-                         ($excluded ? ' AND t.id NOT IN (' . implode(',', array_fill(0, count($excluded), '?')) . ')' : '') .
-                         ' ORDER BY t.id ASC LIMIT 1');
-
   $selected = [];
   $selectedIds = $excluded;
   $maxAttempts = max(12, $limit * 8);
   for ($attempt = 0; $attempt < $maxAttempts && count($selected) < $limit; $attempt++) {
     $target = random_int((int)$stats['min_id'], (int)$stats['max_id']);
-    $params = array_merge([$target], $selectedIds);
-    $seek->execute($params);
+    $notInSql = $selectedIds
+      ? ' AND t.id NOT IN (' . implode(',', array_fill(0, count($selectedIds), '?')) . ')'
+      : '';
+    $seek = $pdo->prepare(
+      'SELECT t.id,t.title,t.artist,t.album,t.original_name,t.created_at,0 AS play_count
+       FROM tracks t WHERE t.id >= ?' . $notInSql . ' ORDER BY t.id ASC LIMIT 1'
+    );
+    $seek->execute(array_merge([$target], $selectedIds));
     $row = $seek->fetch();
 
     if (!$row) {
+      $wrap = $pdo->prepare(
+        'SELECT t.id,t.title,t.artist,t.album,t.original_name,t.created_at,0 AS play_count
+         FROM tracks t WHERE 1=1' . $notInSql . ' ORDER BY t.id ASC LIMIT 1'
+      );
       $wrap->execute($selectedIds);
       $row = $wrap->fetch();
     }
