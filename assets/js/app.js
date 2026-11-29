@@ -591,15 +591,27 @@
   function playTrack(t){
     resetPlaybackRecovery(t.id);
     resetListenTracker(t.id,0);
-    if(shuffled&&!nativeMode){
+    if(shuffled){
       if(!remoteShuffleSeen.has(String(t.id)))remoteShuffleSeen.add(String(t.id));
       queue=[t];current=0;
-      appendRemoteShuffleBatch();
-    }else if(shuffled){queue=[t,...shuffledCopy(tracks,t.id)];current=0;}
-    else{queue=[...tracks];if(!queue.some(x=>String(x.id)===String(t.id)))queue.unshift(t);current=queue.findIndex(x=>String(x.id)===String(t.id));}
+      remoteShuffleStart=Number(t.id)||0;
+      remoteShuffleCursor=Number(t.id)||0;
+      remoteShuffleWrapped=false;
+      remoteShuffleCycleComplete=false;
+      if(!nativeMode)appendRemoteShuffleBatch();
+    }else{
+      queue=[...tracks];
+      if(!queue.some(x=>String(x.id)===String(t.id)))queue.unshift(t);
+      current=queue.findIndex(x=>String(x.id)===String(t.id));
+    }
     if(nativeMode){
       nativePlaybackState={...(nativePlaybackState||{}),isPlaying:true,positionMs:0};
-      sendNative('playTrack',{track:{...t},queueTrackIds:queue.map(x=>Number(x.id)),currentIndex:current});
+      sendNative('playTrack',{
+        track:{...t},
+        queueTrackIds:queue.map(x=>Number(x.id)),
+        currentIndex:current,
+        shuffleSession:shuffled?{enabled:true,start_id:remoteShuffleStart,cursor:remoteShuffleCursor,wrapped:false}:{enabled:false}
+      });
       sync();updateTimeline();publishQueue();return;
     }
     isBuffering=true;playbackRecovery.lastStablePosition=0;
@@ -670,17 +682,26 @@
   async function cyclePlaybackMode(){
     const modes=['loop-all','loop-one','shuffle'];
     const nextMode=modes[(modes.indexOf(playbackMode)+1)%modes.length];
-    if(nextMode==='shuffle'&&nativeMode&&!fullLibraryLoaded){
-      try{await ensureFullLibrary();}catch(error){console.warn('Native full-library shuffle unavailable',error);return;}
-    }
     const now=queue[current]||null;
     playbackMode=nextMode;
     shuffled=playbackMode==='shuffle';
     if(playbackMode==='shuffle'){
       if(nativeMode){
-        const rest=shuffledCopy(tracks,now?.id??null);
-        queue=now?[now,...rest]:rest;
-        current=now?0:-1;
+        if(!now){
+          queue=[];current=-1;
+          sendNative('repeatModeChanged',{mode:'shuffle'});
+          sendNative('shuffleChanged',{enabled:true});
+          publishQueue();
+          playRandom();
+          sync();
+          return;
+        }
+        queue=[now];current=0;
+        remoteShuffleStart=Number(now.id)||0;
+        remoteShuffleCursor=Number(now.id)||0;
+        remoteShuffleWrapped=false;
+        remoteShuffleCycleComplete=false;
+        remoteShuffleSeen=new Set([String(now.id)]);
       }else{
         remoteShuffleSeen=new Set(now?[String(now.id)]:[]);
         remoteShuffleStart=now?Number(now.id):0;
@@ -705,16 +726,6 @@
     sync();
   }
   async function playRandom(){
-    if(nativeMode){
-      if(!fullLibraryLoaded){try{await ensureFullLibrary();}catch(error){console.warn('Native random play unavailable',error);return;}}
-      if(!tracks.length)return;
-      const currentId=queue[current]?.id;
-      let selectedIndex=Math.floor(Math.random()*tracks.length);
-      if(tracks.length>1&&currentId!=null){while(String(tracks[selectedIndex].id)===String(currentId))selectedIndex=Math.floor(Math.random()*tracks.length);}
-      playbackMode='shuffle';shuffled=true;
-      sendNative('repeatModeChanged',{mode:'shuffle'});sendNative('shuffleChanged',{enabled:true});
-      playTrack(tracks[selectedIndex]);sync();publishQueue();return;
-    }
     try{
       const excluded=Array.from(remoteShuffleSeen).slice(-100);
       const currentId=queue[current]?.id;
@@ -733,6 +744,10 @@
       remoteShuffleCycleComplete=false;
       remoteShuffleSeen=new Set([String(selected.id)]);
       playbackMode='shuffle';shuffled=true;
+      if(nativeMode){
+        sendNative('repeatModeChanged',{mode:'shuffle'});
+        sendNative('shuffleChanged',{enabled:true});
+      }
       playTrack(selected);sync();
     }catch(error){console.warn('RIVUNE random play unavailable:',error);$('library-status').textContent='Could not choose a random song. Please try again.';}
   }
