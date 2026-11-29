@@ -194,7 +194,7 @@
   // Virtual library window: keep only nearby track cards in the DOM.
   let virtualBaseTop=null,virtualStartRow=-1,virtualEndRow=-1,virtualColumns=0,virtualFrame=0;
   // Remote shuffle keeps only small batches of track metadata in the browser.
-  let remoteShuffleSeen=new Set(),remoteShuffleRequest=null;
+  let remoteShuffleSeen=new Set(),remoteShuffleRequest=null,remoteShuffleStart=0,remoteShuffleCursor=0,remoteShuffleWrapped=false,remoteShuffleCycleComplete=false;
 
   const SEARCH_CACHE_STORAGE_KEY='rivune.search-cache.v1';
   const SEARCH_CACHE_TTL=3*24*60*60*1000;
@@ -553,34 +553,28 @@
   }
   async function fetchRemoteShuffleBatch(){
     if(remoteShuffleRequest)return remoteShuffleRequest;
-    if(libraryTotal>0&&remoteShuffleSeen.size>=libraryTotal){
-      const activeId=queue[current]?.id;
-      remoteShuffleSeen=new Set(activeId==null?[]:[String(activeId)]);
-    }
+    if(remoteShuffleCycleComplete)return [];
     const request=(async()=>{
-      const combined=[];
-      const combinedIds=new Set();
-      for(let attempt=0;attempt<5&&combined.length<24;attempt++){
-        if(libraryTotal>0&&remoteShuffleSeen.size>=libraryTotal)break;
-        const excluded=Array.from(remoteShuffleSeen).slice(-100);
-        const params=new URLSearchParams({mode:'batch',limit:'24'});
-        if(excluded.length)params.set('exclude',excluded.join(','));
-        const response=await fetch('api-shuffle.php?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
-        if(!response.ok)throw new Error('Shuffle request failed (HTTP '+response.status+')');
-        const data=await response.json();
-        if(Number.isFinite(Number(data.total)))libraryTotal=Number(data.total);
-        const incoming=Array.isArray(data.tracks)?data.tracks:[];
-        for(const track of incoming){
-          const id=String(track.id);
-          if(remoteShuffleSeen.has(id)||combinedIds.has(id))continue;
-          remoteShuffleSeen.add(id);
-          combinedIds.add(id);
-          combined.push(track);
-        }
-        if(!incoming.length)break;
+      const params=new URLSearchParams({mode:'batch',limit:'24',start:String(remoteShuffleStart),cursor:String(remoteShuffleCursor),wrapped:remoteShuffleWrapped?'1':'0'});
+      const response=await fetch('api-shuffle.php?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
+      if(!response.ok)throw new Error('Shuffle request failed (HTTP '+response.status+')');
+      const data=await response.json();
+      if(Number.isFinite(Number(data.total)))libraryTotal=Number(data.total);
+      const incoming=Array.isArray(data.tracks)?data.tracks:[];
+      const batch=[];
+      for(const track of incoming){
+        const id=String(track.id);
+        if(remoteShuffleSeen.has(id))continue;
+        remoteShuffleSeen.add(id);
+        batch.push(track);
       }
-      for(let i=combined.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[combined[i],combined[j]]=[combined[j],combined[i]];}
-      return combined;
+      if(incoming.length){
+        remoteShuffleCursor=Number(data.cursor)||remoteShuffleCursor;
+        remoteShuffleWrapped=Boolean(data.wrapped);
+      }
+      if(data.cycle_complete)remoteShuffleCycleComplete=true;
+      for(let i=batch.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[batch[i],batch[j]]=[batch[j],batch[i]];}
+      return batch;
     })();
     remoteShuffleRequest=request;
     try{return await request;}
@@ -598,7 +592,7 @@
     resetPlaybackRecovery(t.id);
     resetListenTracker(t.id,0);
     if(shuffled&&!nativeMode){
-      remoteShuffleSeen=new Set([String(t.id)]);
+      if(!remoteShuffleSeen.has(String(t.id)))remoteShuffleSeen.add(String(t.id));
       queue=[t];current=0;
       appendRemoteShuffleBatch();
     }else if(shuffled){queue=[t,...shuffledCopy(tracks,t.id)];current=0;}
@@ -672,9 +666,14 @@
         current=now?0:-1;
       }else{
         remoteShuffleSeen=new Set(now?[String(now.id)]:[]);
+        remoteShuffleStart=now?Number(now.id):0;
+        remoteShuffleCursor=now?Number(now.id):0;
+        remoteShuffleWrapped=false;
+        remoteShuffleCycleComplete=false;
         queue=now?[now]:[];
         current=now?0:-1;
-        appendRemoteShuffleBatch();
+        if(now)appendRemoteShuffleBatch();
+        else playRandom();
       }
     }else{
       queue=[...tracks];
@@ -707,16 +706,15 @@
       if(excluded.length)params.set('exclude',excluded.join(','));
       const response=await fetch('api-shuffle.php?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
       if(!response.ok)throw new Error('Random request failed (HTTP '+response.status+')');
-      let data=await response.json();
+      const data=await response.json();
       if(Number.isFinite(Number(data.total)))libraryTotal=Number(data.total);
-      let selected=Array.isArray(data.tracks)?data.tracks[0]:null;
-      if(!selected&&excluded.length){
-        const retryParams=new URLSearchParams({mode:'random'});
-        if(currentId!=null)retryParams.set('exclude',String(currentId));
-        const retryResponse=await fetch('api-shuffle.php?'+retryParams.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
-        if(retryResponse.ok){data=await retryResponse.json();selected=Array.isArray(data.tracks)?data.tracks[0]:null;}
-      }
+      const selected=Array.isArray(data.tracks)?data.tracks[0]:null;
       if(!selected)return;
+      remoteShuffleStart=Number(data.start_id)||Number(selected.id);
+      remoteShuffleCursor=Number(data.cursor)||Number(selected.id);
+      remoteShuffleWrapped=false;
+      remoteShuffleCycleComplete=false;
+      remoteShuffleSeen=new Set([String(selected.id)]);
       playbackMode='shuffle';shuffled=true;
       playTrack(selected);sync();
     }catch(error){console.warn('RIVUNE random play unavailable:',error);$('library-status').textContent='Could not choose a random song. Please try again.';}
