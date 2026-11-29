@@ -563,6 +563,7 @@
     remoteShuffleRequest=fetch('api-shuffle.php?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'})
       .then(response=>{if(!response.ok)throw new Error('Shuffle request failed (HTTP '+response.status+')');return response.json();})
       .then(data=>{
+        if(Number.isFinite(Number(data.total)))libraryTotal=Number(data.total);
         const incoming=Array.isArray(data.tracks)?data.tracks:[];
         const batch=[];
         for(const track of incoming){const id=String(track.id);if(remoteShuffleSeen.has(id))continue;remoteShuffleSeen.add(id);batch.push(track);}
@@ -694,6 +695,7 @@
       const response=await fetch('api-shuffle.php?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
       if(!response.ok)throw new Error('Random request failed (HTTP '+response.status+')');
       let data=await response.json();
+      if(Number.isFinite(Number(data.total)))libraryTotal=Number(data.total);
       let selected=Array.isArray(data.tracks)?data.tracks[0]:null;
       if(!selected&&excluded.length){
         const retryParams=new URLSearchParams({mode:'random'});
