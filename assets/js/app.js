@@ -187,6 +187,8 @@
   }
   function publishQueue(){sendNative('queueChanged',snapshot());}
   let page=1,hasMore=false,loadingPage=false,searchTimer=null,searchQuery='',searchDirty=false,sortMode='popular',libraryTotal=0,fullLibraryLoaded=false,requestSequence=0,activeRequestController=null,activeRequestQuery='',lastFetchedQuery='',hasFetchedDefaultPage=false;
+  // Virtual library window: keep only nearby track cards in the DOM.
+  let virtualBaseTop=null,virtualStartRow=-1,virtualEndRow=-1,virtualColumns=0,virtualFrame=0;
 
   const SEARCH_CACHE_STORAGE_KEY='rivune.search-cache.v1';
   const SEARCH_CACHE_TTL=3*24*60*60*1000;
@@ -227,17 +229,87 @@
     }
   }
   function skeletonRows(count=5){list.innerHTML=Array.from({length:count},()=>'<div class="skeleton-row" aria-hidden="true"><span></span><div><i></i><b></b></div></div>').join('');}
-  function render(){
+  function createTrackRow(t,index){
+    const row=document.createElement('button');
+    row.type='button';
+    row.dataset.trackId=String(t.id);
+    row.setAttribute('aria-posinset',String(index+1));
+    row.setAttribute('aria-setsize',String(displayTracks.length));
+    row.className='track';
+    const art=document.createElement('span');
+    art.className='track-art';
+    setArtwork(art,t.artwork_url,(t.title||'Track')+' artwork');
+    const info=document.createElement('span');
+    info.className='track-meta';
+    const title=document.createElement('strong');
+    title.textContent=String(t.title||'Untitled');
+    const sub=document.createElement('small');
+    sub.textContent=String(t.artist||'Unknown artist')+' · '+String(t.album||'Unknown album');
+    const play=document.createElement('span');
+    play.className='track-play';
+    play.append(icon('play',17));
+    info.append(title,sub);
+    row.append(art,info,play);
+    row.addEventListener('click',()=>playTrack(t));
+    return row;
+  }
+  function renderVirtualWindow(force=false){
     const shown=displayTracks;
-    $('count').textContent=(searchQuery?libraryTotal:libraryTotal)+' '+(libraryTotal===1?'track':'tracks');list.replaceChildren();
-    if(!shown.length){const p=document.createElement('p');p.className='empty';p.textContent=searchQuery?'No tracks match your search.':(libraryTotal?'No songs loaded yet.':'The library is empty for now. Check back soon.');list.append(p);return;}
-    shown.forEach(t=>{
-      const row=document.createElement('button');row.type='button';row.dataset.trackId=String(t.id);row.className='track'+(queue[current]?.id===t.id?' active':'');
-      const art=document.createElement('span');art.className='track-art';setArtwork(art,t.artwork_url,(t.title||'Track')+' artwork');
-      const info=document.createElement('span');info.className='track-meta';const title=document.createElement('strong');title.textContent=String(t.title||'Untitled');
-      const sub=document.createElement('small');sub.textContent=String(t.artist||'Unknown artist')+' · '+String(t.album||'Unknown album');
-      const play=document.createElement('span');play.className='track-play';play.append(icon('play',17));info.append(title,sub);row.append(art,info,play);row.addEventListener('click',()=>playTrack(t));list.append(row);
-    });
+    if(!shown.length)return;
+    if(virtualBaseTop===null)virtualBaseTop=list.getBoundingClientRect().top+window.scrollY;
+    const columns=window.matchMedia('(min-width: 900px)').matches?2:1;
+    const rowHeight=columns===2?80:(window.matchMedia('(max-width: 500px)').matches?64:70);
+    const rowGap=columns===2?10:6;
+    const rowPitch=rowHeight+rowGap;
+    const totalRows=Math.ceil(shown.length/columns);
+    const viewportTop=Math.max(0,window.scrollY-virtualBaseTop);
+    const viewportBottom=viewportTop+Math.max(window.innerHeight,320);
+    const overscanRows=6;
+    let startRow=Math.max(0,Math.floor(viewportTop/rowPitch)-overscanRows);
+    if(startRow>=totalRows)startRow=Math.max(0,totalRows-Math.ceil(window.innerHeight/rowPitch)-overscanRows);
+    const endRow=Math.min(totalRows,Math.max(startRow+1,Math.ceil(viewportBottom/rowPitch)+overscanRows));
+    if(!force&&startRow===virtualStartRow&&endRow===virtualEndRow&&columns===virtualColumns)return;
+    virtualStartRow=startRow;
+    virtualEndRow=endRow;
+    virtualColumns=columns;
+    const fragment=document.createDocumentFragment();
+    const topHeight=startRow>0?Math.max(0,startRow*rowPitch-rowGap):0;
+    if(topHeight>0){
+      const spacer=document.createElement('div');
+      spacer.className='track-virtual-spacer';
+      spacer.setAttribute('aria-hidden','true');
+      spacer.style.height=topHeight+'px';
+      fragment.append(spacer);
+    }
+    const firstIndex=startRow*columns;
+    const lastIndex=Math.min(shown.length,endRow*columns);
+    for(let index=firstIndex;index<lastIndex;index++)fragment.append(createTrackRow(shown[index],index));
+    const remainingRows=totalRows-endRow;
+    const bottomHeight=remainingRows>0?Math.max(0,remainingRows*rowPitch-rowGap):0;
+    if(bottomHeight>0){
+      const spacer=document.createElement('div');
+      spacer.className='track-virtual-spacer';
+      spacer.setAttribute('aria-hidden','true');
+      spacer.style.height=bottomHeight+'px';
+      fragment.append(spacer);
+    }
+    list.replaceChildren(fragment);
+    updateActiveTrack();
+  }
+  function render(){
+    $('count').textContent=libraryTotal+' '+(libraryTotal===1?'track':'tracks');
+    if(!displayTracks.length){
+      list.replaceChildren();
+      virtualStartRow=-1;
+      virtualEndRow=-1;
+      virtualColumns=0;
+      const p=document.createElement('p');
+      p.className='empty';
+      p.textContent=searchQuery?'No tracks match your search.':(libraryTotal?'No songs loaded yet.':'The library is empty for now. Check back soon.');
+      list.append(p);
+      return;
+    }
+    renderVirtualWindow(true);
   }
   async function fetchPage({reset=false}={}){
     // A new search must supersede an older library request, even if the
@@ -252,7 +324,7 @@
     const controller=new AbortController();
     activeRequestController=controller;
     loadingPage=true;$('load-more').hidden=true;
-    if(reset){page=1;hasMore=false;displayTracks=[];if(!searchQuery)tracks=[];skeletonRows(6);}else $('library-status').textContent='Loading more songs…';
+    if(reset){page=1;hasMore=false;displayTracks=[];virtualBaseTop=null;virtualStartRow=-1;virtualEndRow=-1;virtualColumns=0;if(!searchQuery)tracks=[];skeletonRows(6);}else $('library-status').textContent='Loading more songs…';
     const requestedQuery=searchQuery;
     activeRequestQuery=requestedQuery;
     try{
@@ -649,6 +721,18 @@
   $('load-more').addEventListener('click',()=>fetchPage());
   const sentinel=$('load-more-sentinel');
   if('IntersectionObserver' in window){const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)&&hasMore&&!loadingPage)fetchPage();},{rootMargin:'700px 0px'});observer.observe(sentinel);}
+  function scheduleVirtualRender(){
+    if(virtualFrame)return;
+    virtualFrame=requestAnimationFrame(()=>{
+      virtualFrame=0;
+      renderVirtualWindow();
+    });
+  }
+  window.addEventListener('scroll',scheduleVirtualRender,{passive:true});
+  window.addEventListener('resize',()=>{
+    virtualBaseTop=list.getBoundingClientRect().top+window.scrollY;
+    renderVirtualWindow(true);
+  },{passive:true});
   $('toggle').addEventListener('click',togglePlayback);$('expanded-toggle').addEventListener('click',togglePlayback);
   $('next').addEventListener('click',next);$('expanded-next').addEventListener('click',next);
   $('prev').addEventListener('click',previous);$('expanded-prev').addEventListener('click',previous);
