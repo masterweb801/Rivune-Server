@@ -26,14 +26,20 @@ try {
 
   if ($mode === 'random') {
     $pivot = random_int((int)$stats['min_id'], (int)$stats['max_id']);
+    $avoidId = max(0, (int)($_GET['avoid'] ?? 0));
     $stmt = $pdo->prepare(
-      'SELECT id FROM tracks WHERE id >= ? ORDER BY id ASC LIMIT 1'
+      'SELECT id FROM tracks WHERE id >= ? AND id <> ? ORDER BY id ASC LIMIT 1'
     );
-    $stmt->execute([$pivot]);
+    $stmt->execute([$pivot, $avoidId]);
     $startId = (int)$stmt->fetchColumn();
     if ($startId <= 0) {
-      $startId = (int)$stats['min_id'];
+      $stmt = $pdo->prepare(
+        'SELECT id FROM tracks WHERE id <> ? ORDER BY id ASC LIMIT 1'
+      );
+      $stmt->execute([$avoidId]);
+      $startId = (int)$stmt->fetchColumn();
     }
+    if ($startId <= 0) $startId = (int)$stats['min_id'];
     $cursor = $startId;
     $wrapped = false;
   } else {
