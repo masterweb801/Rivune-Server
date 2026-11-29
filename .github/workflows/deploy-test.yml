@@ -1,0 +1,41 @@
+name: Deploy RIVUNE Test Site to InfinityFree
+
+on:
+  push:
+    branches:
+      - dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rivune-infinityfree-test
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: FTP deployment
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out dev
+        uses: actions/checkout@v4
+
+      - name: Deploy RIVUNE application files
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.INFINITYFREE_FTP_SERVER }}
+          username: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
+          password: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
+          protocol: ftp
+          port: 21
+          local-dir: ./
+          server-dir: /testrivune.page.gd/htdocs/
+          dangerous-clean-slate: false
+          exclude: |
+            **/.git*
+            **/.github/**
+            **/README.md
+            api/**
+            **/api/**
+            storage/**
+            **/storage/**
