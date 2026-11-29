@@ -255,13 +255,7 @@
   }
   function renderVirtualWindow(force=false){
     const shown=displayTracks;
-    if(!shown.length){
-      list.replaceChildren();
-      virtualStartRow=-1;
-      virtualEndRow=-1;
-      virtualColumns=0;
-      return;
-    }
+    if(!shown.length)return;
     if(virtualBaseTop===null)virtualBaseTop=list.getBoundingClientRect().top+window.scrollY;
     const columns=window.matchMedia('(min-width: 900px)').matches?2:1;
     const rowHeight=columns===2?80:(window.matchMedia('(max-width: 500px)').matches?64:70);
@@ -304,13 +298,18 @@
   }
   function render(){
     $('count').textContent=libraryTotal+' '+(libraryTotal===1?'track':'tracks');
-    renderVirtualWindow(true);
     if(!displayTracks.length){
+      list.replaceChildren();
+      virtualStartRow=-1;
+      virtualEndRow=-1;
+      virtualColumns=0;
       const p=document.createElement('p');
       p.className='empty';
       p.textContent=searchQuery?'No tracks match your search.':(libraryTotal?'No songs loaded yet.':'The library is empty for now. Check back soon.');
       list.append(p);
+      return;
     }
+    renderVirtualWindow(true);
   }
   async function fetchPage({reset=false}={}){
     // A new search must supersede an older library request, even if the
