@@ -557,21 +557,34 @@
       const activeId=queue[current]?.id;
       remoteShuffleSeen=new Set(activeId==null?[]:[String(activeId)]);
     }
-    const excluded=Array.from(remoteShuffleSeen).slice(-100);
-    const params=new URLSearchParams({mode:'batch',limit:'24'});
-    if(excluded.length)params.set('exclude',excluded.join(','));
-    remoteShuffleRequest=fetch('api-shuffle.php?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'})
-      .then(response=>{if(!response.ok)throw new Error('Shuffle request failed (HTTP '+response.status+')');return response.json();})
-      .then(data=>{
+    const request=(async()=>{
+      const combined=[];
+      const combinedIds=new Set();
+      for(let attempt=0;attempt<5&&combined.length<24;attempt++){
+        if(libraryTotal>0&&remoteShuffleSeen.size>=libraryTotal)break;
+        const excluded=Array.from(remoteShuffleSeen).slice(-100);
+        const params=new URLSearchParams({mode:'batch',limit:'24'});
+        if(excluded.length)params.set('exclude',excluded.join(','));
+        const response=await fetch('api-shuffle.php?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
+        if(!response.ok)throw new Error('Shuffle request failed (HTTP '+response.status+')');
+        const data=await response.json();
         if(Number.isFinite(Number(data.total)))libraryTotal=Number(data.total);
         const incoming=Array.isArray(data.tracks)?data.tracks:[];
-        const batch=[];
-        for(const track of incoming){const id=String(track.id);if(remoteShuffleSeen.has(id))continue;remoteShuffleSeen.add(id);batch.push(track);}
-        for(let i=batch.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[batch[i],batch[j]]=[batch[j],batch[i]];}
-        return batch;
-      })
-      .finally(()=>{remoteShuffleRequest=null;});
-    return remoteShuffleRequest;
+        for(const track of incoming){
+          const id=String(track.id);
+          if(remoteShuffleSeen.has(id)||combinedIds.has(id))continue;
+          remoteShuffleSeen.add(id);
+          combinedIds.add(id);
+          combined.push(track);
+        }
+        if(!incoming.length)break;
+      }
+      for(let i=combined.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[combined[i],combined[j]]=[combined[j],combined[i]];}
+      return combined;
+    })();
+    remoteShuffleRequest=request;
+    try{return await request;}
+    finally{if(remoteShuffleRequest===request)remoteShuffleRequest=null;}
   }
   function appendRemoteShuffleBatch(){
     fetchRemoteShuffleBatch().then(batch=>{
