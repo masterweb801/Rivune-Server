@@ -32,6 +32,8 @@ jobs:
           server-dir: /rivune.page.gd/htdocs/
           dangerous-clean-slate: false
           exclude: |
+            **/.git/**
+            .git/**
             **/.git*
             **/.github/**
             **/README.md
@@ -39,3 +41,5 @@ jobs:
             **/api/**
             storage/**
             **/storage/**
+            docs/**
+            **/docs/**
