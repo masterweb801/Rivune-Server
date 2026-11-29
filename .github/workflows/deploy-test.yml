@@ -36,12 +36,14 @@ jobs:
           username = os.environ["FTP_USERNAME"]
           password = os.environ["FTP_PASSWORD"]
           remote_dir = "/testrivune.page.gd/htdocs/"
+          marker_name = ".rivune-test-bootstrap-complete"
 
           ftp = ftplib.FTP(server, timeout=30)
           ftp.login(username, password)
           ftp.cwd(remote_dir)
 
           entries = {PurePosixPath(item.rstrip("/")).name for item in ftp.nlst()}
+          marker_exists = marker_name in entries
 
           def directory_exists(name):
               try:
@@ -56,26 +58,9 @@ jobs:
                       pass
                   return False
 
-          api_exists = "api" in entries and directory_exists("api")
-          storage_exists = "storage" in entries and directory_exists("storage")
-          install_exists = "install.php" in entries
-
-          missing = [
-              name for name, exists in (
-                  ("api/", api_exists),
-                  ("storage/", storage_exists),
-                  ("install.php", install_exists),
-              ) if not exists
-          ]
-
-          if missing:
-              print("Initial setup required; missing remote paths: " + ", ".join(missing))
-              exclude = """**/.git*
-          **/.github/**
-          **/README.md"""
-              bootstrap = "true"
-          else:
-              print("Remote setup is present. Protected paths will be excluded.")
+          if marker_exists:
+              print("Initial setup marker found. API and storage are permanently protected.")
+              initialize_marker = "false"
               exclude = """**/.git*
           **/.github/**
           **/README.md
@@ -87,10 +72,41 @@ jobs:
           **/storage/**
           install.php
           **/install.php"""
-              bootstrap = "false"
+          else:
+              api_exists = "api" in entries and directory_exists("api")
+              storage_exists = "storage" in entries and directory_exists("storage")
+              install_exists = "install.php" in entries
+
+              missing = [
+                  name for name, exists in (
+                      ("api/", api_exists),
+                      ("storage/", storage_exists),
+                      ("install.php", install_exists),
+                  ) if not exists
+              ]
+
+              initialize_marker = "true"
+              if missing:
+                  print("Initial full deployment required; missing: " + ", ".join(missing))
+                  exclude = """**/.git*
+          **/.github/**
+          **/README.md"""
+              else:
+                  print("Required remote paths already exist. Protecting them from this deployment onward.")
+                  exclude = """**/.git*
+          **/.github/**
+          **/README.md
+          api/**
+          api/
+          **/api/**
+          storage/**
+          storage/
+          **/storage/**
+          install.php
+          **/install.php"""
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"bootstrap={bootstrap}\n")
+              output.write(f"initialize_marker={initialize_marker}\n")
               output.write("exclude<<EOF\n" + exclude + "\nEOF\n")
 
           ftp.quit()
@@ -108,3 +124,26 @@ jobs:
           server-dir: /testrivune.page.gd/htdocs/
           dangerous-clean-slate: false
           exclude: ${{ steps.remote-check.outputs.exclude }}
+
+      - name: Permanently mark protected directories after successful deployment
+        if: steps.remote-check.outputs.initialize_marker == 'true'
+        env:
+          FTP_SERVER: ${{ secrets.INFINITYFREE_FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
+        run: |
+          python3 <<'PY'
+          import ftplib
+          import io
+          import os
+
+          ftp = ftplib.FTP(os.environ["FTP_SERVER"], timeout=30)
+          ftp.login(os.environ["FTP_USERNAME"], os.environ["FTP_PASSWORD"])
+          ftp.cwd("/testrivune.page.gd/htdocs/")
+          ftp.storbinary(
+              "STOR .rivune-test-bootstrap-complete",
+              io.BytesIO(b"RIVUNE test deployment initialized. API, storage and install.php are protected.\n")
+          )
+          ftp.quit()
+          print("Protected-path marker created.")
+          PY
