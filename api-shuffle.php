@@ -17,49 +17,79 @@ try {
   }
 
   $limit = $mode === 'random' ? 1 : max(1, min(24, (int)($_GET['limit'] ?? 24)));
-  $rawExcluded = explode(',', substr((string)($_GET['exclude'] ?? ''), 0, 2000));
-  $excluded = [];
-  foreach (array_slice($rawExcluded, 0, 100) as $value) {
-    if (ctype_digit($value)) {
-      $id = (int)$value;
-      if ($id > 0) $excluded[$id] = $id;
-    }
-  }
-  $excluded = array_values($excluded);
-
   $stats = $pdo->query('SELECT COUNT(*) AS total, MIN(id) AS min_id, MAX(id) AS max_id FROM tracks')->fetch();
   $total = (int)($stats['total'] ?? 0);
   if ($total === 0) {
-    echo json_encode(['tracks' => [], 'total' => 0, 'has_more' => false]);
+    echo json_encode(['tracks' => [], 'total' => 0, 'cycle_complete' => true]);
     exit;
   }
 
-  $selected = [];
-  $selectedIds = $excluded;
-  $target = random_int((int)$stats['min_id'], (int)$stats['max_id']);
-  $notInSql = $selectedIds
-    ? ' AND t.id NOT IN (' . implode(',', array_fill(0, count($selectedIds), '?')) . ')'
-    : '';
-  $selectSql = 'SELECT t.id,t.title,t.artist,t.album,t.original_name,t.created_at,0 AS play_count
-                FROM tracks t WHERE t.id >= ?' . $notInSql . ' ORDER BY t.id ASC LIMIT ' . $limit;
-  $stmt = $pdo->prepare($selectSql);
-  $stmt->execute(array_merge([$target], $selectedIds));
-  $selected = $stmt->fetchAll();
-
-  if (count($selected) < $limit) {
-    foreach ($selected as $row) $selectedIds[] = (int)$row['id'];
-    $wrapNotInSql = $selectedIds
-      ? ' AND t.id NOT IN (' . implode(',', array_fill(0, count($selectedIds), '?')) . ')'
-      : '';
-    $wrap = $pdo->prepare(
-      'SELECT t.id,t.title,t.artist,t.album,t.original_name,t.created_at,0 AS play_count
-       FROM tracks t WHERE 1=1' . $wrapNotInSql . ' ORDER BY t.id ASC LIMIT ' . ($limit - count($selected))
+  if ($mode === 'random') {
+    $pivot = random_int((int)$stats['min_id'], (int)$stats['max_id']);
+    $stmt = $pdo->prepare(
+      'SELECT id FROM tracks WHERE id >= ? ORDER BY id ASC LIMIT 1'
     );
-    $wrap->execute($selectedIds);
-    $selected = array_merge($selected, $wrap->fetchAll());
+    $stmt->execute([$pivot]);
+    $startId = (int)$stmt->fetchColumn();
+    if ($startId <= 0) {
+      $startId = (int)$stats['min_id'];
+    }
+    $cursor = $startId;
+    $wrapped = false;
+  } else {
+    $startId = max(1, (int)($_GET['start'] ?? 0));
+    $cursor = max(0, (int)($_GET['cursor'] ?? 0));
+    $wrapped = (string)($_GET['wrapped'] ?? '0') === '1';
+    if ($startId <= 0 || $cursor <= 0) {
+      http_response_code(400);
+      echo json_encode(['error' => 'Shuffle cursor is missing.']);
+      exit;
+    }
   }
 
-  foreach ($selected as &$row) {
+  if ($mode === 'random') {
+    $sql = 'SELECT id,title,artist,album,original_name,created_at,0 AS play_count
+            FROM tracks WHERE id = ? LIMIT 1';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([$startId]);
+    $rows = $stmt->fetchAll();
+    $cycleComplete = false;
+  } else {
+    $rows = [];
+    $nextWrapped = $wrapped;
+
+    if (!$wrapped) {
+      $stmt = $pdo->prepare(
+        'SELECT id,title,artist,album,original_name,created_at,0 AS play_count
+         FROM tracks WHERE id > ? ORDER BY id ASC LIMIT ' . $limit
+      );
+      $stmt->execute([$cursor]);
+      $rows = $stmt->fetchAll();
+
+      if (count($rows) < $limit) {
+        $remaining = $limit - count($rows);
+        $stmt = $pdo->prepare(
+          'SELECT id,title,artist,album,original_name,created_at,0 AS play_count
+           FROM tracks WHERE id < ? ORDER BY id ASC LIMIT ' . $remaining
+        );
+        $stmt->execute([$startId]);
+        $rows = array_merge($rows, $stmt->fetchAll());
+        $nextWrapped = true;
+      }
+    } else {
+      $stmt = $pdo->prepare(
+        'SELECT id,title,artist,album,original_name,created_at,0 AS play_count
+         FROM tracks WHERE id > ? AND id < ? ORDER BY id ASC LIMIT ' . $limit
+      );
+      $stmt->execute([$cursor, $startId]);
+      $rows = $stmt->fetchAll();
+    }
+
+    $wrapped = $nextWrapped;
+    $cycleComplete = count($rows) === 0;
+  }
+
+  foreach ($rows as &$row) {
     $id = (int)$row['id'];
     $row['id'] = $id;
     $row['play_count'] = 0;
@@ -79,13 +109,15 @@ try {
       : null;
   }
   unset($row);
-  $selectedCount = count($selected);
-  
 
+  $lastId = $rows ? (int)$rows[count($rows) - 1]['id'] : $cursor;
   echo json_encode([
-    'tracks' => $selected,
+    'tracks' => $rows,
     'total' => $total,
-    'has_more' => $selectedCount > 0 && count($excluded) + $selectedCount < $total
+    'start_id' => $startId,
+    'cursor' => $lastId,
+    'wrapped' => $wrapped,
+    'cycle_complete' => $cycleComplete
   ], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 } catch (Throwable $e) {
   http_response_code(500);
