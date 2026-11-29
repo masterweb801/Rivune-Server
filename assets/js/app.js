@@ -178,6 +178,12 @@
       currentTrackId:t?Number(t.id):null,currentIndex:current,
       shuffleEnabled:shuffled,
       repeatMode:playbackMode,
+      shuffleSession:shuffled?{
+        enabled:true,
+        start_id:Number(remoteShuffleStart)||Number(t?.id)||0,
+        cursor:Number(remoteShuffleCursor)||Number(t?.id)||0,
+        wrapped:!!remoteShuffleWrapped
+      }:{enabled:false},
       isPlaying:nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused,
       positionMs:nativeMode?Number(nativePlaybackState?.positionMs||0):Math.round((audio.currentTime||0)*1000),
       durationMs:nativeMode?Number(nativePlaybackState?.durationMs||0):Math.round((audio.duration||0)*1000),
@@ -195,6 +201,7 @@
   let virtualBaseTop=null,virtualStartRow=-1,virtualEndRow=-1,virtualColumns=0,virtualFrame=0;
   // Remote shuffle keeps only small batches of track metadata in the browser.
   let remoteShuffleSeen=new Set(),remoteShuffleRequest=null,remoteShuffleStart=0,remoteShuffleCursor=0,remoteShuffleWrapped=false,remoteShuffleCycleComplete=false;
+  const nativeTrackCache=new Map();
 
   const SEARCH_CACHE_STORAGE_KEY='rivune.search-cache.v1';
   const SEARCH_CACHE_TTL=3*24*60*60*1000;
@@ -787,8 +794,18 @@
     let state=input;
     if(typeof input==='string'){try{state=JSON.parse(input);}catch(_){return false;}}
     if(!state||typeof state!=='object')return false;
+    if(Array.isArray(state.tracks)){
+      for(const track of state.tracks){
+        if(track&&track.id!==undefined&&track.id!==null)nativeTrackCache.set(String(track.id),track);
+      }
+      while(nativeTrackCache.size>120){
+        const oldest=nativeTrackCache.keys().next().value;
+        nativeTrackCache.delete(oldest);
+      }
+    }
     if(Array.isArray(state.queueTrackIds)){
       const byId=new Map(tracks.map(t=>[String(t.id),t]));
+      for(const [id,track] of nativeTrackCache)byId.set(id,track);
       const nextQueue=state.queueTrackIds.map(id=>byId.get(String(id))).filter(Boolean);
       queue=nextQueue;
       if(!queue.length)current=-1;
