@@ -68,18 +68,36 @@ const resultBox=document.getElementById('rivune-upload-result');
 const maxFile=Number(picker.dataset.maxFile), maxBatch=Number(picker.dataset.maxBatch), maxFiles=Number(picker.dataset.maxFiles);
 let active=false;
 let uploadAudioContext=null;
+let uploadSoundReady=Promise.resolve(false);
 function prepareUploadSound(){
  try{
   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-  if(!AudioContextClass)return;
+  if(!AudioContextClass)return uploadSoundReady;
   if(!uploadAudioContext)uploadAudioContext=new AudioContextClass();
-  if(uploadAudioContext.state==='suspended')uploadAudioContext.resume();
- }catch(e){}
+  if(uploadAudioContext.state==='running'){
+   uploadSoundReady=Promise.resolve(true);
+   return uploadSoundReady;
+  }
+  // Resume and start a silent source directly inside the user's upload gesture.
+  // This unlocks Web Audio on Safari/iOS before the asynchronous upload finishes.
+  const resume=uploadAudioContext.resume();
+  const buffer=uploadAudioContext.createBuffer(1,1,uploadAudioContext.sampleRate);
+  const source=uploadAudioContext.createBufferSource();
+  const silentGain=uploadAudioContext.createGain();
+  silentGain.gain.value=0;
+  source.buffer=buffer;
+  source.connect(silentGain);silentGain.connect(uploadAudioContext.destination);
+  source.start(0);
+  uploadSoundReady=Promise.resolve(resume).then(()=>uploadAudioContext.state==='running').catch(()=>false);
+ }catch(e){uploadSoundReady=Promise.resolve(false);}
+ return uploadSoundReady;
 }
-function playUploadSuccessSound(){
+async function playUploadSuccessSound(){
  try{
   if(!uploadAudioContext)return;
-  if(uploadAudioContext.state==='suspended')uploadAudioContext.resume();
+  await uploadSoundReady;
+  if(uploadAudioContext.state!=='running')await uploadAudioContext.resume();
+  if(uploadAudioContext.state!=='running')return;
   const now=uploadAudioContext.currentTime;
   [[659.25,0],[880,0.14]].forEach(([frequency,offset])=>{
    const oscillator=uploadAudioContext.createOscillator();
@@ -112,6 +130,8 @@ function processQueue(){
  }
  step();
 }
+submit.addEventListener('pointerdown',prepareUploadSound,{passive:true});
+submit.addEventListener('touchstart',prepareUploadSound,{passive:true});
 form.addEventListener('submit',function(event){
  event.preventDefault();if(active)return;
  const files=Array.from(picker.files||[]);
