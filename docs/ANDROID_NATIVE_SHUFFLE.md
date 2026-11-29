@@ -114,8 +114,8 @@ The real response contains up to 24 track objects. The example is abbreviated.
 The server walks the existing track IDs in ascending order after the cursor. When it reaches the end, it wraps once and continues from the lowest IDs strictly below `start_id`. It never returns the starting ID a second time in the same cycle.
 
 After every non-empty batch:
-1. Append returned tracks to the native queue in the order received, optionally shuffle only within that returned batch.
-2. Save the response's `cursor`, `wrapped`, and `start_id`.
+1. Save the response's `cursor`, `wrapped`, and `start_id` before changing the returned track order.
+2. Shuffle the tracks locally within this batch, then append them to the native queue. Never shuffle across batches or derive the cursor from the locally shuffled order.
 3. Do not reset the cursor because the WebView reconnects.
 4. Do not request a batch concurrently with another batch request for the same session.
 
@@ -188,7 +188,7 @@ When shuffle is active, a website state snapshot includes:
 }
 ```
 
-Treat this as initial/configuration state from the website. Once native shuffle has taken ownership, native cursor state is authoritative. Do not reset it on every ordinary UI state update or WebView reconnect.
+Treat this as initial/configuration state from the website. The website currently sends `playTrack` followed by a `queueChanged` snapshot for a new selection; these two messages may contain the same seed. Handle that duplicate idempotently. Once native shuffle has taken ownership, native cursor state is authoritative. Do not reset it on every ordinary UI state update or WebView reconnect.
 
 ### 3.3 Native state callback must return metadata for native-fetched tracks
 
@@ -261,7 +261,8 @@ Do not allow the Media3 queue to grow without bound. Keep a small number of prev
 
 - Shuffle enabled: native service follows the cursor batches and starts a new random cycle after the current cycle is exhausted.
 - Shuffle disabled: retain the existing non-shuffle queue behaviour and website control semantics.
-- Do not use Media3's built-in random shuffle order as the source of truth for this server-cursor shuffle; otherwise it can conflict with cycle traversal and repeat guarantees.
+- Do not use Media3's built-in random shuffle order. Keep Media3 shuffle mode disabled and implement shuffle ordering by locally randomizing each fetched batch before appending it. The server cursor must always follow the original API response, not the randomized local order.
+- Handle the existing `repeatModeChanged` message (or safely ignore it if `shuffleChanged` plus the `shuffleSession` payload already conveys the state). Do not let the current legacy `shuffleChanged` handler enable Media3's built-in shuffle order for cursor-based shuffle.
 - The website's Random button starts a new shuffle session with a random server-selected starting track.
 - Tapping a track while shuffle is active starts a new cursor cycle from that selected track.
 
