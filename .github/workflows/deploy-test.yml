@@ -20,6 +20,82 @@ jobs:
       - name: Check out dev
         uses: actions/checkout@v4
 
+      - name: Check remote setup and prepare protected paths
+        id: remote-check
+        env:
+          FTP_SERVER: ${{ secrets.INFINITYFREE_FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
+        run: |
+          python3 <<'PY'
+          import ftplib
+          import os
+          from pathlib import PurePosixPath
+
+          server = os.environ["FTP_SERVER"]
+          username = os.environ["FTP_USERNAME"]
+          password = os.environ["FTP_PASSWORD"]
+          remote_dir = "/testrivune.page.gd/htdocs/"
+
+          ftp = ftplib.FTP(server, timeout=30)
+          ftp.login(username, password)
+          ftp.cwd(remote_dir)
+
+          entries = {PurePosixPath(item.rstrip("/")).name for item in ftp.nlst()}
+
+          def directory_exists(name):
+              try:
+                  current = ftp.pwd()
+                  ftp.cwd(name)
+                  ftp.cwd(current)
+                  return True
+              except ftplib.all_errors:
+                  try:
+                      ftp.cwd(remote_dir)
+                  except ftplib.all_errors:
+                      pass
+                  return False
+
+          api_exists = "api" in entries and directory_exists("api")
+          storage_exists = "storage" in entries and directory_exists("storage")
+          install_exists = "install.php" in entries
+
+          missing = [
+              name for name, exists in (
+                  ("api/", api_exists),
+                  ("storage/", storage_exists),
+                  ("install.php", install_exists),
+              ) if not exists
+          ]
+
+          if missing:
+              print("Initial setup required; missing remote paths: " + ", ".join(missing))
+              exclude = """**/.git*
+          **/.github/**
+          **/README.md"""
+              bootstrap = "true"
+          else:
+              print("Remote setup is present. Protected paths will be excluded.")
+              exclude = """**/.git*
+          **/.github/**
+          **/README.md
+          api/**
+          api/
+          **/api/**
+          storage/**
+          storage/
+          **/storage/**
+          install.php
+          **/install.php"""
+              bootstrap = "false"
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"bootstrap={bootstrap}\n")
+              output.write("exclude<<EOF\n" + exclude + "\nEOF\n")
+
+          ftp.quit()
+          PY
+
       - name: Deploy RIVUNE application files
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -31,11 +107,4 @@ jobs:
           local-dir: ./
           server-dir: /testrivune.page.gd/htdocs/
           dangerous-clean-slate: false
-          exclude: |
-            **/.git*
-            **/.github/**
-            **/README.md
-            api/**
-            **/api/**
-            storage/**
-            **/storage/**
+          exclude: ${{ steps.remote-check.outputs.exclude }}
