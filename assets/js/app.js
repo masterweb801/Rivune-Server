@@ -664,6 +664,7 @@
       }
     }else{
       queue=[...tracks];
+      if(now&&!queue.some(track=>String(track.id)===String(now.id)))queue.unshift(now);
       current=now?queue.findIndex(track=>String(track.id)===String(now.id)):-1;
     }
     if(nativeMode){
