@@ -238,6 +238,10 @@
       const sub=document.createElement('small');sub.textContent=String(t.artist||'Unknown artist')+' · '+String(t.album||'Unknown album');
       const play=document.createElement('span');play.className='track-play';play.append(icon('play',17));info.append(title,sub);row.append(art,info,play);row.addEventListener('click',()=>playTrack(t));list.append(row);
     });
+    // Playback can start before its row exists in the paginated library.
+    // Reapply the current playback state after every render so lazy-loaded
+    // rows immediately receive the active/playing indicator.
+    updateActiveTrack();
   }
   async function fetchPage({reset=false}={}){
     // A new search must supersede an older library request, even if the
