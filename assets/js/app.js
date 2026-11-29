@@ -720,7 +720,7 @@
       const currentId=queue[current]?.id;
       if(currentId!=null&&!excluded.includes(String(currentId)))excluded.push(String(currentId));
       const params=new URLSearchParams({mode:'random'});
-      if(excluded.length)params.set('exclude',excluded.join(','));
+      if(currentId!=null)params.set('avoid',String(currentId));
       const response=await fetch('api-shuffle.php?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
       if(!response.ok)throw new Error('Random request failed (HTTP '+response.status+')');
       const data=await response.json();
