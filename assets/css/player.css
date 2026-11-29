@@ -871,3 +871,16 @@ body.player-expanded .scroll-header{background:var(--nav-bg)!important;}
 @media(prefers-reduced-motion:reduce){
   .mini-progress span{transition:none;}
 }
+
+
+/* Playback loading state and real media-buffer visualization. */
+.mini-controls .play.is-loading,.expanded-controls .play.is-loading{position:relative;color:transparent!important;}
+.mini-controls .play.is-loading .ui-icon,.expanded-controls .play.is-loading .ui-icon{opacity:0;}
+.mini-controls .play.is-loading::after,.expanded-controls .play.is-loading::after{content:"";position:absolute;inset:50% auto auto 50%;width:19px;height:19px;margin:-10px 0 0 -10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:rivune-player-spin .75s linear infinite;color:#fff;}
+@keyframes rivune-player-spin{to{transform:rotate(360deg);}}
+.mini-progress .mini-buffered{position:absolute;left:0;top:0;bottom:0;width:0;background:color-mix(in srgb,var(--accent) 34%,var(--line));transition:width .18s linear;}
+.mini-progress .mini-played{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--accent2),var(--accent));transition:width .12s linear;}
+#expanded-seek{--played:0%;--buffered:0%;}
+#expanded-seek::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--accent) 0 var(--played),color-mix(in srgb,var(--accent) 38%,var(--line)) var(--played) var(--buffered),var(--line) var(--buffered) 100%);border-radius:999px;}
+#expanded-seek::-moz-range-track{background:linear-gradient(to right,var(--accent) 0 var(--played),color-mix(in srgb,var(--accent) 38%,var(--line)) var(--played) var(--buffered),var(--line) var(--buffered) 100%);border-radius:999px;}
+@media(prefers-reduced-motion:reduce){.mini-controls .play.is-loading::after,.expanded-controls .play.is-loading::after{animation:none;}}

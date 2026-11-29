@@ -43,7 +43,7 @@ header('Cache-Control: no-cache, must-revalidate');
       <button id="toggle" class="play" type="button" aria-label="Play"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/></svg></button>
       <button id="next" class="control" type="button" aria-label="Next"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 5v14"/><path d="m5 5 10 7-10 7z"/></svg></button>
     </div>
-    <div class="mini-progress"><span id="mini-progress"></span></div>
+    <div class="mini-progress"><span id="mini-buffered" class="mini-buffered"></span><span id="mini-progress" class="mini-played"></span></div>
   </div>
 </aside>
 <section class="expanded-player" id="expanded-player" aria-hidden="true" aria-label="Full screen player">
