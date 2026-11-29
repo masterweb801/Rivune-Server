@@ -689,6 +689,10 @@
   async function cyclePlaybackMode(){
     const modes=['loop-all','loop-one','shuffle'];
     const nextMode=modes[(modes.indexOf(playbackMode)+1)%modes.length];
+    if(nativeMode&&shuffled&&nextMode!=='shuffle'&&!fullLibraryLoaded){
+      try{await ensureFullLibrary();}
+      catch(error){console.warn('Could not restore the full native library queue:',error);return;}
+    }
     const now=queue[current]||null;
     playbackMode=nextMode;
     shuffled=playbackMode==='shuffle';
