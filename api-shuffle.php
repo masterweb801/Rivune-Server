@@ -36,32 +36,31 @@ try {
 
   $selected = [];
   $selectedIds = $excluded;
-  $maxAttempts = max(12, $limit * 8);
-  for ($attempt = 0; $attempt < $maxAttempts && count($selected) < $limit; $attempt++) {
-    $target = random_int((int)$stats['min_id'], (int)$stats['max_id']);
-    $notInSql = $selectedIds
+  $target = random_int((int)$stats['min_id'], (int)$stats['max_id']);
+  $notInSql = $selectedIds
+    ? ' AND t.id NOT IN (' . implode(',', array_fill(0, count($selectedIds), '?')) . ')'
+    : '';
+  $selectSql = 'SELECT t.id,t.title,t.artist,t.album,t.original_name,t.created_at,0 AS play_count
+                FROM tracks t WHERE t.id >= ?' . $notInSql . ' ORDER BY t.id ASC LIMIT ' . $limit;
+  $stmt = $pdo->prepare($selectSql);
+  $stmt->execute(array_merge([$target], $selectedIds));
+  $selected = $stmt->fetchAll();
+
+  if (count($selected) < $limit) {
+    foreach ($selected as $row) $selectedIds[] = (int)$row['id'];
+    $wrapNotInSql = $selectedIds
       ? ' AND t.id NOT IN (' . implode(',', array_fill(0, count($selectedIds), '?')) . ')'
       : '';
-    $seek = $pdo->prepare(
+    $wrap = $pdo->prepare(
       'SELECT t.id,t.title,t.artist,t.album,t.original_name,t.created_at,0 AS play_count
-       FROM tracks t WHERE t.id >= ?' . $notInSql . ' ORDER BY t.id ASC LIMIT 1'
+       FROM tracks t WHERE 1=1' . $wrapNotInSql . ' ORDER BY t.id ASC LIMIT ' . ($limit - count($selected))
     );
-    $seek->execute(array_merge([$target], $selectedIds));
-    $row = $seek->fetch();
+    $wrap->execute($selectedIds);
+    $selected = array_merge($selected, $wrap->fetchAll());
+  }
 
-    if (!$row) {
-      $wrap = $pdo->prepare(
-        'SELECT t.id,t.title,t.artist,t.album,t.original_name,t.created_at,0 AS play_count
-         FROM tracks t WHERE 1=1' . $notInSql . ' ORDER BY t.id ASC LIMIT 1'
-      );
-      $wrap->execute($selectedIds);
-      $row = $wrap->fetch();
-    }
-    if (!$row) break;
-
+  foreach ($selected as &$row) {
     $id = (int)$row['id'];
-    if (in_array($id, $selectedIds, true)) break;
-    $selectedIds[] = $id;
     $row['id'] = $id;
     $row['play_count'] = 0;
     $row['stream_url'] = 'stream.php?id=' . $id;
@@ -78,13 +77,15 @@ try {
     $row['artwork_url'] = $artworkFile
       ? 'artwork.php?id=' . $id . '&v=' . (int)filemtime($artworkFile) . '-' . (int)filesize($artworkFile)
       : null;
-    $selected[] = $row;
   }
+  unset($row);
+  $selectedCount = count($selected);
+  
 
   echo json_encode([
     'tracks' => $selected,
     'total' => $total,
-    'has_more' => count($selected) > 0 && count($selectedIds) < $total
+    'has_more' => $selectedCount > 0 && count($excluded) + $selectedCount < $total
   ], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 } catch (Throwable $e) {
   http_response_code(500);
