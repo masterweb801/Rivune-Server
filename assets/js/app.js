@@ -612,7 +612,24 @@
     if(shuffled){
       const advance=async()=>{
         if(current+1>=queue.length){
-          const batch=await fetchRemoteShuffleBatch();
+          let batch=await fetchRemoteShuffleBatch();
+          if(!batch.length&&remoteShuffleCycleComplete){
+            const avoidId=queue[current]?.id;
+            const params=new URLSearchParams({mode:'random'});
+            if(avoidId!=null)params.set('avoid',String(avoidId));
+            const response=await fetch('api-shuffle.php?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
+            if(!response.ok)throw new Error('Could not start the next shuffle cycle (HTTP '+response.status+')');
+            const data=await response.json();
+            const selected=Array.isArray(data.tracks)?data.tracks[0]:null;
+            if(selected){
+              remoteShuffleStart=Number(data.start_id)||Number(selected.id);
+              remoteShuffleCursor=Number(data.cursor)||Number(selected.id);
+              remoteShuffleWrapped=false;
+              remoteShuffleCycleComplete=false;
+              remoteShuffleSeen=new Set([String(selected.id)]);
+              batch=[selected];
+            }
+          }
           const queued=new Set(queue.map(track=>String(track.id)));
           queue.push(...batch.filter(track=>!queued.has(String(track.id))));
         }
