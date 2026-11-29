@@ -327,7 +327,31 @@
   function load(){fetchPage({reset:true});}
   function updateActiveTrack(){
     const activeId=queue[current]?String(queue[current].id):'';
-    list.querySelectorAll('.track[data-track-id]').forEach(row=>row.classList.toggle('active',row.dataset.trackId===activeId));
+    const isPlaying=nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused;
+    list.querySelectorAll('.track[data-track-id]').forEach(row=>{
+      const isCurrent=row.dataset.trackId===activeId;
+      row.classList.toggle('active',isCurrent);
+      row.classList.toggle('is-playing',isCurrent&&isPlaying);
+      const indicator=row.querySelector('.track-play');
+      if(!indicator)return;
+      indicator.replaceChildren();
+      if(isCurrent&&isPlaying){
+        indicator.classList.add('playing-indicator');
+        indicator.setAttribute('aria-label','Now playing');
+        indicator.title='Now playing';
+        const bars=document.createElement('span');
+        bars.className='playing-bars';
+        bars.setAttribute('aria-hidden','true');
+        for(let i=0;i<3;i++){const bar=document.createElement('i');bars.append(bar);}
+        const label=document.createElement('small');label.textContent='PLAYING';
+        indicator.append(bars,label);
+      }else{
+        indicator.classList.remove('playing-indicator');
+        indicator.removeAttribute('aria-label');
+        indicator.removeAttribute('title');
+        indicator.append(icon('play',17));
+      }
+    });
   }
   function sync(){
     const t=queue[current],playing=nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused;
