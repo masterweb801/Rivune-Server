@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Check out dev
         uses: actions/checkout@v4
+        with:
+          ref: dev
 
       - name: Deploy RIVUNE dev application files
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
