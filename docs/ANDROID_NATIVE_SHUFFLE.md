@@ -260,7 +260,7 @@ Do not allow the Media3 queue to grow without bound. Keep a small number of prev
 ### Repeat/shuffle semantics
 
 - Shuffle enabled: native service follows the cursor batches and starts a new random cycle after the current cycle is exhausted.
-- Shuffle disabled: retain the existing non-shuffle queue behaviour and website control semantics.
+- Shuffle disabled: retain the existing non-shuffle queue behaviour and website control semantics. If the user exits native shuffle, the website may load the full library at that point to rebuild the ordinary loop queue; the full-library load must not happen merely to start or continue shuffle.
 - Do not use Media3's built-in random shuffle order. Keep Media3 shuffle mode disabled and implement shuffle ordering by locally randomizing each fetched batch before appending it. The server cursor must always follow the original API response, not the randomized local order.
 - Handle the existing `repeatModeChanged` message (or safely ignore it if `shuffleChanged` plus the `shuffleSession` payload already conveys the state). Do not let the current legacy `shuffleChanged` handler enable Media3's built-in shuffle order for cursor-based shuffle.
 - The website's Random button starts a new shuffle session with a random server-selected starting track.
