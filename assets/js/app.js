@@ -377,7 +377,7 @@
     const allTracks=tracks.slice();
     const known=new Set(allTracks.map(track=>String(track.id)));
     const pageSize=50;
-    let nextPage=Math.floor(allTracks.length/pageSize)+1,total=libraryTotal,more=allTracks.length<total;
+    let nextPage=Math.floor(allTracks.length/pageSize)+1,total=libraryTotal,more=allTracks.length===0||allTracks.length<total;
     while(more){
       const params=new URLSearchParams({page:String(nextPage),limit:String(pageSize),sort:sortMode});
       const response=await fetch('api.php?'+params.toString(),{headers:{Accept:'application/json'}});
