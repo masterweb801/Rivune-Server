@@ -1,6 +1,13 @@
 (() => {
   const audio=document.getElementById('audio'), list=document.getElementById('tracks');
   const search=document.getElementById('search');
+  // Request the system's media-playback audio session where WebKit exposes it.
+  // Unsupported browsers safely retain their normal audio-session behavior.
+  function configureAudioSession(){
+    try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback';}
+    catch(error){console.debug('RIVUNE audio-session configuration unavailable:',error);}
+  }
+  configureAudioSession();
   // Fixed navigation with an on-demand search overlay.
   const publicTop=document.querySelector('.top');
   const publicSearch=document.querySelector('.search');
@@ -437,8 +444,45 @@
       }
     });
   }
+  function updateMediaSession(track,playing){
+    if(!('mediaSession' in navigator)||nativeMode)return;
+    const session=navigator.mediaSession;
+    const id=track?.id==null?null:String(track.id);
+    if(id!==mediaSessionTrackId){
+      mediaSessionTrackId=id;
+      try{
+        if(track&&'MediaMetadata' in window){
+          const artwork=track.artwork_url?[{src:new URL(track.artwork_url,document.baseURI).href,sizes:'512x512'}]:[];
+          session.metadata=new MediaMetadata({title:track.title||'RIVUNE',artist:track.artist||'Unknown artist',album:track.album||'RIVUNE',artwork});
+        }else{session.metadata=null;}
+      }catch(error){console.debug('RIVUNE media metadata unavailable:',error);}
+    }
+    try{session.playbackState=track?(playing?'playing':'paused'):'none';}catch(_){}
+    updateMediaSessionPosition();
+  }
+  function updateMediaSessionPosition(){
+    if(!('mediaSession' in navigator)||nativeMode||typeof navigator.mediaSession.setPositionState!=='function')return;
+    const duration=Number(audio.duration),position=Number(audio.currentTime)||0;
+    if(!Number.isFinite(duration)||duration<=0)return;
+    try{navigator.mediaSession.setPositionState({duration,playbackRate:Number(audio.playbackRate)||1,position:Math.min(position,duration)});}catch(_){}
+  }
+  function setupMediaSession(){
+    if(!('mediaSession' in navigator)||typeof navigator.mediaSession.setActionHandler!=='function')return;
+    const handlers={
+      play:()=>{configureAudioSession();togglePlayback();},
+      pause:()=>{if(!nativeMode){audio.pause();sync();}},
+      nexttrack:()=>next(),
+      previoustrack:()=>previous(),
+      seekto:details=>{if(Number.isFinite(details.seekTime)&&Number.isFinite(audio.duration)){audio.currentTime=Math.max(0,Math.min(details.seekTime,audio.duration));playbackRecovery.lastStablePosition=audio.currentTime;listenTracker.lastPositionMs=audio.currentTime*1000;updateTimeline();}},
+      seekbackward:details=>{if(Number.isFinite(audio.duration)){audio.currentTime=Math.max(0,audio.currentTime-(details.seekOffset||10));updateTimeline();}},
+      seekforward:details=>{if(Number.isFinite(audio.duration)){audio.currentTime=Math.min(audio.duration,audio.currentTime+(details.seekOffset||10));updateTimeline();}}
+    };
+    for(const [action,handler] of Object.entries(handlers)){try{navigator.mediaSession.setActionHandler(action,handler);}catch(_) {}}
+  }
+  let mediaSessionTrackId=null;
   function sync(){
     const t=queue[current],playing=nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused;
+    updateMediaSession(t,playing);
     $('now-title').textContent=t?.title||'Nothing playing';$('now-artist').textContent=t?.artist||'Choose a track';
     setArtwork($('cover'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
     setArtwork($('expanded-art'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
@@ -596,6 +640,7 @@
     }).catch(error=>{console.warn('RIVUNE shuffle batch unavailable:',error);$('library-status').textContent='Could not load the next shuffled songs. Please try again.';});
   }
   function playTrack(t){
+    configureAudioSession();
     // Re-selecting the active track must not reload its stream or reset listening progress.
     const activeTrack=queue[current]||null;
     if(activeTrack&&String(activeTrack.id)===String(t.id)){
@@ -637,6 +682,7 @@
     audio.src=t.stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(()=>{sync();});sync();updateTimeline();
   }
   function next(){
+    configureAudioSession();
     if(!queue.length)return;
     resetPlaybackRecovery(null);
     if(nativeMode){sendNative('next');return;}
@@ -690,6 +736,7 @@
     if(!queue.length)return;current=(current-1+queue.length)%queue.length;resetPlaybackRecovery(queue[current].id);resetListenTracker(queue[current].id,0);isBuffering=true;audio.src=queue[current].stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(sync);sync();updateTimeline();
   }
   function togglePlayback(){
+    configureAudioSession();
     if(nativeMode){
       if(current<0&&queue.length){playTrack(queue[0]);return;}
       sendNative(nativePlaybackState?.isPlaying?'pause':'play');return;
@@ -913,7 +960,8 @@
   $('expanded-shuffle').addEventListener('click',cyclePlaybackMode);$('random-play').addEventListener('click',playRandom);
   $('expanded-seek').addEventListener('input',e=>seekTo(e.target.value));
   audio.volume=.8;
-  audio.addEventListener('timeupdate',()=>{const id=queue[current]?.id;if(!audio.paused&&audio.readyState>=3&&!audio.seeking&&!isBuffering){playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);accumulateListening(id,audio.currentTime*1000,true);clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;}updateTimeline();});audio.addEventListener('seeking',()=>{listenTracker.lastPositionMs=audio.currentTime*1000;});audio.addEventListener('seeked',()=>{listenTracker.lastPositionMs=audio.currentTime*1000;});audio.addEventListener('loadedmetadata',updateTimeline);audio.addEventListener('progress',updateTimeline);audio.addEventListener('waiting',()=>{isBuffering=true;sync();updateTimeline();armPlaybackWatchdog();});audio.addEventListener('stalled',()=>{isBuffering=true;sync();updateTimeline();armPlaybackWatchdog();});audio.addEventListener('loadstart',()=>{if(queue[current]){isBuffering=true;sync();}});audio.addEventListener('playing',()=>{isBuffering=false;playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;sync();updateTimeline();});audio.addEventListener('canplay',()=>{clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;});audio.addEventListener('error',()=>{if(!nativeMode&&queue[current])recoverInterruptedPlayback('media error');});
+  setupMediaSession();
+  audio.addEventListener('timeupdate',()=>{updateMediaSessionPosition();const id=queue[current]?.id;if(!audio.paused&&audio.readyState>=3&&!audio.seeking&&!isBuffering){playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);accumulateListening(id,audio.currentTime*1000,true);clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;}updateTimeline();});audio.addEventListener('seeking',()=>{listenTracker.lastPositionMs=audio.currentTime*1000;});audio.addEventListener('seeked',()=>{listenTracker.lastPositionMs=audio.currentTime*1000;});audio.addEventListener('loadedmetadata',updateTimeline);audio.addEventListener('progress',updateTimeline);audio.addEventListener('waiting',()=>{isBuffering=true;sync();updateTimeline();armPlaybackWatchdog();});audio.addEventListener('stalled',()=>{isBuffering=true;sync();updateTimeline();armPlaybackWatchdog();});audio.addEventListener('loadstart',()=>{if(queue[current]){isBuffering=true;sync();}});audio.addEventListener('playing',()=>{isBuffering=false;playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;sync();updateTimeline();});audio.addEventListener('canplay',()=>{clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;});audio.addEventListener('error',()=>{if(!nativeMode&&queue[current])recoverInterruptedPlayback('media error');});
   audio.addEventListener('play',()=>{const id=queue[current]?.id;if(id!=null&&listenTracker.trackId!==String(id))resetListenTracker(id,audio.currentTime*1000);sync();});audio.addEventListener('pause',sync);audio.addEventListener('ended',()=>{
     if(nativeMode)return;
     if(Number.isFinite(audio.duration)&&audio.duration>0&&audio.currentTime<audio.duration-2.5){recoverInterruptedPlayback('stream ended before duration');return;}
