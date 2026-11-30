@@ -674,7 +674,12 @@
       advance().catch(error=>{console.warn('RIVUNE could not advance shuffle:',error);$('library-status').textContent='Could not load the next shuffled song.';});
       return;
     }
-    current=(current+1)%queue.length;resetPlaybackRecovery(queue[current].id);resetListenTracker(queue[current].id,0);isBuffering=true;audio.src=queue[current].stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(sync);sync();updateTimeline();
+    current=(current+1)%queue.length;resetPlaybackRecovery(queue[current].id);resetListenTracker(queue[current].id,0);isBuffering=true;
+    // Assigning src already starts resource selection. Avoid an explicit load() here:
+    // it can reset WebKit's media-playback state during an ended-event background transition.
+    audio.src=queue[current].stream_url;
+    audio.play().then(()=>{isBuffering=false;sync();}).catch(error=>{console.warn('RIVUNE next-track playback was rejected:',error);isBuffering=false;sync();});
+    sync();updateTimeline();
   }
   function previous(){
     if(nativeMode){if(Number(nativePlaybackState?.positionMs||0)>3000){sendNative('seek',{positionMs:0});return;}sendNative('previous');return;}
