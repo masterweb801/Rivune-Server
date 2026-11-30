@@ -448,11 +448,19 @@
     if(!('mediaSession' in navigator)||nativeMode)return;
     const session=navigator.mediaSession;
     const id=track?.id==null?null:String(track.id);
-    if(id!==mediaSessionTrackId){
+    const artworkUrl=track?.artwork_url?new URL(track.artwork_url,document.baseURI).href:'';
+    const metadataKey=(id||'')+'|'+artworkUrl;
+    if(metadataKey!==mediaSessionMetadataKey){
+      mediaSessionMetadataKey=metadataKey;
       mediaSessionTrackId=id;
       try{
         if(track&&'MediaMetadata' in window){
-          const artwork=track.artwork_url?[{src:new URL(track.artwork_url,document.baseURI).href,sizes:'512x512'}]:[];
+          // Offer common artwork sizes; WebKit can choose the rendition it can display.
+          const artwork=artworkUrl?[
+            {src:artworkUrl,sizes:'96x96'},
+            {src:artworkUrl,sizes:'256x256'},
+            {src:artworkUrl,sizes:'512x512'}
+          ]:[];
           session.metadata=new MediaMetadata({title:track.title||'RIVUNE',artist:track.artist||'Unknown artist',album:track.album||'RIVUNE',artwork});
         }else{session.metadata=null;}
       }catch(error){console.debug('RIVUNE media metadata unavailable:',error);}
@@ -469,7 +477,17 @@
   function setupMediaSession(){
     if(!('mediaSession' in navigator)||typeof navigator.mediaSession.setActionHandler!=='function')return;
     const handlers={
-      play:()=>{configureAudioSession();if(!nativeMode&&audio.paused){if(!audio.src&&tracks.length){playTrack(tracks[0]);}else{isBuffering=true;audio.play().then(()=>{isBuffering=false;sync();}).catch(error=>{console.warn('RIVUNE media-session resume was rejected:',error);sync();});sync();}}},
+      play:()=>{
+        configureAudioSession();
+        if(nativeMode)return;
+        if(!audio.src&&tracks.length){playTrack(tracks[0]);return;}
+        // Do not gate on audio.paused: WebKit can report an unpaused element
+        // while its background audio output is actually stalled/silent.
+        isBuffering=true;
+        const attempt=audio.play();
+        if(attempt&&typeof attempt.then==='function')attempt.then(()=>{isBuffering=false;sync();}).catch(error=>{isBuffering=false;console.warn('RIVUNE media-session resume was rejected:',error);sync();});
+        sync();
+      },
       pause:()=>{if(!nativeMode){audio.pause();sync();}},
       nexttrack:()=>next(),
       previoustrack:()=>previous(),
@@ -479,7 +497,7 @@
     };
     for(const [action,handler] of Object.entries(handlers)){try{navigator.mediaSession.setActionHandler(action,handler);}catch(_) {}}
   }
-  let mediaSessionTrackId=null;
+  let mediaSessionTrackId=null,mediaSessionMetadataKey=null;
   function sync(){
     const t=queue[current],playing=nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused;
     updateMediaSession(t,playing);
