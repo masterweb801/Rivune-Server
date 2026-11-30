@@ -469,7 +469,7 @@
   function setupMediaSession(){
     if(!('mediaSession' in navigator)||typeof navigator.mediaSession.setActionHandler!=='function')return;
     const handlers={
-      play:()=>{configureAudioSession();togglePlayback();},
+      play:()=>{configureAudioSession();if(!nativeMode&&audio.paused){if(!audio.src&&tracks.length){playTrack(tracks[0]);}else{isBuffering=true;audio.play().then(()=>{isBuffering=false;sync();}).catch(error=>{console.warn('RIVUNE media-session resume was rejected:',error);sync();});sync();}}},
       pause:()=>{if(!nativeMode){audio.pause();sync();}},
       nexttrack:()=>next(),
       previoustrack:()=>previous(),
