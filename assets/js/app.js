@@ -668,7 +668,10 @@
         current++;
         if(current>30){queue.splice(0,current-20);current=20;}
         resetPlaybackRecovery(queue[current].id);resetListenTracker(queue[current].id,0);isBuffering=true;
-        audio.src=queue[current].stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(sync);sync();updateTimeline();
+        // Setting src starts media resource selection; do not reset WebKit with load() here.
+        audio.src=queue[current].stream_url;
+        audio.play().then(()=>{isBuffering=false;sync();}).catch(error=>{console.warn('RIVUNE shuffled next-track playback was rejected:',error);isBuffering=false;sync();});
+        sync();updateTimeline();
         if(queue.length-current<=5)appendRemoteShuffleBatch();
       };
       advance().catch(error=>{console.warn('RIVUNE could not advance shuffle:',error);$('library-status').textContent='Could not load the next shuffled song.';});
