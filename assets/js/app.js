@@ -439,17 +439,29 @@
   }
   // Browser Lock Screen / notification metadata and transport controls.
   // Deliberately does not change the audio-session configuration or source-loading flow.
-  let mediaSessionTrackId=null;
+  const originalDocumentTitle=document.title;
+  let mediaSessionMetadataKey='';
   function updateMediaSession(track,playing){
+    const title=String(track?.title||'RIVUNE');
+    const artist=String(track?.artist||'Unknown artist');
+    const album=String(track?.album||'RIVUNE');
+    // iOS 16 standalone sometimes falls back to the document title for its Lock Screen card.
+    // Keep that fallback synchronized as well as the Media Session metadata.
+    document.title=track?(title+' — '+artist+' | RIVUNE'):originalDocumentTitle;
     if(!('mediaSession' in navigator)||nativeMode)return;
     const session=navigator.mediaSession;
-    const id=track?.id==null?null:String(track.id);
-    if(id!==mediaSessionTrackId){
-      mediaSessionTrackId=id;
+    const artworkUrl=track?.artwork_url?new URL(track.artwork_url,document.baseURI).href:'';
+    const metadataKey=track?[String(track.id??''),title,artist,album,artworkUrl].join('|'):'';
+    if(metadataKey!==mediaSessionMetadataKey){
+      mediaSessionMetadataKey=metadataKey;
       try{
         if(track&&'MediaMetadata' in window){
-          const artwork=track.artwork_url?[{src:new URL(track.artwork_url,document.baseURI).href,sizes:'512x512'}]:[];
-          session.metadata=new MediaMetadata({title:track.title||'RIVUNE',artist:track.artist||'Unknown artist',album:track.album||'RIVUNE',artwork});
+          const artwork=artworkUrl?[
+            {src:artworkUrl,sizes:'512x512'},
+            {src:artworkUrl,sizes:'256x256'},
+            {src:artworkUrl,sizes:'128x128'}
+          ]:[];
+          session.metadata=new MediaMetadata({title,artist,album,artwork});
         }else{session.metadata=null;}
       }catch(error){console.debug('RIVUNE media metadata unavailable:',error);}
     }
