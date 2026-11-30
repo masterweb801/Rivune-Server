@@ -596,6 +596,18 @@
     }).catch(error=>{console.warn('RIVUNE shuffle batch unavailable:',error);$('library-status').textContent='Could not load the next shuffled songs. Please try again.';});
   }
   function playTrack(t){
+    // Re-selecting the active track must not reload its stream or reset listening progress.
+    const activeTrack=queue[current]||null;
+    if(activeTrack&&String(activeTrack.id)===String(t.id)){
+      if(nativeMode){
+        if(!nativePlaybackState?.isPlaying)sendNative('play');
+      }else if(audio.paused&&audio.src){
+        isBuffering=true;
+        audio.play().then(()=>{isBuffering=false;sync();}).catch(error=>{console.warn('RIVUNE could not resume the active track:',error);sync();});
+      }
+      sync();
+      return;
+    }
     resetPlaybackRecovery(t.id);
     resetListenTracker(t.id,0);
     if(shuffled){
@@ -866,6 +878,12 @@
     if(event.key==='Enter')handleSearchInput();
   });
   $('library-sort').addEventListener('change',event=>{sortMode=['alphabetical','newest'].includes(event.target.value)?event.target.value:'popular';fetchPage({reset:true});});
+  // The brand is an in-page home control; avoid navigating/reloading the player document.
+  const brandLink=document.querySelector('.brand');
+  if(brandLink)brandLink.addEventListener('click',event=>{
+    event.preventDefault();
+    window.scrollTo({top:0,behavior:'smooth'});
+  });
   $('load-more').addEventListener('click',()=>fetchPage());
   const sentinel=$('load-more-sentinel');
   if('IntersectionObserver' in window){const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)&&hasMore&&!loadingPage)fetchPage();},{rootMargin:'700px 0px'});observer.observe(sentinel);}
