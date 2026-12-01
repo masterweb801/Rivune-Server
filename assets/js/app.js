@@ -693,9 +693,15 @@
     audio.src=t.stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(()=>{sync();});sync();updateTimeline();
   }
   function next(){
+    // Native playback owns its queue. The WebView's reconstructed queue can
+    // briefly be empty during startup/reconnect, so never gate native Next on it.
+    if(nativeMode){
+      resetPlaybackRecovery(null);
+      sendNative('next');
+      return;
+    }
     if(!queue.length)return;
     resetPlaybackRecovery(null);
-    if(nativeMode){sendNative('next');return;}
     if(shuffled){
       const advance=async()=>{
         if(current+1>=queue.length){
