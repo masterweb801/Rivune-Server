@@ -2,7 +2,7 @@
 
 **Target:** Android repository `masterweb801/Rivune`  
 **Website source:** `masterweb801/Rivune-Server`, branch `dev`  
-**Status:** Website preparation is committed. Android implementation is still required and will require a new APK. No Android source files were changed by this website task.
+**Status:** Implemented. The website side and the Android side (`ShuffleCoordinator` in the `Rivune` repository, running inside `PlaybackService`) both follow this document. The bridge itself is described in [ANDROID_PLAYBACK_BRIDGE.md](ANDROID_PLAYBACK_BRIDGE.md) (contract v2; v1 messages in the examples below remain valid).
 
 ## 1. Required architecture
 
@@ -320,4 +320,4 @@ The service should keep its state in memory for the lifetime of playback. If pro
 - `api-shuffle.php`
   - Existing random/batch endpoint is reused; its request/response contract is documented above. No database schema change was made.
 
-**No Android files were modified.** The Android work described here is the next required APK change.
+The Android implementation shipped as a separate change in the `Rivune` repository (`ShuffleCoordinator`, `PlaybackService`, `NativePlaybackBridge`). Section 6 is kept as the acceptance checklist; it still needs an on-device pass (see the Android change notes).
