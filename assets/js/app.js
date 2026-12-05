@@ -122,7 +122,11 @@
   document.addEventListener('scroll',handlePublicScroll,{passive:true,capture:true});
 
   let tracks=[], displayTracks=[], queue=[], current=-1, playbackMode='loop-all', shuffled=false, pointerStart=null;
-  let nativeMode=false, nativePlaybackState=null;
+  // Android bridge (contract "rivune.playback"). The app advertises the highest version it
+  // speaks in setNativeMode(); the page uses the lower of the two, so old apps keep working.
+  const BRIDGE_VERSION=2;
+  const BRIDGE_CAPABILITIES=['trackSync','queueDiff','repeatMode','nativeShuffle'];
+  let nativeMode=false, nativePlaybackState=null, nativeBridgeVersion=1, nativeSentIds=new Set();
   let isBuffering=false;
   const $=id=>document.getElementById(id);
   const fmt=n=>Number.isFinite(n)&&n>0?Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0'):'0:00';
@@ -169,6 +173,15 @@
     for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}
     return result;
   }
+  function shuffleSessionState(){
+    const t=queue[current]||null;
+    return shuffled?{
+      enabled:true,
+      start_id:Number(remoteShuffleStart)||Number(t?.id)||0,
+      cursor:Number(remoteShuffleCursor)||Number(t?.id)||0,
+      wrapped:!!remoteShuffleWrapped
+    }:{enabled:false};
+  }
   function snapshot(){
     const t=queue[current]||null;
     return {
@@ -178,12 +191,7 @@
       currentTrackId:t?Number(t.id):null,currentIndex:current,
       shuffleEnabled:shuffled,
       repeatMode:playbackMode,
-      shuffleSession:shuffled?{
-        enabled:true,
-        start_id:Number(remoteShuffleStart)||Number(t?.id)||0,
-        cursor:Number(remoteShuffleCursor)||Number(t?.id)||0,
-        wrapped:!!remoteShuffleWrapped
-      }:{enabled:false},
+      shuffleSession:shuffleSessionState(),
       isPlaying:nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused,
       positionMs:nativeMode?Number(nativePlaybackState?.positionMs||0):Math.round((audio.currentTime||0)*1000),
       durationMs:nativeMode?Number(nativePlaybackState?.durationMs||0):Math.round((audio.duration||0)*1000),
@@ -192,10 +200,42 @@
   }
   function sendNative(type,payload={}){
     if(!nativeMode||!window.RivuneNative||typeof window.RivuneNative.postMessage!=='function')return false;
-    try{window.RivuneNative.postMessage(JSON.stringify({contract:'rivune.playback',version:1,type,payload}));return true;}
+    try{window.RivuneNative.postMessage(JSON.stringify({contract:'rivune.playback',version:nativeBridgeVersion,type,payload}));return true;}
     catch(error){console.warn('RIVUNE native bridge message failed',error);return false;}
   }
-  function publishQueue(){sendNative('queueChanged',snapshot());}
+  // Track metadata is sent in small chunks and only once per page (contract v2). Apps speaking
+  // v1 keep receiving the whole library, now also chunked so no single message gets too large.
+  function syncNativeTracks(candidates){
+    if(!nativeMode)return;
+    const fresh=[];
+    for(const track of candidates){
+      if(!track||track.id===undefined||track.id===null)continue;
+      const id=String(track.id);
+      if(nativeBridgeVersion>=2){if(nativeSentIds.has(id))continue;nativeSentIds.add(id);}
+      fresh.push({...track});
+    }
+    for(let i=0;i<fresh.length;i+=150)sendNative('libraryChanged',{tracks:fresh.slice(i,i+150)});
+  }
+  // reason: 'user' (explicit change), 'library' (library grew; append only) or
+  // 'reconnect' (fresh page describing itself; never replaces a native queue).
+  function queueSnapshot(reason){
+    const t=queue[current]||null;
+    const state={
+      reason,
+      queueTrackIds:queue.map(track=>Number(track.id)),
+      currentTrackId:t?Number(t.id):null,currentIndex:current,
+      shuffleEnabled:shuffled,repeatMode:playbackMode,
+      shuffleSession:shuffleSessionState(),
+      volume:nativePlaybackState?.volume??audio.volume
+    };
+    if(nativeBridgeVersion<2)state.tracks=tracks.map(track=>({...track}));
+    return state;
+  }
+  function publishQueue(reason='user'){
+    if(!nativeMode)return;
+    syncNativeTracks(nativeBridgeVersion>=2?queue:[]);
+    sendNative('queueChanged',queueSnapshot(reason));
+  }
   let page=1,hasMore=false,loadingPage=false,searchTimer=null,searchQuery='',searchDirty=false,sortMode='popular',libraryTotal=0,fullLibraryLoaded=false,requestSequence=0,activeRequestController=null,activeRequestQuery='',lastFetchedQuery='',hasFetchedDefaultPage=false;
   // Virtual library window: keep only nearby track cards in the DOM.
   let virtualBaseTop=null,virtualStartRow=-1,virtualEndRow=-1,virtualColumns=0,virtualFrame=0;
@@ -360,14 +400,17 @@
       if(reset)displayTracks=incoming;else{const knownDisplay=new Set(displayTracks.map(t=>String(t.id)));displayTracks.push(...incoming.filter(t=>!knownDisplay.has(String(t.id))));}
       if(!searchQuery){
         if(reset)tracks=incoming;else{const known=new Set(tracks.map(t=>String(t.id)));tracks.push(...incoming.filter(t=>!known.has(String(t.id))));}
-        const activeId=queue[current]?.id==null?null:String(queue[current].id);
-        const queued=new Set(queue.map(t=>String(t.id)));
-        queue.push(...incoming.filter(t=>!queued.has(String(t.id))));
-        if(activeId!==null)current=queue.findIndex(t=>String(t.id)===activeId);
+        // A shuffle queue is built from shuffle batches only; library pages must not leak into it.
+        if(!shuffled){
+          const activeId=queue[current]?.id==null?null:String(queue[current].id);
+          const queued=new Set(queue.map(t=>String(t.id)));
+          queue.push(...incoming.filter(t=>!queued.has(String(t.id))));
+          if(activeId!==null)current=queue.findIndex(t=>String(t.id)===activeId);
+        }
       }
       libraryTotal=Number(data.pagination?.total??displayTracks.length);hasMore=!!data.pagination?.has_more;page+=1;fullLibraryLoaded=!hasMore&&!searchQuery;render();
       $('library-status').textContent=hasMore?'Scroll to load more songs.':(libraryTotal+' songs loaded');$('load-more').hidden=!hasMore;
-      if(nativeMode){sendNative('libraryChanged',{tracks:tracks.map(track=>({...track}))});publishQueue();}
+      if(nativeMode){syncNativeTracks(nativeBridgeVersion>=2?incoming:tracks);publishQueue('library');}
     }catch(error){
       if(error&&error.name==='AbortError')return;
       if(requestId!==requestSequence)return;
@@ -406,7 +449,7 @@
     current=stillActive;
     libraryTotal=total;
     fullLibraryLoaded=true;
-    if(nativeMode){sendNative('libraryChanged',{tracks:tracks.map(track=>({...track}))});publishQueue();}
+    if(nativeMode){syncNativeTracks(nativeBridgeVersion>=2?queue:tracks);publishQueue('user');}
   }
   function load(){fetchPage({reset:true});}
   function updateActiveTrack(){
@@ -500,7 +543,8 @@
     setArtwork($('expanded-art'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
     $('expanded-title').textContent=t?.title||'Nothing playing';$('expanded-artist').textContent=t?.artist||'Choose a track';
     $('toggle').replaceChildren(icon(playing?'pause':'play',20));$('expanded-toggle').replaceChildren(icon(playing?'pause':'play',22));
-    $('toggle').classList.toggle('is-loading',isBuffering&&!nativeMode);$('expanded-toggle').classList.toggle('is-loading',isBuffering&&!nativeMode);
+    const loading=nativeMode?nativePlaybackState?.playbackState==='buffering':isBuffering;
+    $('toggle').classList.toggle('is-loading',loading);$('expanded-toggle').classList.toggle('is-loading',loading);
     $('toggle').setAttribute('aria-label',playing?'Pause':'Play');$('expanded-toggle').setAttribute('aria-label',playing?'Pause':'Play');
     const modeButton=$('expanded-shuffle');
     const modePresentation={'loop-all':{icon:'repeat',label:'Loop all'},'loop-one':{icon:'repeatOne',label:'Loop one'},'shuffle':{icon:'shuffle',label:'Shuffle'}}[playbackMode];
@@ -681,13 +725,16 @@
     }
     if(nativeMode){
       nativePlaybackState={...(nativePlaybackState||{}),isPlaying:true,positionMs:0};
+      syncNativeTracks(nativeBridgeVersion>=2?[t,...queue]:[]);
       sendNative('playTrack',{
         track:{...t},
         queueTrackIds:queue.map(x=>Number(x.id)),
         currentIndex:current,
+        repeatMode:playbackMode,
         shuffleSession:shuffled?{enabled:true,start_id:remoteShuffleStart,cursor:remoteShuffleCursor,wrapped:false}:{enabled:false}
       });
-      sync();updateTimeline();publishQueue();return;
+      // v1 apps needed a follow-up snapshot; v2 playTrack already carries queue, repeat mode and seed.
+      sync();updateTimeline();if(nativeBridgeVersion<2)publishQueue('user');return;
     }
     isBuffering=true;playbackRecovery.lastStablePosition=0;
     audio.src=t.stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(()=>{sync();});sync();updateTimeline();
@@ -784,7 +831,7 @@
           queue=[];current=-1;
           sendNative('repeatModeChanged',{mode:'shuffle'});
           sendNative('shuffleChanged',{enabled:true});
-          publishQueue();
+          publishQueue('user');
           playRandom();
           sync();
           return;
@@ -814,7 +861,7 @@
     if(nativeMode){
       sendNative('repeatModeChanged',{mode:playbackMode});
       sendNative('shuffleChanged',{enabled:shuffled});
-      publishQueue();
+      publishQueue('user');
     }
     sync();
   }
@@ -855,7 +902,7 @@
     let bufferedEnd=0;
     if(!nativeMode&&Number.isFinite(duration)&&duration>0){
       for(let index=0;index<audio.buffered.length;index++)bufferedEnd=Math.max(bufferedEnd,audio.buffered.end(index));
-    }else if(nativeMode){bufferedEnd=livePosition;}
+    }else if(nativeMode){bufferedEnd=Math.max(livePosition,Number(nativePlaybackState?.bufferedPositionMs||0)/1000);}
     const playedPercent=duration>0?Math.max(0,Math.min(100,position/duration*100)):0;
     const bufferedPercent=duration>0?Math.max(playedPercent,Math.min(100,bufferedEnd/duration*100)):0;
     $('expanded-elapsed').textContent=fmt(position);$('expanded-duration').textContent=fmt(duration);
@@ -864,14 +911,26 @@
     const miniPlayed=$('mini-progress');if(miniPlayed)miniPlayed.style.width=playedPercent+'%';
     const miniBuffered=$('mini-buffered');if(miniBuffered)miniBuffered.style.width=bufferedPercent+'%';
   }
-  function setNativeMode(enabled){
+  // info is optional and sent by apps speaking contract v2: {version, minVersion, capabilities}.
+  // Apps that pass nothing (v1) get the v1 wire format unchanged.
+  function setNativeMode(enabled,info){
     const available=!!(window.RivuneNative&&typeof window.RivuneNative.postMessage==='function');
     nativeMode=!!enabled&&available;
     if(nativeMode){
+      const offered=Number(info&&info.version);
+      nativeBridgeVersion=Number.isFinite(offered)&&offered>=1?Math.min(BRIDGE_VERSION,Math.floor(offered)):1;
+      nativeSentIds=new Set();
       audio.pause();audio.removeAttribute('src');audio.load();
       nativePlaybackState=nativePlaybackState||{isPlaying:false,positionMs:0,durationMs:0};
-      sendNative('webReady',snapshot());publishQueue();
-    }else{nativePlaybackState=null;sync();updateTimeline();}
+      if(nativeBridgeVersion>=2){
+        // Metadata for the visible library first, then a snapshot that names this page as a
+        // reconnect: a native queue that survived a reload is never replaced by it.
+        syncNativeTracks(tracks);
+        sendNative('webReady',{...queueSnapshot('reconnect'),bridgeVersion:nativeBridgeVersion,webVersion:BRIDGE_VERSION,capabilities:BRIDGE_CAPABILITIES});
+      }else{
+        sendNative('webReady',snapshot());publishQueue('reconnect');
+      }
+    }else{nativeBridgeVersion=1;nativePlaybackState=null;sync();updateTimeline();}
     return nativeMode;
   }
   function onNativeStateChanged(input){
@@ -884,7 +943,7 @@
       for(const track of state.tracks){
         if(track&&track.id!==undefined&&track.id!==null)nativeTrackCache.set(String(track.id),track);
       }
-      while(nativeTrackCache.size>120){
+      while(nativeTrackCache.size>400){
         const oldest=nativeTrackCache.keys().next().value;
         nativeTrackCache.delete(oldest);
       }
@@ -908,10 +967,18 @@
       shuffled=state.shuffleEnabled;
       if(shuffled)playbackMode='shuffle';
     }
+    // The native service owns the shuffle cursor; mirror it so a reloaded page reports the real seed.
+    if(state.shuffleSession&&state.shuffleSession.enabled){
+      remoteShuffleStart=Number(state.shuffleSession.start_id)||remoteShuffleStart;
+      remoteShuffleCursor=Number(state.shuffleSession.cursor)||remoteShuffleCursor;
+      remoteShuffleWrapped=!!state.shuffleSession.wrapped;
+    }
     nativePlaybackState={
       isPlaying:!!state.isPlaying,
+      playbackState:typeof state.playbackState==='string'?state.playbackState:(nativePlaybackState?.playbackState||'idle'),
       positionMs:Math.max(0,Number(state.positionMs)||0),
       durationMs:Math.max(0,Number(state.durationMs)||0),
+      bufferedPositionMs:Math.max(0,Number(state.bufferedPositionMs)||0),
       volume:Math.min(1,Math.max(0,Number(state.volume??0.8)))
     };
     const activeNativeTrackId=queue[current]?.id==null?null:String(queue[current].id);
@@ -919,13 +986,18 @@
     accumulateListening(activeNativeTrackId,nativePlaybackState.positionMs,nativePlaybackState.isPlaying);
     sync();updateTimeline();return true;
   }
+  // Native errors are objects {code,message,trackId,recoverable} (v2) or plain strings (v1).
   function onNativeError(input){
     const message=typeof input==='string'?input:String(input?.message||'Native playback error');
-    console.warn('RIVUNE native playback:',message);
+    console.warn('RIVUNE native playback:',input&&input.code?input.code+': '+message:message);
+    const status=$('library-status');
+    if(status&&(typeof input==='string'||input?.recoverable!==true))status.textContent='Playback problem: '+message;
+    else if(status)status.textContent='Skipping a track that could not be played…';
     return true;
   }
   window.RivunePlayback={
-    contractVersion:1,
+    contractVersion:BRIDGE_VERSION,
+    supportedVersions:[1,2],
     getState:snapshot,
     setNativeMode,
     onNativeStateChanged,

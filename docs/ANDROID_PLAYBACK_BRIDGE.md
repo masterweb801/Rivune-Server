@@ -1,150 +1,130 @@
-# RIVUNE Android Playback Bridge — Contract v1
+# RIVUNE Android Playback Bridge — Contract v2
 
-Status: website-side bridge is implemented on the `dev` branch. Native Media3 playback is not implemented by this repository; the Android application must implement the receiving side.
+Status: implemented on both sides. The website side lives in `assets/js/app.js`; the Android side lives in the `Rivune` repository (`NativePlaybackBridge`, `PlaybackService`, `ShuffleCoordinator`, `TrackMedia`). Contract **v1 is still fully supported** in both directions, so the app and the website can be released independently.
 
 ## 1. Architecture
 
-- Browser visitors continue using the existing HTML audio player.
-- The Android app injects a JavaScript interface named `RivuneNative` into its trusted WebView.
-- The interface exposes one method: `postMessage(String message)`, annotated with Android's `@JavascriptInterface`.
-- After the page has loaded and the native Media3 service is ready to accept commands, Android calls `window.RivunePlayback.setNativeMode(true)`.
-- In native mode, website controls send commands to Android. The HTML audio element is paused and cleared so two players do not play simultaneously.
-- Android sends state updates back through `window.RivunePlayback.onNativeStateChanged(state)`.
+- Browser visitors keep using the HTML audio player. Nothing changes for them.
+- The Android app injects a JavaScript interface named `RivuneNative` into its trusted WebView. It exposes one method, `postMessage(String)`.
+- After the page has loaded and the Media3 service is connected, Android calls `window.RivunePlayback.setNativeMode(true, info)` (the **handshake**). The page pauses and clears its audio element so only one player exists.
+- **Native state is authoritative.** The web UI sends user commands and mirrors the state Android reports; it never decides what is playing.
+- The Media3 service owns the queue, the repeat mode and the shuffle cursor. A WebView reload, renderer crash or Activity recreation is a *UI reconnection*, never a new playback session.
 
-The website does not activate native mode just because it is opened in a browser. If the bridge object is absent, the ordinary web player remains in control.
+## 2. Versioning and handshake
 
-## 2. JavaScript API exposed by the website
+Android calls:
 
-The page exposes `window.RivunePlayback`:
-
-| Method | Purpose |
-|---|---|
-| `getState()` | Returns the current library, queue and playback snapshot |
-| `setNativeMode(true)` | Enables native ownership; returns false if the Android interface is unavailable |
-| `setNativeMode(false)` | Disables native mode and returns control to the web player |
-| `onNativeStateChanged(state)` | Applies a native playback update to the website UI |
-| `onNativeError(error)` | Logs a native playback error |
-
-Enable native mode only after the native service is initialized. Android can invoke the method using WebView `evaluateJavascript`:
-
-```java
-webView.evaluateJavascript(
-    "window.RivunePlayback && window.RivunePlayback.setNativeMode(true)",
-    null
-);
+```js
+window.RivunePlayback.setNativeMode(true, {
+  version: 2, minVersion: 1,
+  capabilities: ["trackSync", "queueDiff", "repeatMode", "nativeShuffle", "bufferedPosition"]
+})
 ```
 
-## 3. JavaScript-to-Android message envelope
+The page uses `min(its own max version, info.version)`, defaulting to **1** when `info` is missing (a v1 app calls it with no argument). Every web→native envelope then carries that version. Android accepts versions 1 and 2 and ignores unknown message types, so adding message types or fields is not a breaking change.
 
-Every message delivered to `RivuneNative.postMessage` is JSON:
+| Combination | Result |
+|---|---|
+| New app + new site | v2 |
+| Old app (v1) + new site | Page speaks v1, wire format unchanged (library is now sent in chunks of 150) |
+| New app + old site | Site sends v1; app handles it (a missing `reason` is treated as an explicit user change) |
+| No bridge object (browser) | `setNativeMode` returns `false`; the web player stays in control |
+
+`window.RivunePlayback` exposes `contractVersion` (2), `supportedVersions` ([1, 2]), `getState()`, `setNativeMode(enabled, info)`, `onNativeStateChanged(state)` and `onNativeError(error)`.
+
+## 3. Web → Android messages
+
+Envelope (JSON string passed to `RivuneNative.postMessage`, max 2 MB):
 
 ```json
-{
-  "contract": "rivune.playback",
-  "version": 1,
-  "type": "playTrack",
-  "payload": {}
-}
+{ "contract": "rivune.playback", "version": 2, "type": "playTrack", "payload": {} }
 ```
-
-The Android receiver should ignore unknown message types and reject unsupported contract versions.
-
-### Message types
 
 | Type | Payload | Meaning |
 |---|---|---|
-| `webReady` | Full state snapshot | Page is ready for native mode |
-| `libraryChanged` | `{ tracks: [...] }` | Library loaded or refreshed |
-| `queueChanged` | Full state snapshot | Queue/order/current selection changed |
-| `playTrack` | `{ track, queueTrackIds, currentIndex }` | Play selected track |
-| `play` | `{}` | Resume current native item |
-| `pause` | `{}` | Pause native item |
-| `next` | `{}` | Advance in native queue |
-| `previous` | `{}` | Previous item (website requests seek-to-zero first when position exceeds 3 seconds) |
-| `seek` | `{ positionMs }` | Seek to absolute position |
-| `setVolume` | `{ volume }` | Set volume from 0.0 to 1.0 |
-| `shuffleChanged` | `{ enabled }` | Shuffle mode changed |
+| `webReady` | queue snapshot (`reason: "reconnect"`), `bridgeVersion`, `webVersion`, `capabilities` | Page is ready. If the native queue is non-empty it is kept. |
+| `libraryChanged` | `{ tracks: [...] }` (≤150 per message) | Track metadata. v2 sends each track **once per page**; it is additive. |
+| `queueChanged` | `{ reason, queueTrackIds, currentIndex, repeatMode, shuffleSession, volume }` | See *queue reasons* below. |
+| `playTrack` | `{ track, queueTrackIds, currentIndex, repeatMode, shuffleSession }` | Start a track with this queue. Replaces the native queue. |
+| `play` / `pause` / `next` / `previous` | `{}` | Transport. `play` re-prepares after an error. |
+| `seek` | `{ positionMs }` | Absolute seek. |
+| `setVolume` | `{ volume }` | 0.0–1.0. |
+| `repeatModeChanged` | `{ mode }` | `"loop-all"`, `"loop-one"` or `"shuffle"`. Leaving `"shuffle"` stops the native shuffle session. |
+| `shuffleChanged` | `{ enabled }` | `false` stops the native shuffle session. Media3's built-in shuffle is **never** enabled. |
+
+### Queue reasons (`queueChanged.reason`)
+
+| Reason | Sent when | Android behaviour |
+|---|---|---|
+| `user` | An explicit queue change (mode switch, full library loaded) | The native queue is made to match using a diff: items around the playing track are added/removed, so the playing track is not re-prepared and audio does not glitch. |
+| `library` | The visible library grew (infinite scroll) | Missing tracks are appended; nothing is removed or reordered. |
+| `reconnect` | A fresh or reloaded page describing itself | Ignored unless the native queue is empty. A stale page can never replace a service-owned queue. |
+
+While a native shuffle session is active, Android ignores web queue snapshots entirely.
 
 ### Track object
 
-The current `api.php` response provides these fields:
+`id` (integer), `title`, `artist`, `album`, `stream_url` (relative, e.g. `stream.php?id=42`), `artwork_url` (relative or `null`). Android resolves both URLs against the trusted page and **rejects anything that is not https on `rivune.page.gd`**.
 
-- `id`: stable database track ID (integer)
-- `title`, `artist`, `album`
-- `original_name`, `created_at`
-- `stream_url`: relative URL such as `stream.php?id=42`
+## 4. Android → Web
 
-Resolve `stream_url` against the current trusted WebView page URL before passing it to Media3. The endpoint supports HTTP byte ranges. The current library does not provide per-track artwork URLs; use a neutral RIVUNE placeholder until artwork support is added.
-
-A `playTrack` message includes the full selected track object, ordered `queueTrackIds`, and `currentIndex`. The full state snapshot includes the entire track list as well as queue IDs.
-
-## 4. Android-to-JavaScript state updates
-
-Android should call `onNativeStateChanged` whenever the current item, playback state, position, duration, queue, shuffle mode or volume changes. Pass a JSON object (or a JSON string) with this shape:
+Android calls `window.RivunePlayback.onNativeStateChanged(state)` with an object:
 
 ```json
 {
   "trackId": 42,
-  "queueTrackIds": [42, 19, 8],
   "currentIndex": 0,
   "isPlaying": true,
+  "playbackState": "ready",
   "positionMs": 12500,
   "durationMs": 213000,
-  "shuffleEnabled": false,
-  "volume": 0.8
+  "bufferedPositionMs": 31000,
+  "volume": 0.8,
+  "shuffleEnabled": true,
+  "repeatMode": "shuffle",
+  "shuffleSession": { "enabled": true, "start_id": 71, "cursor": 95, "wrapped": false },
+  "bridgeVersion": 2,
+  "queueTrackIds": [42, 19, 8],
+  "tracks": [ { "id": 42, "title": "…", "stream_url": "https://rivune.page.gd/stream.php?id=42" } ]
 }
 ```
 
-Fields:
+- **Light updates** (progress every ~750 ms, play/pause, volume) omit `queueTrackIds` and `tracks`. The page keeps its current queue.
+- **Full updates** (queue, track change, repeat/shuffle change, reconnect, app resume) include `queueTrackIds` plus `tracks` metadata for queue items this page has not received yet (a window around the current track). This is what lets a reloaded page render a queue it never loaded.
+- `isPlaying` means "playing or about to play" (play-when-ready while buffering/ready), so the play/pause icon does not flicker between tracks. `playbackState` is `idle`, `buffering`, `ready` or `ended`; the page shows its loading indicator while `buffering`.
+- `repeatMode` is `shuffle` while a native shuffle session is active, otherwise `loop-one` or `loop-all`.
 
-- `trackId`: current track ID, or null when nothing is selected
-- `queueTrackIds`: ordered queue IDs
-- `currentIndex`: current index in that queue
-- `isPlaying`: boolean
-- `positionMs`, `durationMs`: milliseconds
-- `shuffleEnabled`: boolean
-- `volume`: 0.0–1.0
+Errors: `onNativeError({ code, message, trackId, recoverable })`. A plain string is also accepted. When `recoverable` is true, Android is skipping to the next track on its own (at most 3 consecutive automatic skips, so a network outage cannot burn through the queue).
 
-Example Android callback:
+All JSON handed to JavaScript is serialized by Android (never built from untrusted strings), with U+2028/U+2029 escaped.
 
-```java
-String stateJson = /* serialize the state object with JSONObject/Gson */;
-webView.post(() -> webView.evaluateJavascript(
-    "window.RivunePlayback && window.RivunePlayback.onNativeStateChanged(" + stateJson + ")",
-    null
-));
-```
+## 5. Lifecycle
 
-Serialize the state as valid JSON; do not concatenate untrusted strings into executable JavaScript. For a JSON string instead of an object, safely quote/escape it before passing it to JavaScript.
+1. The Activity connects a `MediaController` to `PlaybackService` and loads the WebView.
+2. On `onPageFinished` for the trusted origin, Android refreshes the shared user-agent/cookie, then performs the handshake.
+3. The page's `webReady` and library messages arrive *during* `setNativeMode`, before its return value is known; Android buffers them (max 100) and replays them in order once the handshake succeeds.
+4. On every new page load (`onPageStarted`) native mode, buffered messages and the "already sent tracks" set are reset, so a reload simply re-handshakes and adopts the native state.
+5. Playback continues independently of the WebView, Activity and bridge. When the app comes back to the foreground, Android pushes a full state update.
+6. If the WebView renderer dies, the bridge is rebuilt; the service keeps playing and the new page adopts its state.
 
-Position updates around 500–1000 ms while playing are sufficient for the website progress display. Also send immediate updates for track changes, play/pause, seek, queue changes and interruptions.
+## 6. Native shuffle
 
-## 5. Native playback ownership and lifecycle
+Cursor shuffle runs entirely in the playback service (`ShuffleCoordinator`) and keeps working while the WebView is suspended or gone. The page only sends a seed. See [ANDROID_NATIVE_SHUFFLE.md](ANDROID_NATIVE_SHUFFLE.md) for the server API and cursor rules; key points of the implementation:
 
-1. Initialize Media3 and the foreground playback service.
-2. Load the WebView page and wait for its JavaScript to finish initializing.
-3. Call `setNativeMode(true)`; the page pauses and clears its HTML audio element.
-4. Handle website messages in the native app and execute playback through Media3.
-5. Send state updates back to `onNativeStateChanged`.
-6. Keep native playback alive independently of the WebView lifecycle. Do not destroy or pause the Media3 service merely because the WebView is backgrounded, recreated, or the Activity is stopped.
-7. On a deliberate hand-back to web playback, first stop/release native playback as appropriate, then call `setNativeMode(false)`. Do not let both players own audio at once.
+- Seed comes from `playTrack.shuffleSession` (or from `queueChanged` when switching into shuffle from the current track). It is delivered to the service as an ordered session command **after** the queue is set, so there is no race with the queue update.
+- One request in flight, 24 tracks per batch, prefetch when ≤5 upcoming tracks remain, minimum 1 s between requests, exponential backoff (up to 60 s) on failure or maintenance mode. Already queued audio keeps playing.
+- Batches are shuffled locally; the server cursor is saved *before* shuffling. Items are appended with `addMediaItems`; the queue keeps ~8 previous tracks and prunes the rest.
+- When the cycle completes, a new one starts with `mode=random&avoid=<current>`.
+- If the queue ran dry before a batch arrived, playback continues with the first appended track.
 
-## 6. WebView security requirements
+## 7. Security
 
-- Add the JavaScript interface only to the trusted RIVUNE origin.
-- Do not expose it while loading arbitrary external pages; remove it before navigating away from the trusted origin.
-- Keep cleartext traffic disabled if the production site uses HTTPS.
-- Validate incoming message envelope, version, type, track IDs and URLs on Android.
-- Resolve only same-origin stream URLs from the trusted RIVUNE host. Do not accept arbitrary URLs from JavaScript messages.
-- Use `WebView.post` / the UI thread for WebView callbacks as required by Android.
+- `RivuneNative` calls are accepted only while the main frame is on `https://rivune.page.gd` (default port); navigation elsewhere is blocked by the app. The site sends `X-Frame-Options: SAMEORIGIN`, so other origins cannot frame it and reach the bridge.
+- Message size, queue size and library size are bounded; ids must match `[A-Za-z0-9_-]{1,128}`.
+- All stream and artwork URLs are validated against the trusted host before reaching Media3. The shuffle endpoint is public, read-only and requested over https with a response size cap.
+- The session cookie is attached to stream requests per request (not once at service start), and only for the trusted host.
 
-## 7. Native shuffle implementation handoff
+## 8. Limitations
 
-The website now sends a one-track shuffle seed to Android and exposes the cursor-based batch API for service-owned shuffle. The Android service must fetch and append future batches independently of the WebView. See [ANDROID_NATIVE_SHUFFLE.md](ANDROID_NATIVE_SHUFFLE.md) for the full API contract, queue lifecycle, state callback requirements, and acceptance tests.
-
-## 8. Current limitations
-
-- This contract does not itself create the Android Media3 service, notification, lock-screen controls, Bluetooth handling, audio focus, or headset event handling. Those remain Android responsibilities.
-- The website bridge is optional and browser fallback remains intact.
-- The current public API has metadata but no artwork endpoint and no server-persisted user queue.
-- The bridge currently synchronizes the in-memory website queue. If the page is recreated, Android should retain its native queue and send its state back after the page reconnects.
+- Native queue and shuffle cursor live in memory for the lifetime of the service; they are not restored after process death.
+- Artwork shown in the notification depends on `artwork_url` being present for the track.
