@@ -159,7 +159,16 @@
     element.replaceChildren();
     if(url){
       const image=document.createElement('img');image.src=String(url);image.alt=alt||'Track artwork';image.loading=priority?'eager':'lazy';image.decoding='async';if(priority)image.fetchPriority='high';
-      image.addEventListener('error',()=>{element.replaceChildren();element.append(icon('music',22));},{once:true});
+      // Hosting limits can reject a burst of image requests; retry briefly before showing the fallback icon.
+      let attempts=0;
+      image.addEventListener('error',()=>{
+        if(attempts<2&&element.dataset.artworkUrl===normalizedUrl){
+          attempts++;
+          setTimeout(()=>{if(element.dataset.artworkUrl===normalizedUrl&&image.isConnected){const sep=normalizedUrl.includes('?')?'&':'?';image.src=normalizedUrl+sep+'retry='+attempts;}},700*attempts);
+          return;
+        }
+        element.replaceChildren();element.append(icon('music',22));
+      });
       element.append(image);
     }else{element.append(icon('music',22));}
   }
