@@ -502,16 +502,18 @@
     document.title=track?(title+' — '+artist+' | RIVUNE'):originalDocumentTitle;
     if(!('mediaSession' in navigator)||nativeMode)return;
     const session=navigator.mediaSession;
-    const artworkUrl=track?.artwork_url?new URL(track.artwork_url,document.baseURI).href:'';
+    const artworkSource=track?.artwork_media_url||track?.artwork_url||'';
+    const artworkUrl=artworkSource?new URL(artworkSource,document.baseURI).href:'';
+    const artworkType=/\.jpe?g(\?|$)/i.test(artworkUrl)?'image/jpeg':(/\.png(\?|$)/i.test(artworkUrl)?'image/png':(/\.webp(\?|$)/i.test(artworkUrl)?'image/webp':''));
     const metadataKey=track?[String(track.id??''),title,artist,album,artworkUrl].join('|'):'';
     if(metadataKey!==mediaSessionMetadataKey){
       mediaSessionMetadataKey=metadataKey;
       try{
         if(track&&'MediaMetadata' in window){
           const artwork=artworkUrl?[
-            {src:artworkUrl,sizes:'512x512'},
-            {src:artworkUrl,sizes:'256x256'},
-            {src:artworkUrl,sizes:'128x128'}
+            {src:artworkUrl,sizes:'512x512',...(artworkType?{type:artworkType}:{})},
+            {src:artworkUrl,sizes:'256x256',...(artworkType?{type:artworkType}:{})},
+            {src:artworkUrl,sizes:'128x128',...(artworkType?{type:artworkType}:{})}
           ]:[];
           session.metadata=new MediaMetadata({title,artist,album,artwork});
         }else{session.metadata=null;}

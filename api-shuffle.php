@@ -102,6 +102,7 @@ try {
     $row['stream_url'] = 'stream.php?id=' . $id;
 
     $row['artwork_url'] = rivune_artwork_url($id);
+    $row['artwork_media_url'] = rivune_artwork_media_url($id);
   }
   unset($row);
 
