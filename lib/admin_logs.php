@@ -36,8 +36,9 @@ function rivune_admin_log(PDO $pdo, string $event, string $status, string $messa
     $allowedStatuses = ['success','failure','warning','info'];
     if (!in_array($event, $allowedEvents, true)) $event = 'admin_action';
     if (!in_array($status, $allowedStatuses, true)) $status = 'info';
+    $message = rivune_utf8_clean($message);
     $message = trim(preg_replace('/[\x00-\x1F\x7F]/u', ' ', $message) ?? '');
-    $message = substr($message, 0, 255);
+    $message = rivune_utf8_truncate($message, 255);
     $stmt = $pdo->prepare('INSERT INTO admin_activity_logs (event_type,status,message) VALUES (?,?,?)');
     $stmt->execute([$event, $status, $message]);
     return true;

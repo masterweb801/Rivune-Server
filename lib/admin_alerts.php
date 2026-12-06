@@ -34,8 +34,9 @@ function rivune_alert_raise(PDO $pdo, string $key, string $severity, string $tit
   $severity = in_array($severity, ['info','warning','critical'], true) ? $severity : 'warning';
   $key = substr(preg_replace('/[^a-zA-Z0-9_.:-]/', '_', $key) ?? 'general', 0, 96);
   $clean = static function(string $value, int $limit): string {
+    $value = rivune_utf8_clean($value);
     $value = trim(preg_replace('/[\x00-\x1F\x7F]/u', ' ', $value) ?? '');
-    return substr($value, 0, $limit);
+    return rivune_utf8_truncate($value, $limit);
   };
   try {
     $check = $pdo->prepare('SELECT id FROM admin_alerts WHERE alert_key=? AND resolved_at IS NULL LIMIT 1');

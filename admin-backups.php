@@ -31,7 +31,7 @@ function rivune_sql_value(PDO $pdo,$v): string { return $v===null?'NULL':$pdo->q
 function rivune_make_sql(PDO $pdo,string $path): array {
   $f=@fopen($path,'wb'); if(!$f) throw new RuntimeException('Temporary backup file unavailable.');
   $put=static function(string $s) use($f): void { if(fwrite($f,$s)===false) throw new RuntimeException('Backup write failed.'); };
-  $put("-- RIVUNE SQL backup\n-- Generated ".gmdate('c')."\nSET FOREIGN_KEY_CHECKS=0;\n");
+  $put("-- RIVUNE SQL backup\n-- Generated ".gmdate('c')."\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n");
   $tables=$pdo->query("SHOW FULL TABLES WHERE Table_type='BASE TABLE'")->fetchAll(PDO::FETCH_NUM);
   $rowsTotal=0; $tableTotal=0;
   foreach($tables as $entry) {
@@ -43,8 +43,13 @@ function rivune_make_sql(PDO $pdo,string $path): array {
     $names=[]; foreach($cols as $col) if(stripos((string)($col['Extra']??''),'generated')===false) $names[]=(string)$col['Field'];
     if(!$names) continue;
     $colSql=implode(',',array_map('rivune_ident',$names)); $offset=0;
+    // Stable ordering: LIMIT/OFFSET paging without ORDER BY may skip or repeat rows.
+    $orderCols=[];
+    foreach($pdo->query('SHOW KEYS FROM '.$qtable." WHERE Key_name='PRIMARY'")->fetchAll(PDO::FETCH_ASSOC) as $key) $orderCols[(int)$key['Seq_in_index']]=(string)$key['Column_name'];
+    ksort($orderCols);
+    $orderSql=' ORDER BY '.implode(',',array_map('rivune_ident',$orderCols?array_values($orderCols):$names));
     do {
-      $batch=$pdo->query('SELECT '.$colSql.' FROM '.$qtable.' LIMIT 100 OFFSET '.(int)$offset)->fetchAll(PDO::FETCH_ASSOC);
+      $batch=$pdo->query('SELECT '.$colSql.' FROM '.$qtable.$orderSql.' LIMIT 100 OFFSET '.(int)$offset)->fetchAll(PDO::FETCH_ASSOC);
       foreach($batch as $row) {
         $values=[]; foreach($names as $name) $values[]=rivune_sql_value($pdo,$row[$name]??null);
         $put('INSERT INTO '.$qtable.' ('.$colSql.') VALUES ('.implode(',',$values).');'."\n"); $rowsTotal++;

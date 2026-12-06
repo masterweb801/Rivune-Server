@@ -25,17 +25,16 @@ try {
   }
 
   if ($mode === 'random') {
-    $pivot = random_int((int)$stats['min_id'], (int)$stats['max_id']);
     $avoidId = max(0, (int)($_GET['avoid'] ?? 0));
-    $stmt = $pdo->prepare(
-      'SELECT id FROM tracks WHERE id >= ? AND id <> ? ORDER BY id ASC LIMIT 1'
-    );
-    $stmt->execute([$pivot, $avoidId]);
-    $startId = (int)$stmt->fetchColumn();
-    if ($startId <= 0) {
-      $stmt = $pdo->prepare(
-        'SELECT id FROM tracks WHERE id <> ? ORDER BY id ASC LIMIT 1'
-      );
+    // Uniform pick over existing tracks (an id-range pivot over-weights tracks
+    // that follow gaps left by deleted ids).
+    $countStmt = $pdo->prepare('SELECT COUNT(*) FROM tracks WHERE id <> ?');
+    $countStmt->execute([$avoidId]);
+    $candidates = (int)$countStmt->fetchColumn();
+    $startId = 0;
+    if ($candidates > 0) {
+      $offset = random_int(0, $candidates - 1);
+      $stmt = $pdo->prepare('SELECT id FROM tracks WHERE id <> ? ORDER BY id ASC LIMIT 1 OFFSET ' . $offset);
       $stmt->execute([$avoidId]);
       $startId = (int)$stmt->fetchColumn();
     }
