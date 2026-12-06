@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/lib/bootstrap.php';
 require_once __DIR__ . '/lib/maintenance.php';
+require_once __DIR__ . '/lib/artwork_public.php';
 rivune_maintenance_enforce($pdo, 'json');
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -31,13 +32,7 @@ try {
     $id=(int)$row['id'];
     $row['play_count']=(int)$row['play_count'];
     $row['stream_url']='stream.php?id='.$id;
-    $artworkDir=__DIR__.'/storage/artwork';
-    $artworkFile=null;
-    foreach (['jpg','png','webp'] as $extension) {
-      $candidate=$artworkDir.'/'.$id.'.'.$extension;
-      if (is_file($candidate) && is_readable($candidate)) { $artworkFile=$candidate; break; }
-    }
-    $row['artwork_url']=$artworkFile ? 'artwork.php?id='.$id.'&v='.(int)filemtime($artworkFile).'-'.(int)filesize($artworkFile) : null;
+    $row['artwork_url']=rivune_artwork_url($id);
     $tracks[]=$row;
   }
   $response=['tracks'=>$tracks];

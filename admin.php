@@ -72,6 +72,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             $artPath=__DIR__.'/storage/artwork/'.(int)$id.'.'.$artExt;
             if (is_file($artPath) && !is_link($artPath)) @unlink($artPath);
           }
+          require_once __DIR__.'/lib/artwork_public.php';
+          rivune_artwork_public_purge((int)$id);
           rivune_admin_log($pdo, 'delete', 'success', 'Deleted track record #'.(int)$id.'.');
           $notice='Track deleted.';
         }

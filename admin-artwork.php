@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__.'/lib/bootstrap.php';
 require_once __DIR__.'/lib/admin_logs.php';
+require_once __DIR__.'/lib/artwork_public.php';
 if (!isset($pdo)) { header('Location: install.php'); exit; }
 require_admin();
 
@@ -29,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
       $path=$directory.'/'.$id.'.'.$extension;
       if (is_file($path)) @unlink($path);
     }
+    rivune_artwork_public_purge((int)$id);
     rivune_admin_log($pdo,'artwork','success','Removed artwork for track #'.(int)$id.'.');
     header('Location: admin-artwork.php?id='.$id.'&removed=1'); exit;
   }
