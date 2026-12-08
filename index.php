@@ -67,5 +67,5 @@ header('Cache-Control: no-cache, must-revalidate');
     </div>
   </div>
 </section>
-<audio id="audio" preload="none" playsinline></audio><script src="assets/js/app.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/app.js') ?>" defer></script>
+<audio id="audio" preload="none" playsinline></audio><script src="assets/js/app.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/app.js') ?>" defer></script><script src="assets/js/pull-refresh.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/pull-refresh.js') ?>" defer></script>
 </body></html>
