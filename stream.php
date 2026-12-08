@@ -16,8 +16,17 @@ $file=rivune_music_storage_path((string)$track['stored_name']);
 if ($file === null || !is_file($file) || !is_readable($file)) { http_response_code(404); exit('Audio file missing.'); }
 $size=filesize($file); if ($size===false || $size<1) { http_response_code(404); exit('Audio file is empty.'); }
 $start=0; $end=$size-1;
-header('Content-Type: audio/mpeg'); header('Accept-Ranges: bytes'); header('Content-Disposition: inline; filename="'.rawurlencode($track['original_name']).'"');
+$mtime=(int)@filemtime($file);
+$etag='"'.dechex($size).'-'.dechex($mtime).'"';
+// ASCII fallback plus RFC 5987 UTF-8 name; rawurlencode() inside a plain filename="" shows %-escapes to users.
+$asciiName=preg_replace('/[^A-Za-z0-9._ -]/','_',(string)$track['original_name']) ?: 'track.mp3';
+header('Content-Type: audio/mpeg'); header('Accept-Ranges: bytes');
+header('Content-Disposition: inline; filename="'.$asciiName.'"; filename*=UTF-8\'\''.rawurlencode((string)$track['original_name']));
+header('ETag: '.$etag); header('Last-Modified: '.gmdate('D, d M Y H:i:s',$mtime).' GMT');
 header('Cache-Control: public, max-age=3600'); header('X-Content-Type-Options: nosniff'); header('X-Accel-Buffering: no');
+if (!isset($_SERVER['HTTP_RANGE']) && ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')===$etag) { http_response_code(304); exit; }
+// A stale If-Range validator means the client's partial copy is outdated: send the full file.
+if (isset($_SERVER['HTTP_RANGE']) && isset($_SERVER['HTTP_IF_RANGE']) && trim($_SERVER['HTTP_IF_RANGE'])!==$etag && strtotime($_SERVER['HTTP_IF_RANGE'])!==$mtime) { unset($_SERVER['HTTP_RANGE']); }
 if (isset($_SERVER['HTTP_RANGE']) && preg_match('/^bytes=(\d*)-(\d*)$/', trim($_SERVER['HTTP_RANGE']), $m)) {
   if ($m[1]==='' && $m[2]==='') { http_response_code(416); header("Content-Range: bytes */$size"); exit; }
   if ($m[1]==='') { $start=max(0,$size-(int)$m[2]); } else { $start=(int)$m[1]; }

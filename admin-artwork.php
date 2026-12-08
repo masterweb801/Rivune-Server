@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__.'/lib/bootstrap.php';
 require_once __DIR__.'/lib/admin_logs.php';
+require_once __DIR__.'/lib/artwork_public.php';
 if (!isset($pdo)) { header('Location: install.php'); exit; }
 require_admin();
 
@@ -29,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
       $path=$directory.'/'.$id.'.'.$extension;
       if (is_file($path)) @unlink($path);
     }
+    rivune_artwork_public_purge((int)$id);
     rivune_admin_log($pdo,'artwork','success','Removed artwork for track #'.(int)$id.'.');
     header('Location: admin-artwork.php?id='.$id.'&removed=1'); exit;
   }
@@ -42,8 +44,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     $finfo=new finfo(FILEINFO_MIME_TYPE);
     $mime=$finfo->file($file['tmp_name']);
     $types=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'];
-    if (!$info || !isset($types[$mime]) || (int)$info[0]<1 || (int)$info[1]<1 || (int)$info[0]>6000 || (int)$info[1]>6000 || (int)$info[0]*(int)$info[1]>24000000) {
-      $error='Use a valid JPEG, PNG, or WebP image up to 6000 × 6000 pixels.';
+    if (!$info || !isset($types[$mime]) || (int)$info[0]<1 || (int)$info[1]<1 || (int)$info[0]>5000 || (int)$info[1]>5000 || (int)$info[0]*(int)$info[1]>8000000) {
+      $error='Use a valid JPEG, PNG, or WebP image up to 5000 × 5000 pixels (maximum 8 megapixels).';
     } else {
       if (!is_dir($directory) && !mkdir($directory,0750,true) && !is_dir($directory)) {
         $error='Could not create the artwork folder. Check storage permissions.';

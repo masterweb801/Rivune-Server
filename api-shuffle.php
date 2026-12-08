@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/lib/bootstrap.php';
 require_once __DIR__ . '/lib/maintenance.php';
+require_once __DIR__ . '/lib/artwork_public.php';
 rivune_maintenance_enforce($pdo, 'json');
 
 header('Content-Type: application/json; charset=utf-8');
@@ -25,17 +26,16 @@ try {
   }
 
   if ($mode === 'random') {
-    $pivot = random_int((int)$stats['min_id'], (int)$stats['max_id']);
     $avoidId = max(0, (int)($_GET['avoid'] ?? 0));
-    $stmt = $pdo->prepare(
-      'SELECT id FROM tracks WHERE id >= ? AND id <> ? ORDER BY id ASC LIMIT 1'
-    );
-    $stmt->execute([$pivot, $avoidId]);
-    $startId = (int)$stmt->fetchColumn();
-    if ($startId <= 0) {
-      $stmt = $pdo->prepare(
-        'SELECT id FROM tracks WHERE id <> ? ORDER BY id ASC LIMIT 1'
-      );
+    // Uniform pick over existing tracks (an id-range pivot over-weights tracks
+    // that follow gaps left by deleted ids).
+    $countStmt = $pdo->prepare('SELECT COUNT(*) FROM tracks WHERE id <> ?');
+    $countStmt->execute([$avoidId]);
+    $candidates = (int)$countStmt->fetchColumn();
+    $startId = 0;
+    if ($candidates > 0) {
+      $offset = random_int(0, $candidates - 1);
+      $stmt = $pdo->prepare('SELECT id FROM tracks WHERE id <> ? ORDER BY id ASC LIMIT 1 OFFSET ' . $offset);
       $stmt->execute([$avoidId]);
       $startId = (int)$stmt->fetchColumn();
     }
@@ -101,18 +101,8 @@ try {
     $row['play_count'] = 0;
     $row['stream_url'] = 'stream.php?id=' . $id;
 
-    $artworkDir = __DIR__ . '/storage/artwork';
-    $artworkFile = null;
-    foreach (['jpg', 'png', 'webp'] as $extension) {
-      $candidate = $artworkDir . '/' . $id . '.' . $extension;
-      if (is_file($candidate) && is_readable($candidate)) {
-        $artworkFile = $candidate;
-        break;
-      }
-    }
-    $row['artwork_url'] = $artworkFile
-      ? 'artwork.php?id=' . $id . '&v=' . (int)filemtime($artworkFile) . '-' . (int)filesize($artworkFile)
-      : null;
+    $row['artwork_url'] = rivune_artwork_url($id);
+    $row['artwork_media_url'] = rivune_artwork_media_url($id);
   }
   unset($row);
 

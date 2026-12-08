@@ -15,6 +15,20 @@ function rivune_processing_ensure_schema(PDO $pdo): void {
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 }
 
+/**
+ * ID3 "ISO-8859-1" text is often really UTF-8 (many downloaders write it that
+ * way). Converting that as Latin-1 yields mojibake such as "MÃ¥neskin".
+ * Valid multibyte UTF-8 is far more likely than a Latin-1 string that happens
+ * to form valid UTF-8, so keep it as-is.
+ */
+function rivune_latin1_text_to_utf8(string $value): string {
+  if ($value === '') return '';
+  if (preg_match('/[\x80-\xFF]/', $value) && preg_match('//u', $value)) return $value;
+  if (function_exists('iconv')) return (string)(iconv('ISO-8859-1', 'UTF-8//IGNORE', $value) ?: '');
+  if (function_exists('mb_convert_encoding')) return mb_convert_encoding($value, 'UTF-8', 'ISO-8859-1');
+  return preg_replace('/[^\x20-\x7E]/', '', $value) ?? '';
+}
+
 function rivune_id3_text_value(string $payload): string {
   if ($payload === '') return '';
   $encoding = ord($payload[0]);
@@ -23,14 +37,10 @@ function rivune_id3_text_value(string $payload): string {
     $value = iconv('UTF-16', 'UTF-8//IGNORE', $value) ?: '';
   } elseif ($encoding === 2 && function_exists('iconv')) {
     $value = iconv('UTF-16BE', 'UTF-8//IGNORE', $value) ?: '';
-  } elseif ($encoding === 0 && function_exists('iconv')) {
-    $value = iconv('ISO-8859-1', 'UTF-8//IGNORE', $value) ?: '';
-  } elseif ($encoding === 0 && function_exists('mb_convert_encoding')) {
-    $value = mb_convert_encoding($value, 'UTF-8', 'ISO-8859-1');
+  } elseif ($encoding === 0) {
+    $value = rivune_latin1_text_to_utf8($value);
   } elseif (($encoding === 1 || $encoding === 2) && !function_exists('iconv') && !function_exists('mb_convert_encoding')) {
     return '';
-  } elseif ($encoding === 0 && !function_exists('iconv') && !function_exists('mb_convert_encoding')) {
-    $value = preg_replace('/[^\\x20-\\x7E]/', '', $value) ?? '';
   } elseif ($encoding === 3 && !preg_match('//u', $value)) {
     $value = '';
   }
@@ -48,8 +58,7 @@ function rivune_extract_id3v1_metadata(string $path): array {
   if ($tag===false || strlen($tag)!==128 || substr($tag,0,3)!=='TAG') return [];
   $fields=['title'=>trim(substr($tag,3,30)),'artist'=>trim(substr($tag,33,30)),'album'=>trim(substr($tag,63,30))];
   foreach ($fields as $key=>$value) {
-    if ($value!=='' && function_exists('iconv')) $fields[$key]=trim(iconv('ISO-8859-1','UTF-8//IGNORE',$value) ?: '');
-    elseif ($value!=='') $fields[$key]=preg_replace('/[^\\x20-\\x7E]/','',$value) ?? '';
+    if ($value!=='') $fields[$key]=trim(rivune_latin1_text_to_utf8($value));
   }
   return array_filter($fields,static fn($value)=>$value!=='');
 }

@@ -1,10 +1,11 @@
 <?php
 declare(strict_types=1);
-// Public audio delivery and shuffle metadata are stateless; avoid session I/O
-// and session-lock contention for Media3's background batch requests.
+// Public audio delivery, library/shuffle metadata, and artwork are
+// stateless; avoid session I/O and session-lock contention (including for
+// Media3's background batch requests).
 $isStatelessPublicRequest = in_array(
   basename($_SERVER['SCRIPT_NAME'] ?? ''),
-  ['stream.php', 'api-shuffle.php'],
+  ['stream.php', 'api-shuffle.php', 'api.php', 'artwork.php'],
   true
 );
 if (!$isStatelessPublicRequest && session_status() !== PHP_SESSION_ACTIVE) {
@@ -12,6 +13,26 @@ if (!$isStatelessPublicRequest && session_status() !== PHP_SESSION_ACTIVE) {
   ini_set('session.use_only_cookies', '1');
   session_set_cookie_params(['httponly'=>true,'secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off','samesite'=>'Lax']);
   session_start();
+}
+/** Replace invalid UTF-8 byte sequences so text is always safe for utf8mb4 columns and /u regexes. */
+function rivune_utf8_clean(string $value): string {
+  if (preg_match('//u', $value)) return $value;
+  if (function_exists('iconv')) { $out = @iconv('UTF-8', 'UTF-8//IGNORE', $value); if (is_string($out)) return $out; }
+  if (function_exists('mb_convert_encoding')) return (string)mb_convert_encoding($value, 'UTF-8', 'UTF-8');
+  return preg_replace('/[^\x09\x0A\x0D\x20-\x7E]/', '?', $value) ?? '';
+}
+
+/**
+ * Truncate to at most $maxBytes bytes without cutting a UTF-8 character in half
+ * (a plain substr() on multibyte text yields invalid UTF-8, which MySQL rejects).
+ */
+function rivune_utf8_truncate(string $value, int $maxBytes): string {
+  if ($maxBytes <= 0) return '';
+  if (strlen($value) <= $maxBytes) return $value;
+  $cut = substr($value, 0, $maxBytes);
+  // Drop a trailing incomplete multibyte sequence, if any.
+  for ($i = 0; $i < 4 && $cut !== '' && !preg_match('//u', $cut); $i++) $cut = substr($cut, 0, -1);
+  return preg_match('//u', $cut) ? $cut : '';
 }
 $configFile = dirname(__DIR__) . '/storage/config.php';
 if (!is_file($configFile)) {

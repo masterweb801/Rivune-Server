@@ -159,7 +159,16 @@
     element.replaceChildren();
     if(url){
       const image=document.createElement('img');image.src=String(url);image.alt=alt||'Track artwork';image.loading=priority?'eager':'lazy';image.decoding='async';if(priority)image.fetchPriority='high';
-      image.addEventListener('error',()=>{element.replaceChildren();element.append(icon('music',22));},{once:true});
+      // Hosting limits can reject a burst of image requests; retry briefly before showing the fallback icon.
+      let attempts=0;
+      image.addEventListener('error',()=>{
+        if(attempts<2&&element.dataset.artworkUrl===normalizedUrl){
+          attempts++;
+          setTimeout(()=>{if(element.dataset.artworkUrl===normalizedUrl&&image.isConnected){const sep=normalizedUrl.includes('?')?'&':'?';image.src=normalizedUrl+sep+'retry='+attempts;}},700*attempts);
+          return;
+        }
+        element.replaceChildren();element.append(icon('music',22));
+      });
       element.append(image);
     }else{element.append(icon('music',22));}
   }
@@ -493,16 +502,18 @@
     document.title=track?(title+' — '+artist+' | RIVUNE'):originalDocumentTitle;
     if(!('mediaSession' in navigator)||nativeMode)return;
     const session=navigator.mediaSession;
-    const artworkUrl=track?.artwork_url?new URL(track.artwork_url,document.baseURI).href:'';
+    const artworkSource=track?.artwork_media_url||track?.artwork_url||'';
+    const artworkUrl=artworkSource?new URL(artworkSource,document.baseURI).href:'';
+    const artworkType=/\.jpe?g(\?|$)/i.test(artworkUrl)?'image/jpeg':(/\.png(\?|$)/i.test(artworkUrl)?'image/png':(/\.webp(\?|$)/i.test(artworkUrl)?'image/webp':''));
     const metadataKey=track?[String(track.id??''),title,artist,album,artworkUrl].join('|'):'';
     if(metadataKey!==mediaSessionMetadataKey){
       mediaSessionMetadataKey=metadataKey;
       try{
         if(track&&'MediaMetadata' in window){
           const artwork=artworkUrl?[
-            {src:artworkUrl,sizes:'512x512'},
-            {src:artworkUrl,sizes:'256x256'},
-            {src:artworkUrl,sizes:'128x128'}
+            {src:artworkUrl,sizes:'512x512',...(artworkType?{type:artworkType}:{})},
+            {src:artworkUrl,sizes:'256x256',...(artworkType?{type:artworkType}:{})},
+            {src:artworkUrl,sizes:'128x128',...(artworkType?{type:artworkType}:{})}
           ]:[];
           session.metadata=new MediaMetadata({title,artist,album,artwork});
         }else{session.metadata=null;}
@@ -995,10 +1006,20 @@
     else if(status)status.textContent='Skipping a track that could not be played…';
     return true;
   }
+  // Called by the Android app on Back: close the topmost in-page layer first,
+  // and only let the app exit when nothing is open. Returns true if handled.
+  function handleBack(){
+    try{
+      if(document.body.classList.contains('player-expanded')){setExpanded(false);return true;}
+      if(headerOverlay.classList.contains('search-open')){setSearchOpen(false);return true;}
+    }catch(error){console.debug('RIVUNE back handling failed:',error);}
+    return false;
+  }
   window.RivunePlayback={
     contractVersion:BRIDGE_VERSION,
     supportedVersions:[1,2],
     getState:snapshot,
+    handleBack,
     setNativeMode,
     onNativeStateChanged,
     onNativeError

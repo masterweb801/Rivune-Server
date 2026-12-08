@@ -119,3 +119,13 @@ function rivune_admin_login_clear(PDO $pdo, string $username, string $secret): v
     // A throttle cleanup failure must not block a valid administrator login.
   }
 }
+
+/**
+ * Check username and password without short-circuiting, so response timing
+ * does not reveal whether the username was correct.
+ */
+function rivune_admin_credentials_match(string $expectedUser, string $givenUser, string $password, string $passwordHash): bool {
+  $userOk = hash_equals($expectedUser, $givenUser);
+  $passOk = $passwordHash !== '' && password_verify($password, $passwordHash);
+  return $userOk && $passOk;
+}

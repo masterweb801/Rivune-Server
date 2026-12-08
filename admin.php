@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     $throttle = rivune_admin_login_is_limited($pdo, $loginUsername, $passwordHash);
     if ($throttle['limited']) {
       $error = 'Too many sign-in attempts. Please wait before trying again.';
-    } elseif (hash_equals((string)$config['admin_user'], $loginUsername) && password_verify($loginPassword, $passwordHash)) {
+    } elseif (rivune_admin_credentials_match((string)$config['admin_user'], $loginUsername, $loginPassword, $passwordHash)) {
       rivune_admin_login_clear($pdo, $loginUsername, $passwordHash);
       rivune_admin_log($pdo, 'login', 'success', 'Administrator signed in.');
       session_regenerate_id(true);
@@ -72,6 +72,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             $artPath=__DIR__.'/storage/artwork/'.(int)$id.'.'.$artExt;
             if (is_file($artPath) && !is_link($artPath)) @unlink($artPath);
           }
+          require_once __DIR__.'/lib/artwork_public.php';
+          rivune_artwork_public_purge((int)$id);
           rivune_admin_log($pdo, 'delete', 'success', 'Deleted track record #'.(int)$id.'.');
           $notice='Track deleted.';
         }

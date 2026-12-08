@@ -6,7 +6,7 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 
-function rivune_play_event_allow(PDO $pdo, string $identity): array {
+function rivune_play_event_ensure_table(PDO $pdo): void {
   $pdo->exec("CREATE TABLE IF NOT EXISTS play_event_limits (
     identity_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
     event_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
@@ -14,6 +14,15 @@ function rivune_play_event_allow(PDO $pdo, string $identity): array {
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_play_event_limits_updated (updated_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
+
+function rivune_play_event_allow(PDO $pdo, string $identity): array {
+  // Schema is created lazily: only when the table is missing, not on every request.
+  try {
+    $pdo->query('SELECT 1 FROM play_event_limits LIMIT 1')->closeCursor();
+  } catch (Throwable $missing) {
+    rivune_play_event_ensure_table($pdo);
+  }
 
   $insert = $pdo->prepare('INSERT IGNORE INTO play_event_limits (identity_hash,event_count,window_started_at) VALUES (?,0,CURRENT_TIMESTAMP)');
   $insert->execute([$identity]);
@@ -22,7 +31,10 @@ function rivune_play_event_allow(PDO $pdo, string $identity): array {
         window_started_at = IF(window_started_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 10 MINUTE), CURRENT_TIMESTAMP, window_started_at)
     WHERE identity_hash = ?");
   $update->execute([$identity]);
-  try { $pdo->exec("DELETE FROM play_event_limits WHERE updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY) LIMIT 100"); } catch (Throwable $cleanupError) {}
+  // Housekeeping on ~2% of requests is plenty for a 30-day retention window.
+  if (random_int(1, 50) === 1) {
+    try { $pdo->exec("DELETE FROM play_event_limits WHERE updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY) LIMIT 100"); } catch (Throwable $cleanupError) {}
+  }
   $read = $pdo->prepare('SELECT event_count,window_started_at FROM play_event_limits WHERE identity_hash=? LIMIT 1');
   $read->execute([$identity]);
   $row = $read->fetch(PDO::FETCH_ASSOC);
@@ -58,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string)($_POST['event'] ?? '') ===
     $track->execute([$trackId]);
     $title = $track->fetchColumn();
     if ($title === false) { http_response_code(404); echo json_encode(['error'=>'Track not found.']); exit; }
-    $details = 'Track #'.(int)$trackId.' "'.substr((string)$title,0,80).'" · '.$reason
+    $details = 'Track #'.(int)$trackId.' "'.rivune_utf8_truncate((string)$title,80).'" · '.$reason
       .' · position '.($position===false?'unknown':(int)$position).'s'
       .' / duration '.($duration===false?'unknown':(int)$duration).'s · recovery attempts exhausted';
     $logged = rivune_admin_log($pdo, 'playback_error', 'warning', $details);
