@@ -54,6 +54,7 @@ foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int
 <div class="setting-row"><div class="setting-copy"><strong>Dark mode</strong><span>Switch between the dark and light colour schemes.</span></div><button id="theme" class="switch" type="button" role="switch" aria-checked="true" aria-label="Dark mode"><span class="switch-knob"></span></button></div>
 <h3 class="settings-heading">About</h3>
 <div class="setting-row"><div class="setting-copy"><strong>RIVUNE</strong><span>Music without boundaries.</span></div></div>
+<nav class="legal-links" aria-label="Legal"><a href="privacy-policy.php">Privacy policy</a><a href="terms-of-service.php">Terms of service</a><a href="delete-account.php">Delete account</a></nav>
 </section>
 <footer><span>RIVUNE</span><span>Music for everyone.</span></footer>
 <aside class="player" id="player" aria-label="Audio player">

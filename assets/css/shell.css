@@ -139,6 +139,10 @@ body.view-settings #home-view,body.view-settings footer{display:none}
 .switch[aria-checked="true"] .switch-knob{transform:translateX(22px);background:#fff}
 .switch:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
 
+.legal-links{display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 4px 0}
+.legal-links a{color:var(--muted);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.legal-links a:hover{color:var(--accent2)}
+
 /* ── Hero actions: explore + random ────────────────────────────────────── */
 .hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .hero-actions .jump,.hero-actions .hero-random{min-height:46px}
