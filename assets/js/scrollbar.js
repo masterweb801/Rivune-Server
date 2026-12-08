@@ -13,7 +13,11 @@
   if(!isIOS&&!isAppWebView)return;
 
   var style=document.createElement('style');
+  // Hide the platform's own indicator so only the themed one is visible.
+  document.documentElement.classList.add('rv-custom-scroll');
   style.textContent=
+    'html.rv-custom-scroll,html.rv-custom-scroll body{scrollbar-width:none;-ms-overflow-style:none}'+
+    'html.rv-custom-scroll::-webkit-scrollbar,html.rv-custom-scroll body::-webkit-scrollbar{display:none;width:0;height:0;background:transparent}'+
     '.rv-scroll{position:fixed;top:env(safe-area-inset-top,0px);right:2px;bottom:var(--rv-scroll-bottom,0px);width:6px;z-index:2147483000;pointer-events:none;opacity:0;transition:opacity .25s ease}'+
     '.rv-scroll.visible{opacity:1}'+
     '.rv-scroll-thumb{position:absolute;top:0;right:0;width:6px;border-radius:999px;background:var(--accent2,#7955dc);box-shadow:0 0 0 1px var(--bg,#10101a);will-change:transform}';
