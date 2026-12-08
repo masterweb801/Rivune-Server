@@ -1,0 +1,162 @@
+/* RIVUNE app shell: sticky translucent top bar, bottom navigation, expanding
+   search and the settings view. Loaded last; it deliberately uses its own class
+   names (app-top, bottom-nav, bottom-search, settings-view) so the older header
+   rules in app.css / player.css do not apply to it. */
+:root{
+  --top-h:60px;
+  --nav-h:62px;
+  --player-h:92px;
+  --dock-h:calc(var(--nav-h) + var(--player-h) + env(safe-area-inset-bottom,0px));
+  --shell-glass:color-mix(in srgb,var(--bg) 58%,transparent);
+  --shell-border:color-mix(in srgb,var(--line) 75%,transparent);
+}
+
+/* ── Top bar: logo and name only, always visible, semi-transparent ─────── */
+.app-top{
+  position:fixed;top:0;left:0;right:0;z-index:22;
+  height:calc(var(--top-h) + env(safe-area-inset-top,0px));
+  padding:env(safe-area-inset-top,0px) max(16px,calc((100% - 1080px)/2)) 0;
+  display:flex;align-items:center;
+  background:var(--shell-glass);
+  -webkit-backdrop-filter:blur(18px) saturate(1.25);backdrop-filter:blur(18px) saturate(1.25);
+  border-bottom:1px solid var(--shell-border);
+}
+.app-top .brand{min-width:0}
+.app-top .brand-logo{width:30px;height:30px}
+.app-top-spacer{height:calc(var(--top-h) + env(safe-area-inset-top,0px));flex:none}
+
+/* ── Page room for the dock (mini player + bottom navigation) ──────────── */
+body{padding-bottom:calc(var(--dock-h) + 24px)!important}
+.player{
+  bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,0px))!important;
+  padding-bottom:8px!important;
+  z-index:25!important;
+}
+
+/* ── Bottom navigation ─────────────────────────────────────────────────── */
+.bottom-nav{
+  position:fixed;left:0;right:0;bottom:0;z-index:24;
+  height:calc(var(--nav-h) + env(safe-area-inset-bottom,0px));
+  padding:0 max(8px,calc((100% - 560px)/2)) env(safe-area-inset-bottom,0px);
+  display:grid;grid-template-columns:repeat(3,1fr);align-items:stretch;
+  background:color-mix(in srgb,var(--surface) 92%,transparent);
+  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+  border-top:1px solid var(--shell-border);
+}
+.nav-item{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  min-width:0;border:0;background:none;color:var(--muted);font:inherit;font-size:11px;font-weight:650;letter-spacing:.02em;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:color .18s ease;
+}
+.nav-item .ui-icon{width:22px;height:22px;transition:transform .18s ease}
+.nav-item:active .ui-icon,.nav-item:active .avatar{transform:scale(.9)}
+.nav-item.is-active{color:var(--accent2)}
+html:not([data-theme=light]) .nav-item.is-active{color:#b9a2ff}
+.nav-item.is-active::before{
+  content:"";position:absolute;top:0;left:50%;width:28px;height:3px;margin-left:-14px;border-radius:0 0 3px 3px;background:currentColor;
+}
+.nav-item:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-4px;border-radius:12px}
+
+/* Circular person icon / profile photo */
+.avatar{
+  display:inline-grid;place-items:center;flex:none;overflow:hidden;border-radius:50%;
+  background:var(--accent-soft);color:var(--accent2);border:1.5px solid currentColor;
+  transition:transform .18s ease;
+}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.avatar-sm{width:26px;height:26px}
+.avatar-sm .ui-icon{width:16px!important;height:16px!important}
+.avatar-lg{width:68px;height:68px}
+.nav-item.is-active .avatar{color:var(--accent2);background:color-mix(in srgb,var(--accent2) 22%,transparent)}
+html:not([data-theme=light]) .nav-item.is-active .avatar{color:#b9a2ff}
+
+/* ── Search: expands over the bottom navigation ────────────────────────── */
+.bottom-search{
+  position:fixed;left:0;right:0;bottom:0;z-index:27;
+  height:calc(var(--nav-h) + env(safe-area-inset-bottom,0px));
+  padding:0 max(12px,calc((100% - 720px)/2)) env(safe-area-inset-bottom,0px);
+  display:flex;align-items:center;gap:10px;
+  background:color-mix(in srgb,var(--surface) 97%,transparent);
+  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+  border-top:1px solid var(--shell-border);
+  transform-origin:50% 100%;
+}
+.bottom-search[hidden]{display:none}
+.bottom-search.is-opening{animation:search-expand .24s cubic-bezier(.2,.8,.2,1) both}
+@keyframes search-expand{from{transform:scaleX(.34);opacity:0;border-radius:24px}to{transform:none;opacity:1}}
+.bottom-search-field{
+  flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;
+  border-radius:999px;background:var(--raised);border:1px solid var(--line);
+}
+.bottom-search-field:focus-within{border-color:var(--accent2);box-shadow:0 0 0 3px var(--accent-soft)}
+.bottom-search .search-icon{display:grid;place-items:center;color:var(--muted);flex:none}
+.bottom-search input[type="search"]{
+  flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;color:var(--text);
+  font-size:16px;-webkit-appearance:none;appearance:none;
+}
+.bottom-search input[type="search"]::placeholder{color:var(--muted)}
+.bottom-search input[type="search"]::-webkit-search-decoration,
+.bottom-search input[type="search"]::-webkit-search-cancel-button{display:none;-webkit-appearance:none}
+.bottom-search .search-close{
+  flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;
+  border:1px solid var(--line);background:var(--raised);color:var(--text);cursor:pointer;
+}
+body.search-open .bottom-nav{visibility:hidden}
+
+/* ── Views: Home (library) and Settings ────────────────────────────────── */
+.settings-view[hidden],.auth-actions[hidden],.signed-in-actions[hidden]{display:none!important}
+#library{scroll-margin-top:calc(var(--top-h) + env(safe-area-inset-top,0px) + 8px)}
+body.view-settings #home-view,body.view-settings footer{display:none}
+.settings-view{max-width:680px;margin:0 auto;padding:24px 20px 8px;width:100%}
+.settings-view .section-head{margin-bottom:18px}
+.settings-heading{margin:30px 0 10px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:750}
+.account-card,.setting-row{
+  display:flex;align-items:center;gap:16px;padding:18px;border-radius:var(--radius-lg,22px);
+  background:var(--surface);border:1px solid var(--line);
+}
+.account-copy{display:flex;flex-direction:column;gap:4px;min-width:0}
+.account-copy strong{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-copy span{color:var(--muted);font-size:13px;line-height:1.45}
+.auth-actions{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.auth-btn{
+  display:flex;align-items:center;justify-content:center;gap:12px;min-height:52px;padding:0 18px;
+  border-radius:var(--radius-pill,999px);border:1px solid var(--line);background:var(--surface);color:var(--text);
+  font-size:15px;font-weight:650;cursor:pointer;transition:transform .12s ease,border-color .15s ease,background .15s ease;
+}
+.auth-btn:hover{border-color:var(--accent2);background:var(--raised)}
+.auth-btn:active{transform:scale(.985)}
+.auth-note{margin:4px 4px 0;font-size:12px;line-height:1.5}
+.signed-in-actions{margin-top:14px}
+.setting-row{justify-content:space-between}
+.setting-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.setting-copy span{color:var(--muted);font-size:13px}
+.switch{
+  flex:none;position:relative;width:54px;height:32px;border-radius:999px;border:1px solid var(--line);
+  background:var(--raised);cursor:pointer;padding:0;transition:background .2s ease,border-color .2s ease;
+}
+.switch-knob{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--muted);transition:transform .2s ease,background .2s ease}
+.switch[aria-checked="true"]{background:var(--accent2);border-color:var(--accent2)}
+.switch[aria-checked="true"] .switch-knob{transform:translateX(22px);background:#fff}
+.switch:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
+
+/* ── Hero actions: explore + random ────────────────────────────────────── */
+.hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.hero-actions .jump,.hero-actions .hero-random{min-height:46px}
+.hero-random{padding:0 20px;font-size:14px}
+
+/* ── Short notices (sign-in placeholder, etc.) ─────────────────────────── */
+.shell-toast{
+  position:fixed;left:50%;bottom:calc(var(--dock-h) + 14px);z-index:28;transform:translate(-50%,8px);
+  max-width:calc(100% - 32px);padding:10px 18px;border-radius:999px;background:var(--surface);color:var(--text);
+  border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.28);font-size:13px;text-align:center;
+  opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;
+}
+.shell-toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* The full-screen player sits above the whole shell. */
+body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expanded .bottom-search,body.player-expanded .shell-toast{display:none}
+
+@media (prefers-reduced-motion:reduce){
+  .bottom-search.is-opening{animation:none}
+  .nav-item,.nav-item .ui-icon,.avatar,.switch,.switch-knob,.shell-toast{transition:none}
+}

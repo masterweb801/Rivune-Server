@@ -1,125 +1,130 @@
 (() => {
   const audio=document.getElementById('audio'), list=document.getElementById('tracks');
   const search=document.getElementById('search');
-  // Fixed navigation with an on-demand search overlay.
-  const publicTop=document.querySelector('.top');
-  const publicSearch=document.querySelector('.search');
-  publicSearch.hidden=true;
-  const headerOverlay=document.createElement('div');
-  headerOverlay.className='scroll-header';
-  headerOverlay.setAttribute('aria-label','Navigation and music search');
-  const headerSpacer=document.createElement('div');
-  headerSpacer.className='top-spacer';
-  headerSpacer.setAttribute('aria-hidden','true');
-  publicTop.before(headerSpacer);
-  document.body.prepend(headerOverlay);
-  headerOverlay.append(publicTop,publicSearch);
-  const searchToggle=document.getElementById('search-toggle');
+  // App shell: a sticky top bar, bottom navigation (Home / Search / Settings) and a
+  // search bar that expands over the navigation. Home is the library; Settings holds
+  // the account (Google / Facebook sign-in, wired up later) and the theme switch.
+  const bottomSearch=document.getElementById('bottom-search');
   const searchClose=document.getElementById('search-close');
+  const navSearch=document.getElementById('nav-search');
+  const navViewButtons=[...document.querySelectorAll('.nav-item[data-view]')];
+  const settingsView=document.getElementById('settings-view');
+  let currentView='home';
   function clearSearchOnClose(){
     clearTimeout(searchTimer);
-    search.value='';
     searchQuery='';
+    search.value='';
     if(!searchDirty)return;
     searchDirty=false;
     if(searchQuery===''&&activeRequestController&&activeRequestQuery==='')return;
     if(searchQuery===''&&hasFetchedDefaultPage&&lastFetchedQuery==='')return;
     fetchPage({reset:true});
   }
+  function isSearchOpen(){return document.body.classList.contains('search-open');}
   function setSearchOpen(open){
+    if(open===isSearchOpen())return;
+    if(open&&currentView!=='home')showView('home'); // results are shown on Home
     if(!open)clearSearchOnClose();
-    headerOverlay.classList.toggle('search-open',open);
-    publicSearch.hidden=!open;
-    searchToggle.setAttribute('aria-expanded',open?'true':'false');
-    searchToggle.setAttribute('aria-label',open?'Close search':'Open search');
+    document.body.classList.toggle('search-open',open);
+    bottomSearch.hidden=!open;
+    bottomSearch.classList.toggle('is-opening',open);
+    navSearch.setAttribute('aria-expanded',open?'true':'false');
     if(open){
-      document.body.classList.remove('nav-hidden');
-      // Explicitly focus after the overlay is visible so Android WebView opens
-      // the keyboard and accepts text on the first tap.
-      requestAnimationFrame(()=>{if(headerOverlay.classList.contains('search-open'))search.focus({preventScroll:true});});
+      // Focus once the bar is visible so Android WebView opens the keyboard on the first tap.
+      requestAnimationFrame(()=>{if(isSearchOpen())search.focus({preventScroll:true});});
+      // Bring the results into view, just below the top bar.
+      const library=document.getElementById('library');
+      if(library)library.scrollIntoView({block:'start',behavior:'smooth'});
     }else{search.blur();}
   }
-  searchToggle.addEventListener('click',()=>setSearchOpen(!headerOverlay.classList.contains('search-open')));
+  function showView(view){
+    if(view!=='settings')view='home';
+    if(view!=='home'&&isSearchOpen())setSearchOpen(false);
+    currentView=view;
+    document.body.classList.toggle('view-settings',view==='settings');
+    settingsView.hidden=view!=='settings';
+    navViewButtons.forEach(button=>{
+      const active=button.dataset.view===view;
+      button.classList.toggle('is-active',active);
+      if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+    });
+    window.scrollTo(0,0);
+  }
+  navSearch.addEventListener('click',()=>setSearchOpen(!isSearchOpen()));
   searchClose.addEventListener('click',()=>setSearchOpen(false));
   search.addEventListener('keydown',event=>{if(event.key==='Escape')setSearchOpen(false);});
+  navViewButtons.forEach(button=>button.addEventListener('click',()=>{
+    if(isSearchOpen())setSearchOpen(false);
+    if(button.dataset.view==='home'&&currentView==='home'){window.scrollTo({top:0,behavior:'smooth'});return;}
+    showView(button.dataset.view);
+  }));
 
-  // Keep search inline only when the navbar has enough real space for it.
-  // This is content-based rather than a fixed viewport breakpoint, like YouTube's navbar.
-  let inlineSearchFrame=0;
-  function syncSearchLayout(){
-    if(inlineSearchFrame)cancelAnimationFrame(inlineSearchFrame);
-    inlineSearchFrame=requestAnimationFrame(()=>{
-      inlineSearchFrame=0;
-      const headerWidth=headerOverlay.clientWidth;
-      const wideHeader=window.innerWidth>=1500;
-      const horizontalPadding=Math.max(wideHeader?48:32,(headerWidth-(wideHeader?1440:1320))/2);
-      const availableWidth=headerWidth-horizontalPadding*2;
-      const brandWidth=publicTop.querySelector('.brand')?.getBoundingClientRect().width||0;
-      const actions=publicTop.querySelector('.top-actions');
-      const actionItems=actions?[...actions.children].filter(item=>item!==searchToggle&&!item.hidden):[];
-      const actionGap=actions?parseFloat(getComputedStyle(actions).gap)||0:0;
-      const actionsWidth=actionItems.reduce((total,item)=>total+item.getBoundingClientRect().width,0)+Math.max(0,actionItems.length-1)*actionGap;
-      const searchMinimum=260;
-      const breathingRoom=48;
-      const searchGap=24;
-      const inline=availableWidth >= brandWidth+actionsWidth+searchMinimum+breathingRoom+searchGap;
-      headerOverlay.classList.toggle('search-inline',inline);
-      if(inline){
-        publicSearch.hidden=false;
-        headerOverlay.classList.remove('search-open');
-        searchToggle.hidden=true;
-        searchToggle.setAttribute('aria-expanded','false');
-        searchToggle.setAttribute('aria-label','Search');
-      }else{
-        searchToggle.hidden=false;
-        publicSearch.hidden=!headerOverlay.classList.contains('search-open');
-        searchToggle.setAttribute('aria-expanded',headerOverlay.classList.contains('search-open')?'true':'false');
-        searchToggle.setAttribute('aria-label',headerOverlay.classList.contains('search-open')?'Close search':'Open search');
-      }
-    });
+  // Short notices above the dock.
+  let shellToastTimer=0;
+  function shellToast(message){
+    let toast=document.getElementById('shell-toast');
+    if(!toast){
+      toast=document.createElement('div');
+      toast.id='shell-toast';toast.className='shell-toast';toast.setAttribute('role','status');
+      document.body.appendChild(toast);
+    }
+    toast.textContent=message;
+    requestAnimationFrame(()=>toast.classList.add('show'));
+    clearTimeout(shellToastTimer);
+    shellToastTimer=setTimeout(()=>toast.classList.remove('show'),2600);
   }
-  if('ResizeObserver' in window){
-    const navbarResizeObserver=new ResizeObserver(syncSearchLayout);
-    navbarResizeObserver.observe(headerOverlay);
-    navbarResizeObserver.observe(publicTop);
-    const brandElement=publicTop.querySelector('.brand');
-    const actionsElement=publicTop.querySelector('.top-actions');
-    if(brandElement)navbarResizeObserver.observe(brandElement);
-    if(actionsElement)navbarResizeObserver.observe(actionsElement);
-  }else{
-    window.addEventListener('resize',syncSearchLayout,{passive:true});
-  }
-  syncSearchLayout();
 
-  let previousPageY=window.pageYOffset||document.documentElement.scrollTop||0;
-  let directionTravel=0;
-  const directionThreshold=6;
-  function handlePublicScroll(){
-    const currentPageY=window.pageYOffset||document.documentElement.scrollTop||document.body.scrollTop||0;
-    const delta=currentPageY-previousPageY;
-    previousPageY=currentPageY;
-    if(headerOverlay.classList.contains('search-open')){document.body.classList.remove('nav-hidden');directionTravel=0;return;}
-    if(document.body.classList.contains('player-expanded')){
-      document.body.classList.remove('nav-hidden');
-      directionTravel=0;
-      return;
+  // Account. Firebase is wired in later by assigning RivuneAuth.signIn(provider) /
+  // RivuneAuth.signOut() and calling RivuneAuth.setUser({name,email,photoURL}) (or null).
+  // Providers are Google and Facebook only; there is no email/password flow.
+  const accountAvatar=document.getElementById('account-avatar');
+  const navAvatar=document.getElementById('nav-avatar');
+  const defaultAvatars=[accountAvatar,navAvatar].map(el=>el.innerHTML);
+  function avatarContent(user,size,fallbackHtml){
+    if(user&&user.photoURL){
+      const image=document.createElement('img');
+      image.src=String(user.photoURL);image.alt='';image.referrerPolicy='no-referrer';image.decoding='async';
+      image.addEventListener('error',()=>{image.replaceWith(Object.assign(document.createElement('span'),{innerHTML:fallbackHtml}));},{once:true});
+      return image;
     }
-    if(currentPageY<=20){
-      document.body.classList.remove('nav-hidden');
-      directionTravel=0;
-      return;
-    }
-    if(!delta)return;
-    directionTravel= Math.sign(directionTravel)===Math.sign(delta) ? directionTravel+delta : delta;
-    if(directionTravel>=directionThreshold){
-      document.body.classList.add('nav-hidden');
-      directionTravel=0;
-    }else if(directionTravel<=-directionThreshold){
-      document.body.classList.remove('nav-hidden');
-      directionTravel=0;
-    }
+    const holder=document.createElement('span');holder.style.display='contents';holder.innerHTML=fallbackHtml;return holder;
   }
-  document.addEventListener('scroll',handlePublicScroll,{passive:true,capture:true});
+  function renderAccount(){
+    const user=auth.user;
+    document.getElementById('account-name').textContent=user?(user.name||user.email||'RIVUNE listener'):'Guest';
+    document.getElementById('account-sub').textContent=user
+      ?(user.email||'Signed in')
+      :'Log in or sign up to keep your music, favourites and settings with you.';
+    document.getElementById('auth-actions').hidden=!!user;
+    document.getElementById('signed-in-actions').hidden=!user;
+    accountAvatar.replaceChildren(avatarContent(user,64,defaultAvatars[0]));
+    navAvatar.replaceChildren(avatarContent(user,26,defaultAvatars[1]));
+  }
+  const auth={
+    user:null,
+    providers:['google','facebook'],
+    signIn:null,
+    signOut:null,
+    setUser(user){auth.user=user&&typeof user==='object'?user:null;renderAccount();}
+  };
+  window.RivuneAuth=auth;
+  document.querySelectorAll('.auth-btn[data-provider]').forEach(button=>button.addEventListener('click',()=>{
+    const provider=button.dataset.provider;
+    const label=provider==='facebook'?'Facebook':'Google';
+    if(typeof auth.signIn!=='function'){shellToast('Sign-in with '+label+' is coming soon.');return;}
+    Promise.resolve(auth.signIn(provider)).catch(()=>shellToast('Couldn\u2019t sign in with '+label+'. Please try again.'));
+  }));
+  document.getElementById('sign-out').addEventListener('click',()=>{
+    Promise.resolve(typeof auth.signOut==='function'?auth.signOut():null).catch(()=>{}).then(()=>auth.setUser(null));
+  });
+
+  // Keep page content clear of the mini player: its height is measured, not guessed.
+  function measureDock(){
+    const player=document.getElementById('player');
+    if(player&&player.offsetHeight)document.documentElement.style.setProperty('--player-h',player.offsetHeight+'px');
+  }
+  if('ResizeObserver' in window){const playerObserver=new ResizeObserver(measureDock);playerObserver.observe(document.getElementById('player'));}
+  else window.addEventListener('resize',measureDock,{passive:true});
 
   let tracks=[], displayTracks=[], queue=[], current=-1, playbackMode='loop-all', shuffled=false, pointerStart=null;
   // Android bridge (contract "rivune.playback"). The app advertises the highest version it
@@ -899,10 +904,7 @@
     const panel=$('expanded-player');panel.classList.toggle('open',open);
     panel.setAttribute('aria-hidden',open?'false':'true');
     document.body.classList.toggle('player-expanded',open);
-    if(open){
-      document.body.classList.remove('nav-hidden');
-      directionTravel=0;
-    }
+    if(open&&isSearchOpen())setSearchOpen(false);
   }
   async function cyclePlaybackMode(){
     const modes=['loop-all','loop-one','shuffle'];
@@ -1091,7 +1093,8 @@
   function handleBack(){
     try{
       if(document.body.classList.contains('player-expanded')){setExpanded(false);return true;}
-      if(headerOverlay.classList.contains('search-open')){setSearchOpen(false);return true;}
+      if(isSearchOpen()){setSearchOpen(false);return true;}
+      if(currentView!=='home'){showView('home');return true;}
     }catch(error){console.debug('RIVUNE back handling failed:',error);}
     return false;
   }
@@ -1232,9 +1235,10 @@
   document.addEventListener('touchend',clearPlayerTouch,{capture:true,passive:true});
   document.addEventListener('touchcancel',clearPlayerTouch,{capture:true,passive:true});
   const saved=localStorage.getItem('rivune-theme');if(saved==='light')document.documentElement.dataset.theme='light';
-  const themeButton=$('theme');
-  function syncThemeIcon(){const light=document.documentElement.dataset.theme==='light';themeButton.replaceChildren(icon(light?'sun':'moon',19));themeButton.setAttribute('aria-label',light?'Switch to dark theme':'Switch to light theme');}
-  syncThemeIcon();
-  themeButton.addEventListener('click',()=>{const v=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=v;localStorage.setItem('rivune-theme',v);syncThemeIcon();});
+  const themeSwitch=$('theme');
+  function syncThemeSwitch(){const light=document.documentElement.dataset.theme==='light';themeSwitch.setAttribute('aria-checked',light?'false':'true');}
+  syncThemeSwitch();
+  themeSwitch.addEventListener('click',()=>{const v=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=v;try{localStorage.setItem('rivune-theme',v);}catch(__){}syncThemeSwitch();});
+  renderAccount();measureDock();
   load();updateTimeline();
 })();
