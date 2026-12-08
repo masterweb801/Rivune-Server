@@ -1006,10 +1006,20 @@
     else if(status)status.textContent='Skipping a track that could not be played…';
     return true;
   }
+  // Called by the Android app on Back: close the topmost in-page layer first,
+  // and only let the app exit when nothing is open. Returns true if handled.
+  function handleBack(){
+    try{
+      if(document.body.classList.contains('player-expanded')){setExpanded(false);return true;}
+      if(headerOverlay.classList.contains('search-open')){setSearchOpen(false);return true;}
+    }catch(error){console.debug('RIVUNE back handling failed:',error);}
+    return false;
+  }
   window.RivunePlayback={
     contractVersion:BRIDGE_VERSION,
     supportedVersions:[1,2],
     getState:snapshot,
+    handleBack,
     setNativeMode,
     onNativeStateChanged,
     onNativeError
