@@ -20,6 +20,14 @@
     if(searchQuery===''&&hasFetchedDefaultPage&&lastFetchedQuery==='')return;
     fetchPage({reset:true});
   }
+  // Put the Music library section at the top of the screen (just under the top bar).
+  // While searching the library is given a minimum height (CSS), so this always works,
+  // even when there is only one result.
+  function scrollLibraryIntoView(smooth){
+    const library=document.getElementById('library');
+    if(!library)return;
+    library.scrollIntoView({block:'start',behavior:smooth?'smooth':'auto'});
+  }
   function isSearchOpen(){return document.body.classList.contains('search-open');}
   function setSearchOpen(open){
     if(open===isSearchOpen())return;
@@ -32,9 +40,7 @@
     if(open){
       // Focus once the bar is visible so Android WebView opens the keyboard on the first tap.
       requestAnimationFrame(()=>{if(isSearchOpen())search.focus({preventScroll:true});});
-      // Bring the results into view, just below the top bar.
-      const library=document.getElementById('library');
-      if(library)library.scrollIntoView({block:'start',behavior:'smooth'});
+      scrollLibraryIntoView(true);
     }else{search.blur();}
   }
   function showView(view){
@@ -52,6 +58,18 @@
   }
   navSearch.addEventListener('click',()=>setSearchOpen(!isSearchOpen()));
   searchClose.addEventListener('click',()=>setSearchOpen(false));
+  // Results change the page height as you type; keep the library section where the eye expects it.
+  search.addEventListener('input',()=>{
+    if(!isSearchOpen())return;
+    const library=document.getElementById('library');
+    const bar=document.getElementById('app-top');
+    if(library&&bar&&Math.abs(library.getBoundingClientRect().top-bar.getBoundingClientRect().bottom)>24)scrollLibraryIntoView(false);
+  });
+  // Top bar gains weight once the page scrolls under it.
+  const appTop=document.getElementById('app-top');
+  const syncTopBar=()=>appTop.classList.toggle('is-scrolled',(window.pageYOffset||document.documentElement.scrollTop||0)>6);
+  document.addEventListener('scroll',syncTopBar,{passive:true});
+  syncTopBar();
   search.addEventListener('keydown',event=>{if(event.key==='Escape')setSearchOpen(false);});
   navViewButtons.forEach(button=>button.addEventListener('click',()=>{
     if(isSearchOpen())setSearchOpen(false);
@@ -94,7 +112,11 @@
     document.getElementById('account-name').textContent=user?(user.name||user.email||'RIVUNE listener'):'Guest';
     document.getElementById('account-sub').textContent=user
       ?(user.email||'Signed in')
-      :'Log in or sign up to keep your music, favourites and settings with you.';
+      :'You\u2019re listening as a guest. Log in or sign up to upload your own music and unlock more.';
+    document.getElementById('upload-sub').textContent=user
+      ?'Add MP3 files to your own library.'
+      :'Log in to add your own songs to your personal library.';
+    document.getElementById('upload-btn').textContent=user?'Upload MP3':'Log in to upload';
     document.getElementById('auth-actions').hidden=!!user;
     document.getElementById('signed-in-actions').hidden=!user;
     accountAvatar.replaceChildren(avatarContent(user,64,defaultAvatars[0]));
@@ -105,9 +127,25 @@
     providers:['google','facebook'],
     signIn:null,
     signOut:null,
-    setUser(user){auth.user=user&&typeof user==='object'?user:null;renderAccount();}
+    setUser(user){auth.user=user&&typeof user==='object'?user:null;renderAccount();},
+    isLoggedIn(){return !!auth.user;},
+    // Gate for features that need an account (e.g. uploading your own MP3 files).
+    // Everyone can browse and listen as a guest; call this before a gated action.
+    // Returns true when signed in; otherwise it opens the sign-in options and returns false.
+    requireLogin(message){
+      if(auth.user)return true;
+      showView('settings');
+      const options=document.getElementById('auth-actions');
+      if(options)options.scrollIntoView({block:'center',behavior:'smooth'});
+      shellToast(message||'Log in to continue.');
+      return false;
+    }
   };
   window.RivuneAuth=auth;
+  document.getElementById('upload-btn').addEventListener('click',()=>{
+    if(!auth.requireLogin('Log in with Google or Facebook to upload your own music.'))return;
+    shellToast('Uploading your own music is coming soon.');
+  });
   document.querySelectorAll('.auth-btn[data-provider]').forEach(button=>button.addEventListener('click',()=>{
     const provider=button.dataset.provider;
     const label=provider==='facebook'?'Facebook':'Google';

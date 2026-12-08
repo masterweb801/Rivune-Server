@@ -3,7 +3,7 @@
    names (app-top, bottom-nav, bottom-search, settings-view) so the older header
    rules in app.css / player.css do not apply to it. */
 :root{
-  --top-h:60px;
+  --top-h:56px;
   --nav-h:62px;
   --player-h:92px;
   --dock-h:calc(var(--nav-h) + var(--player-h) + env(safe-area-inset-bottom,0px));
@@ -11,18 +11,47 @@
   --shell-border:color-mix(in srgb,var(--line) 75%,transparent);
 }
 
-/* ── Top bar: logo and name only, always visible, semi-transparent ─────── */
+/* ── Top bar: a centred wordmark on a soft glass strip ─────────────────── */
 .app-top{
   position:fixed;top:0;left:0;right:0;z-index:22;
   height:calc(var(--top-h) + env(safe-area-inset-top,0px));
-  padding:env(safe-area-inset-top,0px) max(16px,calc((100% - 1080px)/2)) 0;
-  display:flex;align-items:center;
-  background:var(--shell-glass);
-  -webkit-backdrop-filter:blur(18px) saturate(1.25);backdrop-filter:blur(18px) saturate(1.25);
-  border-bottom:1px solid var(--shell-border);
+  padding:env(safe-area-inset-top,0px) 16px 0;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 82%,transparent),color-mix(in srgb,var(--bg) 46%,transparent));
+  -webkit-backdrop-filter:blur(22px) saturate(1.4);backdrop-filter:blur(22px) saturate(1.4);
+  transition:background .25s ease,box-shadow .25s ease;
 }
-.app-top .brand{min-width:0}
-.app-top .brand-logo{width:30px;height:30px}
+/* Hairline that fades out at both ends instead of a hard border. */
+.app-top::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent2) 55%,transparent) 50%,transparent);
+  opacity:.55;transition:opacity .25s ease;
+}
+.app-top.is-scrolled{
+  background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 90%,transparent),color-mix(in srgb,var(--bg) 70%,transparent));
+  box-shadow:0 8px 28px rgba(0,0,0,.18);
+}
+.app-top.is-scrolled::after{opacity:1}
+.app-brand{display:inline-flex;align-items:center;gap:11px;min-width:0;color:var(--text);text-decoration:none;-webkit-tap-highlight-color:transparent}
+.app-brand-mark{
+  width:32px;height:32px;flex:none;display:block;object-fit:cover;border-radius:9px;
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 10%,transparent),0 4px 16px color-mix(in srgb,var(--accent2) 38%,transparent);
+}
+.app-brand-copy{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;line-height:1}
+.app-brand-word{
+  font-size:16px;font-weight:800;letter-spacing:.34em;margin-right:-.34em;
+  color:var(--text);
+  background:linear-gradient(100deg,var(--text) 0%,var(--text) 58%,var(--accent) 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+}
+.app-brand-tag{display:none;font-size:8.5px;font-weight:650;letter-spacing:.26em;text-transform:uppercase;color:var(--muted)}
+@media (min-width:720px){
+  :root{--top-h:64px}
+  .app-brand-tag{display:block}
+  .app-brand-mark{width:36px;height:36px;border-radius:10px}
+  .app-brand-word{font-size:17px}
+}
+.app-brand:focus-visible{outline:2px solid var(--focus-ring);outline-offset:6px;border-radius:10px}
 .app-top-spacer{height:calc(var(--top-h) + env(safe-area-inset-top,0px));flex:none}
 
 /* ── Page room for the dock (mini player + bottom navigation) ──────────── */
@@ -105,6 +134,8 @@ body.search-open .bottom-nav{visibility:hidden}
 
 /* ── Views: Home (library) and Settings ────────────────────────────────── */
 .settings-view[hidden],.auth-actions[hidden],.signed-in-actions[hidden]{display:none!important}
+body.search-open #library{min-height:calc(100vh - var(--top-h) - env(safe-area-inset-top,0px) - 8px)}
+@supports (height:100dvh){body.search-open #library{min-height:calc(100dvh - var(--top-h) - env(safe-area-inset-top,0px) - 8px)}}
 #library{scroll-margin-top:calc(var(--top-h) + env(safe-area-inset-top,0px) + 8px)}
 body.view-settings #home-view,body.view-settings footer{display:none}
 .settings-view{max-width:680px;margin:0 auto;padding:24px 20px 8px;width:100%}
@@ -130,6 +161,11 @@ body.view-settings #home-view,body.view-settings footer{display:none}
 .setting-row{justify-content:space-between}
 .setting-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
 .setting-copy span{color:var(--muted);font-size:13px}
+.upload-card{justify-content:flex-start}
+.upload-card .setting-copy{flex:1}
+.upload-icon{flex:none;width:46px;height:46px;display:grid;place-items:center;border-radius:14px;background:var(--accent-soft);color:var(--accent2)}
+.upload-btn{flex:none;white-space:nowrap;min-height:40px;padding:0 16px}
+@media (max-width:420px){.upload-card{flex-wrap:wrap}.upload-btn{width:100%}}
 .switch{
   flex:none;position:relative;width:54px;height:32px;border-radius:999px;border:1px solid var(--line);
   background:var(--raised);cursor:pointer;padding:0;transition:background .2s ease,border-color .2s ease;
