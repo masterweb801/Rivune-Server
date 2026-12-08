@@ -76,3 +76,31 @@ html[data-theme=light]{
   --nav-border:rgba(104,68,197,.22);
   --nav-glow:rgba(121,85,220,.10);
 }
+
+/* RIVUNE custom scrollbar — follows the active dark/light theme. */
+html{
+  scrollbar-width:thin;
+  scrollbar-color:var(--accent2) var(--bg);
+}
+*{
+  scrollbar-width:thin;
+  scrollbar-color:var(--accent2) var(--bg);
+}
+::-webkit-scrollbar{
+  width:8px;
+  height:8px;
+}
+::-webkit-scrollbar-track{
+  background:var(--bg);
+}
+::-webkit-scrollbar-thumb{
+  background:var(--accent2);
+  border:2px solid var(--bg);
+  border-radius:var(--radius-pill);
+}
+::-webkit-scrollbar-thumb:hover{
+  background:var(--accent);
+}
+::-webkit-scrollbar-corner{
+  background:var(--bg);
+}

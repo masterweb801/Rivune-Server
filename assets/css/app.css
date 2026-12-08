@@ -483,9 +483,9 @@ body.nav-hidden .scroll-header{transform:translate3d(0,-110%,0);pointer-events:n
 }
 .scroll-header .search:focus-within,
 .scroll-header.search-inline .search:focus-within{
-  border-color:var(--accent)!important;
+  border-color:var(--line)!important;
   background:var(--surface)!important;
-  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent),0 7px 22px #00000018;
+  box-shadow:0 5px 18px #00000012,inset 0 1px 0 #ffffff08;
 }
 .scroll-header .search .search-icon{
   display:grid;

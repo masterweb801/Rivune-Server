@@ -20,6 +20,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   outline-offset:3px;
 }
 
+/* The search field uses its surrounding container for focus styling. */
+.search input:focus-visible{
+  outline:none;
+  outline-offset:0;
+}
+
 input[type=range]{
   min-width:0;
   touch-action:pan-x;
