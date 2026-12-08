@@ -1,14 +1,23 @@
 /*
- * RIVUNE pull-to-refresh with a wave animation.
+ * RIVUNE pull-to-refresh with a wave animation. Android app only.
  *
- * Runs entirely inside the page: it never reloads the document, so there is no
- * white flash, the UI stays in place, playback is untouched, and a failed
- * refresh (offline) simply leaves the current list on screen. It asks the app
- * to re-read the library through window.RivuneLibrary.refresh().
+ * The gesture and wave live in the page (so they follow the theme and never
+ * touch the UI underneath); the refresh itself is a bridge round-trip:
+ *   1. native half   - RivuneApp.requestNativeRefresh(): fresh session cookie,
+ *                      playback state resync, connectivity check
+ *   2. page logic    - fetch index.php (the PHP-rendered page) and compare asset
+ *                      versions and the build marker with what is running
+ *                      - CSS only changed -> stylesheets are hot-swapped in place
+ *                      - JS / markup changed -> new files are pre-fetched, then
+ *                        the app reloads behind a snapshot of the current UI
+ *                        (RivuneApp.requestSoftReload); playback never stops
+ *   3. data          - RivuneApp.refreshLibrary(): song list re-read in place
+ * A failure at any step leaves the current UI and playback exactly as they were.
  */
 (function(){
   'use strict';
-  if(!('ontouchstart' in window)&&!(navigator.maxTouchPoints>0))return;
+  // Only the Android app injects RivuneNative; browsers and iOS never get this gesture.
+  if(!window.RivuneNative)return;
 
   var THRESHOLD=84;      // pull distance (px, after resistance) that triggers a refresh
   var MAX_PULL=150;      // visual cap
@@ -80,6 +89,7 @@
     return Math.max(0,Math.round(header.getBoundingClientRect().bottom));
   }
   function blocked(target){
+    if(!window.RivuneApp||!window.RivuneApp.isNative())return true;
     if(document.body.classList.contains('player-expanded'))return true;
     var header=document.querySelector('.scroll-header');
     if(header&&header.classList.contains('search-open'))return true;
@@ -142,13 +152,98 @@
     toastTimer=setTimeout(function(){toast.classList.remove('show');},2600);
   }
 
-  function finish(ok){
+  function sameList(a,b){
+    if(a.length!==b.length)return false;
+    var set=new Set(b);
+    return a.every(function(item){return set.has(item);});
+  }
+  function localAssets(root,selector,attribute){
+    return Array.prototype.slice.call(root.querySelectorAll(selector)).map(function(element){
+      try{return new URL(element.getAttribute(attribute),location.href);}catch(error){return null;}
+    }).filter(function(url){return url&&url.origin===location.origin;}).map(function(url){return url.href;});
+  }
+  // Compare the PHP-rendered page with what is running. Throws if the server is unreachable.
+  function checkForUpdates(){
+    return fetch('index.php',{cache:'no-store',credentials:'same-origin',headers:{Accept:'text/html'}}).then(function(response){
+      if(!response.ok)throw new Error('Page check failed (HTTP '+response.status+')');
+      return response.text();
+    }).then(function(html){
+      var next=new DOMParser().parseFromString(html,'text/html');
+      var nextCss=localAssets(next,'link[rel="stylesheet"][href]','href');
+      var nextJs=localAssets(next,'script[src]','src');
+      var currentCss=localAssets(document,'link[rel="stylesheet"][href]','href');
+      var currentJs=localAssets(document,'script[src]','src');
+      var nextBuildMeta=next.querySelector('meta[name="rivune-build"]');
+      var currentBuildMeta=document.querySelector('meta[name="rivune-build"]');
+      var cssChanged=!sameList(nextCss,currentCss);
+      var jsChanged=!sameList(nextJs,currentJs);
+      var markupChanged=!!(nextBuildMeta&&currentBuildMeta&&nextBuildMeta.content!==currentBuildMeta.content)&&!cssChanged&&!jsChanged;
+      return {
+        nextCss:nextCss,nextJs:nextJs,currentCss:currentCss,currentJs:currentJs,
+        cssChanged:cssChanged,
+        needsReload:jsChanged||markupChanged
+      };
+    });
+  }
+  // Warm the HTTP cache so the reload does not depend on the network being stable.
+  function prefetchAssets(urls){
+    return Promise.all(urls.map(function(url){
+      return fetch(url,{credentials:'same-origin'}).then(function(response){if(!response.ok)throw new Error('Asset fetch failed');return response.text();});
+    }));
+  }
+  // Swap stylesheets in place: the new sheet loads next to the old one, which is removed afterwards.
+  function swapStylesheets(plan){
+    var oldByPath={};
+    Array.prototype.slice.call(document.querySelectorAll('link[rel="stylesheet"][href]')).forEach(function(link){
+      try{oldByPath[new URL(link.getAttribute('href'),location.href).pathname]=link;}catch(error){}
+    });
+    plan.nextCss.forEach(function(href){
+      if(plan.currentCss.indexOf(href)>=0)return;
+      var old=oldByPath[new URL(href).pathname];
+      var fresh=document.createElement('link');
+      fresh.rel='stylesheet';fresh.href=href;
+      fresh.onload=function(){if(old&&old.parentNode)old.parentNode.removeChild(old);};
+      fresh.onerror=function(){if(fresh.parentNode)fresh.parentNode.removeChild(fresh);};
+      if(old&&old.parentNode)old.parentNode.insertBefore(fresh,old.nextSibling);else document.head.appendChild(fresh);
+    });
+  }
+
+  // Runs the whole bridge refresh. Resolves {ok, message, reload}.
+  function runRefresh(){
+    var app=window.RivuneApp;
+    if(!app)return Promise.resolve({ok:false,message:'Couldn\u2019t refresh.'});
+    var offline={ok:false,message:'Couldn\u2019t refresh. Check your connection.'};
+    return app.requestNativeRefresh().then(function(nativeResult){
+      if(nativeResult&&nativeResult.connected===false)return offline;
+      return checkForUpdates().then(function(plan){
+        var reload=false,updated=false;
+        var step=Promise.resolve();
+        if(plan.needsReload){
+          if(app.canSoftReload()){
+            var changed=plan.nextCss.concat(plan.nextJs).filter(function(url){return plan.currentCss.concat(plan.currentJs).indexOf(url)<0;});
+            step=prefetchAssets(changed).then(function(){reload=true;},function(){/* keep running; the update applies on the next launch */});
+          }
+        }else if(plan.cssChanged){
+          swapStylesheets(plan);updated=true;
+        }
+        return step.then(function(){
+          if(reload)return {ok:true,reload:true,message:''};
+          return app.refreshLibrary().then(function(ok){
+            return ok?{ok:true,message:updated?'App updated':'Library updated'}:{ok:false,message:'Couldn\u2019t refresh. Check your connection.'};
+          });
+        });
+      },function(){return offline;});
+    }).catch(function(){return offline;});
+  }
+
+  function finish(result){
     state='closing';
     root.classList.remove('spinning');
-    if(!ok)showToast('Couldn\u2019t refresh. Check your connection.');
-    else showToast('Library updated');
+    if(result.message)showToast(result.message);
     animateHeight(0,reduceMotion?0:380,function(){
       state='idle';height=0;draw();root.style.opacity='0';
+      // Reload only once the wave is gone, so the UI snapshot behind it is clean.
+      if(result.reload&&window.RivuneApp)window.RivuneApp.requestSoftReload();
     });
   }
   function startRefresh(){
@@ -158,11 +253,9 @@
     animateHeight(HOLD,reduceMotion?0:220);
     loop();
     var began=Date.now();
-    var work=(window.RivuneLibrary&&typeof window.RivuneLibrary.refresh==='function')
-      ?window.RivuneLibrary.refresh():Promise.resolve(false);
-    Promise.resolve(work).catch(function(){return false;}).then(function(ok){
+    runRefresh().then(function(result){
       var wait=Math.max(0,MIN_SPIN_MS-(Date.now()-began));
-      setTimeout(function(){finish(!!ok);},wait);
+      setTimeout(function(){finish(result);},wait);
     });
   }
 

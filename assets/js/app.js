@@ -125,7 +125,10 @@
   // Android bridge (contract "rivune.playback"). The app advertises the highest version it
   // speaks in setNativeMode(); the page uses the lower of the two, so old apps keep working.
   const BRIDGE_VERSION=2;
-  const BRIDGE_CAPABILITIES=['trackSync','queueDiff','repeatMode','nativeShuffle'];
+  const BRIDGE_CAPABILITIES=['trackSync','queueDiff','repeatMode','nativeShuffle','appRefresh'];
+  let nativeCapabilities=new Set();
+  let pageSettled=false;
+  const nativeRefreshWaiters=[];
   let nativeMode=false, nativePlaybackState=null, nativeBridgeVersion=1, nativeSentIds=new Set();
   let isBuffering=false;
   const $=id=>document.getElementById(id);
@@ -427,8 +430,15 @@
       $('library-status').textContent='Could not load songs. Please try again.';$('load-more').hidden=false;
       console.error('RIVUNE library request failed:',error);
     }finally{
-      if(requestId===requestSequence){loadingPage=false;activeRequestController=null;activeRequestQuery='';}
+      if(requestId===requestSequence){loadingPage=false;activeRequestController=null;activeRequestQuery='';announcePageSettled();}
     }
+  }
+  // The first library request finished (success or failure): the UI is in its settled state.
+  // The Android app keeps a snapshot of the old UI over the WebView until it hears this.
+  function announcePageSettled(){
+    if(pageSettled)return;
+    pageSettled=true;
+    if(nativeMode&&nativeBridgeVersion>=2)sendNative('pageSettled');
   }
   // Pull-to-refresh: re-read the first library page in place. Unlike
   // fetchPage({reset:true}) it never clears the list first, so a failed refresh
@@ -472,6 +482,32 @@
     }finally{libraryRefreshing=false;}
   }
   window.RivuneLibrary={refresh:refreshLibrary};
+  // App refresh bridge: ask the native side to refresh its half (session cookie, playback
+  // state resync, connectivity) and wait briefly for its answer. Older apps never answer.
+  function requestNativeRefresh(){
+    if(!nativeMode||!nativeCapabilities.has('appRefresh'))return Promise.resolve(null);
+    return new Promise(resolve=>{
+      const waiter={resolve};
+      nativeRefreshWaiters.push(waiter);
+      if(!sendNative('appRefresh',{reason:'pull'})){nativeRefreshWaiters.splice(nativeRefreshWaiters.indexOf(waiter),1);resolve(null);return;}
+      setTimeout(()=>{const i=nativeRefreshWaiters.indexOf(waiter);if(i>=0){nativeRefreshWaiters.splice(i,1);resolve(null);}},2000);
+    });
+  }
+  function onNativeRefresh(result){
+    const waiters=nativeRefreshWaiters.splice(0);
+    waiters.forEach(w=>w.resolve(result&&typeof result==='object'?result:{ok:true}));
+    return true;
+  }
+  function requestSoftReload(){
+    return nativeMode&&nativeCapabilities.has('softReload')&&sendNative('softReload',{reason:'update'});
+  }
+  window.RivuneApp={
+    isNative:()=>nativeMode,
+    refreshLibrary,
+    requestNativeRefresh,
+    requestSoftReload,
+    canSoftReload:()=>nativeMode&&nativeCapabilities.has('softReload')
+  };
   async function ensureFullLibrary(){
     if(fullLibraryLoaded)return;
     const activeId=queue[current]?.id==null?null:String(queue[current].id);
@@ -973,6 +1009,7 @@
       const offered=Number(info&&info.version);
       nativeBridgeVersion=Number.isFinite(offered)&&offered>=1?Math.min(BRIDGE_VERSION,Math.floor(offered)):1;
       nativeSentIds=new Set();
+      nativeCapabilities=new Set(Array.isArray(info&&info.capabilities)?info.capabilities.map(String):[]);
       audio.pause();audio.removeAttribute('src');audio.load();
       nativePlaybackState=nativePlaybackState||{isPlaying:false,positionMs:0,durationMs:0};
       if(nativeBridgeVersion>=2){
@@ -983,7 +1020,8 @@
       }else{
         sendNative('webReady',snapshot());publishQueue('reconnect');
       }
-    }else{nativeBridgeVersion=1;nativePlaybackState=null;sync();updateTimeline();}
+      if(pageSettled&&nativeBridgeVersion>=2)sendNative('pageSettled');
+    }else{nativeBridgeVersion=1;nativePlaybackState=null;nativeCapabilities=new Set();sync();updateTimeline();}
     return nativeMode;
   }
   function onNativeStateChanged(input){
@@ -1062,6 +1100,7 @@
     supportedVersions:[1,2],
     getState:snapshot,
     handleBack,
+    onNativeRefresh,
     setNativeMode,
     onNativeStateChanged,
     onNativeError

@@ -124,7 +124,19 @@ Cursor shuffle runs entirely in the playback service (`ShuffleCoordinator`) and 
 - All stream and artwork URLs are validated against the trusted host before reaching Media3. The shuffle endpoint is public, read-only and requested over https with a response size cap.
 - The session cookie is attached to stream requests per request (not once at service start), and only for the trusted host.
 
-## 8. Limitations
+## 8. App refresh (pull-to-refresh)
+
+Additive messages, advertised through the handshake capabilities `appRefresh` and `softReload`. Apps that do not advertise them are simply never sent these messages.
+
+| Direction | Type | Meaning |
+|---|---|---|
+| web → native | `appRefresh` | Native renews the session cookie/user-agent used by playback requests, resyncs the page with a full state update, and answers via `window.RivunePlayback.onNativeRefresh({ ok, connected })`. The page treats no answer within 2 s as "old app". |
+| web → native | `softReload` | The page found newer JavaScript/markup (asset versions or the `rivune-build` meta in `index.php` differ) and has already pre-fetched the new files. Native lays a screenshot of the current UI over the WebView, reloads the page, and removes the screenshot on `pageSettled` (8 s safety timeout). Playback is service-owned and is not interrupted. |
+| web → native | `pageSettled` (v2) | Sent once per page load when the first library request has finished (success or failure). |
+
+Flow on release of the pull gesture (`assets/js/pull-refresh.js`, Android app only): native half, then `index.php` is fetched and compared; CSS-only changes are hot-swapped in place, JS/markup changes use `softReload`, otherwise only the library is re-read in place (`RivuneApp.refreshLibrary`). If the network or server is unavailable nothing on screen changes.
+
+## 9. Limitations
 
 - Native queue and shuffle cursor live in memory for the lifetime of the service; they are not restored after process death.
 - Artwork shown in the notification depends on `artwork_url` being present for the track.
