@@ -4,6 +4,11 @@ require __DIR__ . '/lib/bootstrap.php';
 require_once __DIR__ . '/lib/maintenance.php';
 rivune_maintenance_enforce($pdo, 'html');
 header('Cache-Control: no-cache, must-revalidate');
+// Changes whenever the page markup or any asset changes; the Android app compares it on pull-to-refresh.
+$rivuneBuildFiles = [__FILE__, __DIR__ . '/assets/js/app.js', __DIR__ . '/assets/js/pull-refresh.js'];
+foreach (glob(__DIR__ . '/assets/css/*.css') ?: [] as $rivuneCss) $rivuneBuildFiles[] = $rivuneCss;
+$rivuneBuild = 0;
+foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int) @filemtime($rivuneFile));
 ?><!doctype html>
 <html lang="en" data-theme="dark">
 <head>
@@ -13,6 +18,7 @@ header('Cache-Control: no-cache, must-revalidate');
 <meta name="apple-mobile-web-app-title" content="RIVUNE">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="application-name" content="RIVUNE">
+<meta name="rivune-build" content="<?= $rivuneBuild ?>">
 <title>RIVUNE | Music Without Boundaries</title>
 <link rel="manifest" href="/site.webmanifest">
 <link rel="icon" type="image/png" href="/public/assets/rivune-logo.png">
@@ -67,5 +73,5 @@ header('Cache-Control: no-cache, must-revalidate');
     </div>
   </div>
 </section>
-<audio id="audio" preload="none" playsinline></audio><script src="assets/js/app.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/app.js') ?>" defer></script>
+<audio id="audio" preload="none" playsinline></audio><script src="assets/js/app.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/app.js') ?>" defer></script><script src="assets/js/pull-refresh.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/pull-refresh.js') ?>" defer></script>
 </body></html>
