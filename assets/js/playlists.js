@@ -17,6 +17,7 @@
   let accountId = null;
   let accountRequest = null;
   let accountEpoch = 0;
+  let renderedListSnapshot = null;
 
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -196,7 +197,9 @@
     return value && value.playlist && Array.isArray(value.tracks) ? value : null;
   }
   function renderPlaylistList() {
+    if(activePlaylistId===null&&renderedListSnapshot&&sameData(renderedListSnapshot,playlists)&&root.firstElementChild?.classList.contains('playlist-topline'))return;
     root.replaceChildren();
+    renderedListSnapshot=JSON.parse(JSON.stringify(playlists));
     const top = el('div','playlist-topline');
     const copy = el('div','');
     copy.append(el('p','eyebrow','YOUR COLLECTION'),el('h3','playlist-heading','Your playlists'));
@@ -311,7 +314,7 @@
   }
   async function loadPlaylists() {
     if (!auth.user) return;
-    root.replaceChildren(el('p','muted playlist-loading',''));
+    if(!listLoaded)root.replaceChildren(el('p','muted playlist-loading',''));
     if (!await resolveAccount() || !auth.user) {
       accountId = null;
       playlists = [];
