@@ -9,6 +9,7 @@
   let tracks = [];
   let ids = new Set();
   let loaded = false;
+  let hasRendered = false;
   let requestInFlight = false;
   let syncQueue = Promise.resolve();
   let syncCount = 0;
@@ -71,6 +72,7 @@
     button.append(svg);return button;
   }
   function render() {
+    hasRendered = true;
     root.replaceChildren();
     const header=el('div','favorite-topline');
     const title=el('div','');title.append(el('p','eyebrow','YOUR COLLECTION'),el('h3','favorite-heading','Favorites'));
@@ -120,14 +122,16 @@
     if(!auth.user){root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));return;}
     if(!await resolveAccount()||!auth.user){root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));return;}
     if(!loaded)restore();
-    publish();render();
+    if(!hasRendered){publish();render();}
     if(requestInFlight)return;
     requestInFlight=true;
     try{
       const response=await fetch('favorites.php?action=list',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
       const data=await response.json();
       if(!response.ok||!data.ok)throw new Error(data.error||'Could not load favourites.');
-      tracks=Array.isArray(data.tracks)?data.tracks:[];ids=new Set(tracks.map(t=>String(t.id)));loaded=true;persist();publish();render();
+      const fresh=Array.isArray(data.tracks)?data.tracks:[];
+      if(JSON.stringify(tracks)!==JSON.stringify(fresh)){tracks=fresh;ids=new Set(tracks.map(t=>String(t.id)));persist();publish();render();}
+      loaded=true;
     }catch(error){if(!loaded)root.replaceChildren(el('p','error',error.message));}
     finally{requestInFlight=false;}
   }
