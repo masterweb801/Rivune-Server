@@ -14,6 +14,8 @@
   let syncCount = 0;
   let syncQueue = Promise.resolve();
   let viewToken = 0;
+  let accountId = null;
+  let accountRequest = null;
 
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -21,14 +23,32 @@
     if (text !== undefined) node.textContent = text;
     return node;
   };
-  const userKey = () => {
-    const user = auth.user || {};
-    const identity = String(user.email || user.uid || user.name || 'signed-in-user').trim().toLowerCase();
-    return CACHE_PREFIX + encodeURIComponent(identity);
+  const userKey = () => accountId ? CACHE_PREFIX + 'account:' + encodeURIComponent(accountId) : null;
+  const resolveAccount = () => {
+    if (accountRequest) return accountRequest;
+    accountRequest = fetch('auth.php?action=me', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {'Accept':'application/json'}
+    }).then(async response => {
+      const data = await response.json();
+      if (!response.ok || !data || !data.ok || !data.loggedIn || !/^[1-9][0-9]*$/.test(String(data.accountId || ''))) {
+        accountId = null;
+        return false;
+      }
+      accountId = String(data.accountId);
+      return true;
+    }).catch(() => {
+      accountId = null;
+      return false;
+    }).finally(() => { accountRequest = null; });
+    return accountRequest;
   };
   const readCache = () => {
     try {
-      const value = JSON.parse(localStorage.getItem(userKey()) || 'null');
+      const key = userKey();
+      if (!key) return false;
+      const value = JSON.parse(localStorage.getItem(key) || 'null');
       if (!value || value.version !== 1) return false;
       playlists = Array.isArray(value.playlists) ? value.playlists : [];
       details = value.details && typeof value.details === 'object' ? value.details : {};
@@ -38,7 +58,9 @@
   };
   const writeCache = () => {
     try {
-      localStorage.setItem(userKey(), JSON.stringify({
+      const key = userKey();
+      if (!key) return;
+      localStorage.setItem(key, JSON.stringify({
         version: 1,
         savedAt: Date.now(),
         playlists,
@@ -241,9 +263,18 @@
     })();
     return listRequest;
   }
-  function loadPlaylists() {
-    if(!auth.user)return;
-    if(!listLoaded)readCache();
+  async function loadPlaylists() {
+    if (!auth.user) return;
+    root.replaceChildren(el('p','muted playlist-loading',''));
+    if (!await resolveAccount() || !auth.user) {
+      accountId = null;
+      playlists = [];
+      details = {};
+      listLoaded = false;
+      root.replaceChildren(el('p','muted','Sign in to create and manage your playlists.'));
+      return;
+    }
+    if (!listLoaded) readCache();
     renderPlaylistList();
     refreshListInBackground();
   }
@@ -336,10 +367,12 @@
   }
   document.addEventListener('rivune:add-track',event=>{if(event.detail?.track)openAddTrack(event.detail.track);});
   document.addEventListener('rivune:auth-changed',event=>{
-    viewToken++;playlists=[];details={};listLoaded=false;activeTracks=[];activePlaylistId=null;
+    viewToken++;accountId=null;accountRequest=null;playlists=[];details={};listLoaded=false;activeTracks=[];activePlaylistId=null;
+    try { localStorage.removeItem(CACHE_PREFIX + 'signed-in-user'); } catch (_) {}
     if(event.detail)loadPlaylists();
     else{root.replaceChildren(el('p','muted','Sign in to create and manage your playlists.'));}
   });
+  try { localStorage.removeItem(CACHE_PREFIX + 'signed-in-user'); } catch (_) {}
   if(auth.user)loadPlaylists();
   else root.append(el('p','muted','Sign in to create and manage your playlists.'));
   document.addEventListener('rivune:library-tab',event=>{if(event.detail==='playlists'&&auth.user)loadPlaylists();});

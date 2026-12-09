@@ -43,7 +43,7 @@ if ($action === 'redeem' && !$isPost) {
 try {
   if ($action === 'me' && !$isPost) {
     $user = rivune_current_user($pdo);
-    auth_reply(['ok' => true, 'loggedIn' => $user !== null]);
+    auth_reply(['ok' => true, 'loggedIn' => $user !== null, 'accountId' => $user !== null ? (string)$user['id'] : null]);
   }
   if ($action === 'login' && $isPost) {
     $input = json_decode((string)file_get_contents('php://input', false, null, 0, 8192), true);
