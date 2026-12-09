@@ -64,6 +64,14 @@
     });
     window.scrollTo(0,0);
   }
+  // Keep the brand mark as an in-app Home control; never reload the document.
+  const appBrand=document.querySelector('.app-brand');
+  if(appBrand)appBrand.addEventListener('click',event=>{
+    event.preventDefault();
+    if(isSearchOpen())setSearchOpen(false);
+    if(currentView!=='home')showView('home');
+    else window.scrollTo({top:0,behavior:'smooth'});
+  });
   navSearch.addEventListener('click',()=>setSearchOpen(!isSearchOpen()));
   searchClose.addEventListener('click',()=>setSearchOpen(false));
   // Results change the page height as you type; keep the library section where the eye expects it.
