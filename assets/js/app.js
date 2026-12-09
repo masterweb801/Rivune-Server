@@ -16,6 +16,7 @@
     clearTimeout(searchTimer);
     searchQuery='';
     search.value='';
+    const clearButton=document.getElementById('search-clear');if(clearButton)clearButton.hidden=true;
     if(!searchDirty)return;
     searchDirty=false;
     if(searchQuery===''&&activeRequestController&&activeRequestQuery==='')return;
@@ -77,6 +78,11 @@
   document.addEventListener('scroll',syncTopBar,{passive:true});
   syncTopBar();
   search.addEventListener('keydown',event=>{if(event.key==='Escape')setSearchOpen(false);});
+  const searchClear=document.getElementById('search-clear');
+  const syncSearchClear=()=>{searchClear.hidden=!search.value;};
+  search.addEventListener('input',syncSearchClear);
+  searchClear.addEventListener('mousedown',event=>event.preventDefault()); // keep the keyboard open
+  searchClear.addEventListener('click',()=>{search.value='';search.dispatchEvent(new Event('input',{bubbles:true}));search.focus({preventScroll:true});syncSearchClear();});
   navViewButtons.forEach(button=>button.addEventListener('click',()=>{
     if(isSearchOpen())setSearchOpen(false);
     const target=button.dataset.view;
@@ -162,7 +168,7 @@
   }
   const auth={
     user:null,
-    providers:['google','facebook'],
+    providers:['google'],
     signIn:null,
     signOut:null,
     setUser(user){auth.user=user&&typeof user==='object'?user:null;renderAccount();},
@@ -181,7 +187,7 @@
   };
   window.RivuneAuth=auth;
   document.getElementById('upload-btn').addEventListener('click',()=>{
-    if(!auth.requireLogin('Log in with Google or Facebook to upload your own music.'))return;
+    if(!auth.requireLogin('Log in with Google to upload your own music.'))return;
     shellToast('Uploading your own music is coming soon.');
   });
   document.querySelectorAll('.auth-btn[data-provider]').forEach(button=>button.addEventListener('click',()=>{

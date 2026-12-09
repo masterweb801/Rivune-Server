@@ -3,8 +3,8 @@
    names (app-top, bottom-nav, bottom-search, settings-view) so the older header
    rules in app.css / player.css do not apply to it. */
 :root{
-  --top-h:56px;
-  --nav-h:62px;
+  --top-h:48px;
+  --nav-h:54px;
   --player-h:92px;
   --dock-h:calc(var(--nav-h) + var(--player-h) + env(safe-area-inset-bottom,0px));
   --shell-glass:color-mix(in srgb,var(--bg) 58%,transparent);
@@ -34,7 +34,7 @@
 .app-top.is-scrolled::after{opacity:1}
 .app-brand{display:inline-flex;align-items:center;gap:11px;min-width:0;color:var(--text);text-decoration:none;-webkit-tap-highlight-color:transparent}
 .app-brand-mark{
-  width:32px;height:32px;flex:none;display:block;object-fit:cover;border-radius:9px;
+  width:28px;height:28px;flex:none;display:block;object-fit:cover;border-radius:8px;
   box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 10%,transparent),0 4px 16px color-mix(in srgb,var(--accent2) 38%,transparent);
 }
 .app-brand-word{
@@ -44,16 +44,16 @@
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
 }
 @media (min-width:720px){
-  :root{--top-h:64px}
+  :root{--top-h:56px}
   .app-brand-mark{width:36px;height:36px;border-radius:10px}
   .app-brand-word{font-size:17px}
 }
 .top-avatar{
-  flex:none;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;background:none;
+  flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;background:none;
   cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
 }
-.top-avatar .avatar{width:36px;height:36px;transition:transform .18s ease,box-shadow .18s ease}
-.top-avatar .avatar .ui-icon{width:20px!important;height:20px!important}
+.top-avatar .avatar{width:32px;height:32px;transition:transform .18s ease,box-shadow .18s ease}
+.top-avatar .avatar .ui-icon{width:18px!important;height:18px!important}
 .top-avatar:active .avatar{transform:scale(.92)}
 .top-avatar.is-active .avatar{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent2) 35%,transparent);background:color-mix(in srgb,var(--accent2) 24%,transparent)}
 .top-avatar:focus-visible{outline:2px solid var(--focus-ring);outline-offset:0;border-radius:50%}
@@ -79,11 +79,11 @@ body{padding-bottom:calc(var(--dock-h) + 24px)!important}
   border-top:1px solid var(--shell-border);
 }
 .nav-item{
-  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  min-width:0;border:0;background:none;color:var(--muted);font:inherit;font-size:11px;font-weight:650;letter-spacing:.02em;
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  min-width:0;border:0;background:none;color:var(--muted);font:inherit;font-size:10.5px;font-weight:650;letter-spacing:.02em;
   cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:color .18s ease;
 }
-.nav-item .ui-icon{width:22px;height:22px;transition:transform .18s ease}
+.nav-item .ui-icon{width:21px;height:21px;transition:transform .18s ease}
 .nav-item:active .ui-icon,.nav-item:active .avatar{transform:scale(.9)}
 .nav-item.is-active{color:var(--accent2)}
 html:not([data-theme=light]) .nav-item.is-active{color:#b9a2ff}
@@ -107,7 +107,7 @@ html:not([data-theme=light]) .top-avatar .avatar{color:#b9a2ff}
   position:fixed;left:0;right:0;bottom:0;z-index:27;
   height:calc(var(--nav-h) + env(safe-area-inset-bottom,0px));
   padding:0 max(12px,calc((100% - 720px)/2)) env(safe-area-inset-bottom,0px);
-  display:flex;align-items:center;gap:10px;
+  display:flex;align-items:center;gap:8px;
   background:color-mix(in srgb,var(--surface) 97%,transparent);
   -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
   border-top:1px solid var(--shell-border);
@@ -117,22 +117,30 @@ html:not([data-theme=light]) .top-avatar .avatar{color:#b9a2ff}
 .bottom-search.is-opening{animation:search-expand .24s cubic-bezier(.2,.8,.2,1) both}
 @keyframes search-expand{from{transform:scaleX(.34);opacity:0;border-radius:24px}to{transform:none;opacity:1}}
 .bottom-search-field{
-  flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;
-  border-radius:999px;background:var(--raised);border:1px solid var(--line);
+  flex:1;min-width:0;height:42px;display:flex;align-items:center;gap:8px;padding:0 6px 0 14px;
+  border-radius:999px;background:var(--raised);border:1px solid transparent;
+  transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
 }
-.bottom-search-field:focus-within{border-color:var(--accent2);box-shadow:0 0 0 3px var(--accent-soft)}
-.bottom-search .search-icon{display:grid;place-items:center;color:var(--muted);flex:none}
+.bottom-search-field:focus-within{border-color:var(--accent2);background:var(--surface);box-shadow:0 0 0 3px var(--accent-soft)}
+.bottom-search .search-icon{display:grid;place-items:center;color:var(--accent2);flex:none}
+.bottom-search .search-icon .ui-icon{width:18px;height:18px}
 .bottom-search input[type="search"]{
-  flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;color:var(--text);
-  font-size:16px;-webkit-appearance:none;appearance:none;
+  flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:transparent;color:var(--text);
+  font-size:16px;-webkit-appearance:none;appearance:none;box-shadow:none;
 }
 .bottom-search input[type="search"]::placeholder{color:var(--muted)}
 .bottom-search input[type="search"]::-webkit-search-decoration,
 .bottom-search input[type="search"]::-webkit-search-cancel-button{display:none;-webkit-appearance:none}
-.bottom-search .search-close{
-  flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;
-  border:1px solid var(--line);background:var(--raised);color:var(--text);cursor:pointer;
+.bs-clear[hidden]{display:none}
+.bs-clear,.bs-close{
+  flex:none;display:flex;align-items:center;justify-content:center;padding:0;margin:0;border:0;cursor:pointer;
+  line-height:0;font-size:0;-webkit-tap-highlight-color:transparent;
 }
+.bs-clear{width:30px;height:30px;border-radius:50%;background:color-mix(in srgb,var(--muted) 28%,transparent);color:var(--text)}
+.bs-close{width:42px;height:42px;border-radius:50%;background:var(--raised);color:var(--text)}
+.bs-clear .ui-icon,.bs-close .ui-icon{display:block;margin:0;transform:none}
+.bs-close:active,.bs-clear:active{transform:scale(.92)}
+.bs-close:focus-visible,.bs-clear:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 body.search-open .bottom-nav{visibility:hidden}
 
 /* ── Views: Home (library) and Settings ────────────────────────────────── */
@@ -203,26 +211,31 @@ body.view-settings #home-view,body.view-settings footer,body.view-library #home-
 .legal-icon{flex:none;width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:var(--accent-soft);color:var(--accent2)}
 .copyright{margin:18px 4px 8px;text-align:center;font-size:12px}
 
-/* ── Home header: greeting + one-tap shuffle (an app, not a landing page) ─ */
-.home-head{padding:18px 0 22px}
-.home-greeting{margin:0 0 4px;color:var(--muted);font-size:14px;font-weight:600;letter-spacing:.02em}
-.home-title{margin:0 0 18px;font-size:clamp(26px,6vw,36px);line-height:1.12;letter-spacing:-.025em;font-weight:800}
-.shuffle-card{
-  width:100%;max-width:560px;display:flex;align-items:center;gap:16px;padding:16px 18px;text-align:left;
-  border:0;border-radius:var(--radius-lg,22px);color:#fff;cursor:pointer;font:inherit;
-  background:linear-gradient(120deg,#6a46d6 0%,#8e5cf0 55%,#b06cf5 100%);
-  box-shadow:0 10px 30px color-mix(in srgb,#7955dc 38%,transparent);
+/* ── Home header: greeting + one-tap random pick (an app, not a landing page) ─ */
+.home-head{padding:14px 0 20px}
+.home-greeting{margin:0 0 2px;color:var(--accent2);font-size:13px;font-weight:750;letter-spacing:.12em;text-transform:uppercase}
+html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
+.home-title{margin:0 0 16px;font-size:clamp(26px,6.4vw,38px);line-height:1.1;letter-spacing:-.03em;font-weight:800}
+.lucky-card{
+  position:relative;isolation:isolate;overflow:hidden;width:100%;max-width:560px;display:flex;align-items:center;gap:14px;
+  padding:16px 16px 16px 16px;text-align:left;border:0;border-radius:24px;color:#fff;cursor:pointer;font:inherit;
+  background:radial-gradient(120% 140% at 100% 0%,#c27bff 0%,transparent 55%),linear-gradient(135deg,#5b3bd0 0%,#7b4fe6 60%,#9a5cf0 100%);
+  box-shadow:0 12px 32px color-mix(in srgb,#7955dc 40%,transparent),inset 0 1px 0 rgba(255,255,255,.22);
   -webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform .15s ease,box-shadow .15s ease;
 }
-.shuffle-card:hover{box-shadow:0 14px 36px color-mix(in srgb,#7955dc 48%,transparent)}
-.shuffle-card:active{transform:scale(.985)}
-.shuffle-card:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
-.shuffle-icon{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:15px;background:rgba(255,255,255,.18)}
-.shuffle-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.shuffle-copy strong{font-size:17px}
-.shuffle-copy span{font-size:13px;opacity:.85}
-.shuffle-go{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:#fff;color:#6a46d6}
-.shuffle-go .ui-icon{margin-left:2px}
+.lucky-rings{position:absolute;z-index:-1;right:-40px;top:50%;width:200px;height:200px;margin-top:-100px;border-radius:50%;
+  background:repeating-radial-gradient(circle,transparent 0 22px,rgba(255,255,255,.09) 22px 23px);pointer-events:none}
+.lucky-card:hover{box-shadow:0 16px 38px color-mix(in srgb,#7955dc 50%,transparent),inset 0 1px 0 rgba(255,255,255,.22)}
+.lucky-card:active{transform:scale(.985)}
+.lucky-card:active .lucky-icon{transform:rotate(-14deg)}
+.lucky-card:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
+.lucky-icon{flex:none;width:52px;height:52px;display:grid;place-items:center;border-radius:17px;background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.lucky-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lucky-kicker{font-size:10.5px;font-weight:750;letter-spacing:.16em;text-transform:uppercase;opacity:.75}
+.lucky-copy strong{font-size:20px;letter-spacing:-.01em}
+.lucky-copy>span:last-child{font-size:13px;opacity:.88;line-height:1.35}
+.lucky-go{flex:none;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:#fff;color:#5b3bd0;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.lucky-go .ui-icon{margin-left:2px}
 
 /* ── Library view: favourites + playlists ─────────────────────────────── */
 .library-view{max-width:680px;margin:0 auto;padding:24px 20px 8px;width:100%}
