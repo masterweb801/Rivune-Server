@@ -635,6 +635,7 @@
   function updateActiveTrack(){
     const activeId=queue[current]?String(queue[current].id):'';
     const isPlaying=nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused;
+    document.body.classList.toggle('is-playing',isPlaying&&current>=0);
     list.querySelectorAll('.track[data-track-id]').forEach(row=>{
       const isCurrent=row.dataset.trackId===activeId;
       row.classList.toggle('active',isCurrent);

@@ -11,46 +11,67 @@
   --shell-border:color-mix(in srgb,var(--line) 75%,transparent);
 }
 
-/* ── Top bar: brand on the left, account avatar on the right ─────────────────── */
+/* ── Top bar: a solid violet-lit panel with a gold edge, so it reads as the
+   app's own chrome rather than a smear over the page. The four bars beside the
+   wordmark are the identity: still when idle, dancing while music plays. ───── */
 .app-top{
   position:fixed;top:0;left:0;right:0;z-index:22;
   height:calc(var(--top-h) + env(safe-area-inset-top,0px));
   padding:env(safe-area-inset-top,0px) max(14px,calc((100% - 1120px)/2)) 0;
   display:flex;align-items:center;justify-content:space-between;gap:12px;
-  background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 82%,transparent),color-mix(in srgb,var(--bg) 46%,transparent));
-  -webkit-backdrop-filter:blur(22px) saturate(1.4);backdrop-filter:blur(22px) saturate(1.4);
-  transition:background .25s ease,box-shadow .25s ease;
+  background:
+    radial-gradient(90px 60px at 34px 100%,color-mix(in srgb,var(--accent2) 42%,transparent),transparent 70%),
+    linear-gradient(180deg,color-mix(in srgb,var(--accent2) 20%,var(--surface)) 0%,color-mix(in srgb,var(--accent2) 8%,var(--surface)) 100%);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 9%,transparent),0 10px 28px -14px color-mix(in srgb,var(--accent2) 60%,transparent);
+  transition:box-shadow .25s ease;
 }
-/* Hairline that fades out at both ends instead of a hard border. */
+/* Gold edge: brightest under the logo, fading to the right. */
 .app-top::after{
   content:"";position:absolute;left:0;right:0;bottom:0;height:1px;pointer-events:none;
-  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent2) 55%,transparent) 50%,transparent);
-  opacity:.55;transition:opacity .25s ease;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 80%,transparent) 0%,color-mix(in srgb,var(--accent) 38%,transparent) 45%,color-mix(in srgb,var(--accent) 10%,transparent) 100%);
 }
-.app-top.is-scrolled{
-  background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 90%,transparent),color-mix(in srgb,var(--bg) 70%,transparent));
-  box-shadow:0 8px 28px rgba(0,0,0,.18);
+/* In light mode the bar stays deep violet, like the logo tile, so it never dissolves into the page. */
+html[data-theme=light] .app-top{
+  background:radial-gradient(90px 60px at 34px 100%,rgba(160,120,255,.45),transparent 70%),linear-gradient(180deg,#2d2260 0%,#1e1744 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 10px 26px -14px rgba(60,35,140,.6);
 }
-.app-top.is-scrolled::after{opacity:1}
-.app-brand{display:inline-flex;align-items:center;gap:11px;min-width:0;color:var(--text);text-decoration:none;-webkit-tap-highlight-color:transparent}
+html[data-theme=light] .app-brand,html[data-theme=light] .app-brand-word{color:#f7f4ff}
+html[data-theme=light] .app-eq i{background:#d3af37}
+html[data-theme=light] .app-top::after{background:linear-gradient(90deg,rgba(211,175,55,.85),rgba(211,175,55,.4) 45%,rgba(211,175,55,.12))}
+html[data-theme=light] .top-avatar .avatar{color:#d9ccff;background:rgba(255,255,255,.1);border-color:rgba(211,175,55,.7)}
+html[data-theme=light] .top-avatar.is-active .avatar{box-shadow:0 0 0 3px rgba(211,175,55,.3)}
+.app-top.is-scrolled{box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 9%,transparent),0 12px 30px -10px rgba(0,0,0,.55)}
+.app-brand{display:inline-flex;align-items:center;gap:12px;min-width:0;color:var(--text);text-decoration:none;-webkit-tap-highlight-color:transparent}
 .app-brand-mark{
-  width:28px;height:28px;flex:none;display:block;object-fit:cover;border-radius:8px;
-  box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 10%,transparent),0 4px 16px color-mix(in srgb,var(--accent2) 38%,transparent);
+  width:32px;height:32px;flex:none;display:block;object-fit:cover;border-radius:10px;
+  box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 65%,transparent),0 4px 14px color-mix(in srgb,var(--accent2) 55%,transparent);
 }
 .app-brand-word{
   font-size:16px;font-weight:600;letter-spacing:.38em;margin-right:-.38em;line-height:1;color:var(--text);
 }
+.app-eq{display:inline-flex;align-items:flex-end;gap:2.5px;height:14px;margin-left:.9em;flex:none}
+.app-eq i{display:block;width:2.5px;height:4px;border-radius:2px;background:var(--accent);transform-origin:50% 100%;transition:height .25s ease}
+.app-eq i:nth-child(2){height:7px}.app-eq i:nth-child(3){height:5px}.app-eq i:nth-child(4){height:9px}
+body.is-playing .app-eq i{height:14px;animation:eq-dance 1s ease-in-out infinite}
+body.is-playing .app-eq i:nth-child(2){animation-duration:.8s;animation-delay:-.3s}
+body.is-playing .app-eq i:nth-child(3){animation-duration:1.15s;animation-delay:-.6s}
+body.is-playing .app-eq i:nth-child(4){animation-duration:.9s;animation-delay:-.15s}
+@keyframes eq-dance{0%,100%{transform:scaleY(.28)}50%{transform:scaleY(1)}}
 @media (min-width:720px){
   :root{--top-h:56px}
-  .app-brand-mark{width:36px;height:36px;border-radius:10px}
+  .app-brand-mark{width:36px;height:36px;border-radius:11px}
   .app-brand-word{font-size:18px}
 }
+.app-brand:focus-visible{outline:2px solid var(--focus-ring);outline-offset:6px;border-radius:10px}
+.app-top-spacer{height:calc(var(--top-h) + env(safe-area-inset-top,0px));flex:none}
+
 .top-avatar{
   flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;background:none;
   cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
 }
 .top-avatar .avatar{width:32px;height:32px;transition:transform .18s ease,box-shadow .18s ease}
 .top-avatar .avatar .ui-icon{width:18px!important;height:18px!important}
+.top-avatar .avatar{border-color:color-mix(in srgb,var(--accent) 70%,transparent);background:color-mix(in srgb,var(--accent2) 22%,var(--surface))}
 .top-avatar:active .avatar{transform:scale(.92)}
 .top-avatar.is-active .avatar{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent2) 35%,transparent);background:color-mix(in srgb,var(--accent2) 24%,transparent)}
 .top-avatar:focus-visible{outline:2px solid var(--focus-ring);outline-offset:0;border-radius:50%}
@@ -264,5 +285,6 @@ body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expan
 
 @media (prefers-reduced-motion:reduce){
   .bottom-search.is-opening{animation:none}
+  body.is-playing .app-eq i{animation:none;height:10px}
   .nav-item,.nav-item .ui-icon,.avatar,.switch,.switch-knob,.shell-toast{transition:none}
 }
