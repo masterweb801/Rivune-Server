@@ -932,6 +932,9 @@ const add=document.createElement('span');
     }).catch(error=>{console.warn('RIVUNE shuffle batch unavailable:',error);$('library-status').textContent='Could not load the next shuffled songs. Please try again.';});
   }
   function playTrack(t,customQueue=null){
+    // Check the actual active track before replacing the current queue.
+    const activeTrack=queue[current]||null;
+    const reselectingActive=!!(activeTrack&&String(activeTrack.id)===String(t.id));
     // A custom queue is a bounded collection, such as one playlist.
     if(Array.isArray(customQueue)&&customQueue.length){
       playlistQueue=customQueue.slice();
@@ -941,8 +944,7 @@ const add=document.createElement('span');
       playlistQueue=null;
     }
     // Re-selecting the active track must not reload its stream or reset listening progress.
-    const activeTrack=queue[current]||null;
-    if(activeTrack&&String(activeTrack.id)===String(t.id)){
+    if(reselectingActive){
       if(nativeMode){
         if(!nativePlaybackState?.isPlaying)sendNative('play');
       }else if(audio.paused&&audio.src){
