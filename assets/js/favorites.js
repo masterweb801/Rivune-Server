@@ -138,7 +138,7 @@
   document.addEventListener('rivune:toggle-favorite',event=>{if(event.detail?.track)toggle(event.detail.track);});
   document.addEventListener('rivune:library-tab',event=>{if(event.detail==='favorites'&&auth.user)load();});
   document.addEventListener('rivune:auth-changed',event=>{
-    accountEpoch++;accountRequest=null;accountId=null;tracks=[];ids=new Set();loaded=false;requestInFlight=false;
+    accountEpoch++;accountRequest=null;accountId=null;tracks=[];ids=new Set();loaded=false;hasRendered=false;requestInFlight=false;
     if(!event.detail){publish();root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));}
     else load();
   });
