@@ -5,7 +5,7 @@ require_once __DIR__ . '/lib/maintenance.php';
 rivune_maintenance_enforce($pdo, 'html');
 header('Cache-Control: no-cache, must-revalidate');
 // Changes whenever the page markup or any asset changes; the Android app compares it on pull-to-refresh.
-$rivuneBuildFiles = [__FILE__, __DIR__ . '/assets/js/app.js', __DIR__ . '/assets/js/pull-refresh.js'];
+$rivuneBuildFiles = [__FILE__, __DIR__ . '/assets/js/app.js', __DIR__ . '/assets/js/pull-refresh.js', __DIR__ . '/assets/js/auth.js'];
 foreach (glob(__DIR__ . '/assets/css/*.css') ?: [] as $rivuneCss) $rivuneBuildFiles[] = $rivuneCss;
 $rivuneBuild = 0;
 foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int) @filemtime($rivuneFile));
@@ -106,5 +106,5 @@ foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int
     </div>
   </div>
 </section>
-<audio id="audio" preload="none" playsinline></audio><script src="assets/js/app.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/app.js') ?>" defer></script><script src="assets/js/pull-refresh.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/pull-refresh.js') ?>" defer></script>
+<audio id="audio" preload="none" playsinline></audio><script src="assets/js/app.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/app.js') ?>" defer></script><script src="assets/js/auth.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/auth.js') ?>" defer></script><script src="assets/js/pull-refresh.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/pull-refresh.js') ?>" defer></script>
 </body></html>

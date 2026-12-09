@@ -191,6 +191,7 @@
       return false;
     }
   };
+  auth.notify=shellToast;
   window.RivuneAuth=auth;
   document.getElementById('upload-btn').addEventListener('click',()=>{
     if(!auth.requireLogin('Log in with Google to upload your own music.'))return;
@@ -199,8 +200,13 @@
   document.querySelectorAll('.auth-btn[data-provider]').forEach(button=>button.addEventListener('click',()=>{
     const provider=button.dataset.provider;
     const label=provider==='facebook'?'Facebook':'Google';
+    if(nativeMode){shellToast('Sign-in inside the app is coming soon. You can sign in on the website.');return;}
     if(typeof auth.signIn!=='function'){shellToast('Sign-in with '+label+' is coming soon.');return;}
-    Promise.resolve(auth.signIn(provider)).catch(()=>shellToast('Couldn\u2019t sign in with '+label+'. Please try again.'));
+    if(button.classList.contains('is-busy'))return;
+    button.classList.add('is-busy');
+    Promise.resolve(auth.signIn(provider))
+      .catch(error=>shellToast((error&&error.userMessage)||'Couldn\u2019t sign in with '+label+'. Please try again.'))
+      .then(()=>button.classList.remove('is-busy'));
   }));
   document.getElementById('sign-out').addEventListener('click',()=>{
     Promise.resolve(typeof auth.signOut==='function'?auth.signOut():null).catch(()=>{}).then(()=>auth.setUser(null));

@@ -186,6 +186,7 @@ body.view-settings #home-view,body.view-settings footer,body.view-library #home-
 }
 .auth-btn:hover{border-color:var(--accent2);background:var(--raised)}
 .auth-btn:active{transform:scale(.985)}
+.auth-btn.is-busy{opacity:.6;pointer-events:none}
 .auth-note{margin:4px 4px 0;font-size:12px;line-height:1.5}
 .signed-in-actions{margin-top:14px}
 .setting-row{justify-content:space-between}

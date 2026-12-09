@@ -1,0 +1,177 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Listener accounts. Identity lives in Firebase Authentication (Google sign-in);
+ * RIVUNE's own database keeps only the Firebase user ID and per-device session
+ * records (a SHA-256 hash of a random token, never the raw token), as described
+ * in the privacy policy. Name, email and photo are NOT copied into MySQL.
+ */
+
+const RIVUNE_USER_COOKIE = 'rivune_session';
+const RIVUNE_USER_SESSION_DAYS = 30;
+const RIVUNE_FIREBASE_CERT_URL = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+
+function rivune_firebase_project_id(): string {
+  global $config;
+  $id = is_array($config ?? null) ? (string)($config['firebase_project_id'] ?? '') : '';
+  return $id !== '' ? $id : 'rivune-ee193';
+}
+
+function rivune_users_ensure(PDO $pdo): void {
+  static $done = false;
+  if ($done) return;
+  $done = true;
+  $pdo->exec("CREATE TABLE IF NOT EXISTS users (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    firebase_uid VARCHAR(128) NOT NULL,
+    created_at BIGINT UNSIGNED NOT NULL,
+    last_login_at BIGINT UNSIGNED NOT NULL,
+    UNIQUE KEY uniq_users_firebase_uid (firebase_uid)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  $pdo->exec("CREATE TABLE IF NOT EXISTS user_sessions (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    created_at BIGINT UNSIGNED NOT NULL,
+    expires_at BIGINT UNSIGNED NOT NULL,
+    revoked_at BIGINT UNSIGNED NULL DEFAULT NULL,
+    UNIQUE KEY uniq_user_sessions_hash (token_hash),
+    INDEX idx_user_sessions_user (user_id),
+    INDEX idx_user_sessions_expiry (expires_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
+
+function rivune_b64url_decode(string $value) {
+  $padded = strtr($value, '-_', '+/');
+  $pad = strlen($padded) % 4;
+  if ($pad) $padded .= str_repeat('=', 4 - $pad);
+  return base64_decode($padded, true);
+}
+
+/** Google's public signing certificates for Firebase ID tokens, cached on disk until they expire. */
+function rivune_firebase_certs(?string $cacheFile = null): array {
+  $cacheFile ??= dirname(__DIR__) . '/storage/cache/firebase-certs.json';
+  $cached = null;
+  if (is_file($cacheFile)) {
+    $decoded = json_decode((string)@file_get_contents($cacheFile), true);
+    if (is_array($decoded) && isset($decoded['certs'], $decoded['expires']) && is_array($decoded['certs'])) $cached = $decoded;
+  }
+  if ($cached && (int)$cached['expires'] > time()) return $cached['certs'];
+
+  $body = null; $maxAge = 3600;
+  if (function_exists('curl_init')) {
+    $ch = curl_init(RIVUNE_FIREBASE_CERT_URL);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_HEADER => true, CURLOPT_SSL_VERIFYPEER => true]);
+    $raw = curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $headerSize = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    curl_close($ch);
+    if (is_string($raw) && $status === 200) {
+      $headers = substr($raw, 0, $headerSize);
+      $body = substr($raw, $headerSize);
+      if (preg_match('/max-age=(\d+)/i', $headers, $m)) $maxAge = (int)$m[1];
+    }
+  }
+  if ($body === null) {
+    $context = stream_context_create(['http' => ['timeout' => 8]]);
+    $raw = @file_get_contents(RIVUNE_FIREBASE_CERT_URL, false, $context);
+    if (is_string($raw) && $raw !== '') {
+      $body = $raw;
+      foreach (($http_response_header ?? []) as $line) if (preg_match('/max-age=(\d+)/i', $line, $m)) $maxAge = (int)$m[1];
+    }
+  }
+  $certs = is_string($body) ? json_decode($body, true) : null;
+  if (is_array($certs) && $certs) {
+    $dir = dirname($cacheFile);
+    if (!is_dir($dir)) @mkdir($dir, 0750, true);
+    @file_put_contents($cacheFile, json_encode(['certs' => $certs, 'expires' => time() + max(300, min($maxAge, 86400))]), LOCK_EX);
+    return $certs;
+  }
+  // Google unreachable: a stale copy is still a valid set of public keys.
+  return $cached['certs'] ?? [];
+}
+
+/** Verify a Firebase ID token (RS256). Returns its claims, or null when it is not valid. */
+function rivune_verify_firebase_token(string $jwt, ?array $certs = null, ?string $projectId = null, ?int $now = null): ?array {
+  if (strlen($jwt) > 4096) return null;
+  $parts = explode('.', $jwt);
+  if (count($parts) !== 3) return null;
+  $header = json_decode((string)rivune_b64url_decode($parts[0]), true);
+  $claims = json_decode((string)rivune_b64url_decode($parts[1]), true);
+  $signature = rivune_b64url_decode($parts[2]);
+  if (!is_array($header) || !is_array($claims) || $signature === false) return null;
+  if (($header['alg'] ?? '') !== 'RS256' || empty($header['kid']) || !is_string($header['kid'])) return null;
+
+  $certs ??= rivune_firebase_certs();
+  $cert = $certs[$header['kid']] ?? null;
+  if (!is_string($cert)) return null;
+  $key = openssl_pkey_get_public($cert);
+  if ($key === false) return null;
+  if (openssl_verify($parts[0] . '.' . $parts[1], $signature, $key, OPENSSL_ALGO_SHA256) !== 1) return null;
+
+  $projectId ??= rivune_firebase_project_id();
+  $now ??= time();
+  $leeway = 60;
+  if (($claims['aud'] ?? null) !== $projectId) return null;
+  if (($claims['iss'] ?? null) !== 'https://securetoken.google.com/' . $projectId) return null;
+  $sub = $claims['sub'] ?? null;
+  if (!is_string($sub) || $sub === '' || strlen($sub) > 128) return null;
+  if (!isset($claims['exp'], $claims['iat']) || !is_int($claims['exp']) || !is_int($claims['iat'])) return null;
+  if ($claims['exp'] < $now - $leeway || $claims['iat'] > $now + $leeway) return null;
+  if (isset($claims['auth_time']) && is_int($claims['auth_time']) && $claims['auth_time'] > $now + $leeway) return null;
+  // Only Google sign-in is offered for now.
+  if (($claims['firebase']['sign_in_provider'] ?? '') !== 'google.com') return null;
+  return $claims;
+}
+
+function rivune_users_https(): bool { return !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'; }
+
+function rivune_users_set_cookie(string $value, int $expires): void {
+  setcookie(RIVUNE_USER_COOKIE, $value, ['expires' => $expires, 'path' => '/', 'secure' => rivune_users_https(), 'httponly' => true, 'samesite' => 'Lax']);
+}
+
+/** Create or update the account for a Firebase user and start a session on this device. */
+function rivune_user_login(PDO $pdo, string $firebaseUid): int {
+  rivune_users_ensure($pdo);
+  $now = time();
+  $pdo->prepare("INSERT INTO users (firebase_uid, created_at, last_login_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE last_login_at = VALUES(last_login_at)")
+      ->execute([$firebaseUid, $now, $now]);
+  $find = $pdo->prepare("SELECT id FROM users WHERE firebase_uid = ? LIMIT 1");
+  $find->execute([$firebaseUid]);
+  $userId = (int)$find->fetchColumn();
+  if ($userId <= 0) throw new RuntimeException('Account could not be created.');
+
+  rivune_user_logout($pdo); // end any previous session on this device first
+  $token = bin2hex(random_bytes(32));
+  $expires = $now + RIVUNE_USER_SESSION_DAYS * 86400;
+  $pdo->prepare("INSERT INTO user_sessions (user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)")
+      ->execute([$userId, hash('sha256', $token), $now, $expires]);
+  // Routine maintenance: drop expired or long-revoked records in a small batch.
+  try { $pdo->prepare("DELETE FROM user_sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?) LIMIT 200")->execute([$now - 86400, $now - 7 * 86400]); } catch (Throwable $e) {}
+  rivune_users_set_cookie($token, $expires);
+  return $userId;
+}
+
+/** Revoke this device's session and clear its cookie. */
+function rivune_user_logout(PDO $pdo): void {
+  $token = $_COOKIE[RIVUNE_USER_COOKIE] ?? null;
+  if (is_string($token) && preg_match('/^[0-9a-f]{64}$/', $token)) {
+    try { $pdo->prepare("UPDATE user_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL")->execute([time(), hash('sha256', $token)]); } catch (Throwable $e) {}
+  }
+  rivune_users_set_cookie('', time() - 3600);
+  unset($_COOKIE[RIVUNE_USER_COOKIE]);
+}
+
+/** The signed-in listener for this request, or null (guest). */
+function rivune_current_user(PDO $pdo): ?array {
+  $token = $_COOKIE[RIVUNE_USER_COOKIE] ?? null;
+  if (!is_string($token) || !preg_match('/^[0-9a-f]{64}$/', $token)) return null;
+  try {
+    rivune_users_ensure($pdo);
+    $stmt = $pdo->prepare("SELECT u.id FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? LIMIT 1");
+    $stmt->execute([hash('sha256', $token), time()]);
+    $id = $stmt->fetchColumn();
+    return $id === false ? null : ['id' => (int)$id];
+  } catch (Throwable $e) { return null; }
+}
