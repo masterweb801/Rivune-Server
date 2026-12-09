@@ -3,7 +3,7 @@
    names (app-top, bottom-nav, bottom-search, settings-view) so the older header
    rules in app.css / player.css do not apply to it. */
 :root{
-  --top-h:68px;
+  --top-h:66px;
   --nav-h:54px;
   --player-h:92px;
   --dock-h:calc(var(--nav-h) + var(--player-h) + env(safe-area-inset-bottom,0px));
