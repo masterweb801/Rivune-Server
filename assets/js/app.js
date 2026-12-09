@@ -946,7 +946,6 @@ const add=document.createElement('span');
             sync();updateTimeline();
           });
         }
-        scheduleLastPlaybackSave(true);
       };
       if(target>0.05&&Math.abs((audio.currentTime||0)-target)>0.25){
         const onSeeked=()=>{audio.removeEventListener('seeked',onSeeked);finish();};
@@ -954,9 +953,8 @@ const add=document.createElement('span');
         audio.currentTime=target;
       }else finish();
     };
-    audio.addEventListener('loadedmetadata',applySavedPosition,{once:true});
-    // Some browsers can expose metadata immediately for a restored cached resource.
     if(audio.readyState>=1)applySavedPosition();
+    else audio.addEventListener('loadedmetadata',applySavedPosition,{once:true});
     sync();updateTimeline();
     return true;
   }
