@@ -32,7 +32,7 @@
     svg.setAttribute('focusable', 'false');
     const paths = {
       play: ['M8 5.5v13l10-6.5z'],
-      random: ['M16 3h5v5', 'M4 7h2.5c4.5 0 6.5 10 11 10H21', 'M17 14l4 3-4 3', 'M4 17h2.5c1.7 0 3-1.8 4.2-3.8', 'M16 3l5 5'],
+      random: ['M5 5h14v14H5z'],
       rename: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z'],
       delete: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v5', 'M14 11v5']
     };
@@ -41,6 +41,14 @@
       path.setAttribute('d', d);
       svg.append(path);
     });
+    if (kind === 'random') {
+      [[8,8],[16,8],[12,12],[8,16],[16,16]].forEach(([cx,cy]) => {
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('r', '1.1');
+        dot.setAttribute('fill', 'currentColor'); dot.setAttribute('stroke', 'none');
+        svg.append(dot);
+      });
+    }
     button.type = 'button';
     button.setAttribute('aria-label', label);
     button.setAttribute('title', label);
