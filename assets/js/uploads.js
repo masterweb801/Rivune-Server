@@ -8,6 +8,60 @@
   const pick = $('upload-pick'), rights = $('upload-rights'), quota = $('upload-quota');
   const statusList = $('upload-status'), list = $('upload-list'), empty = $('upload-empty');
   const state = { count: 0, max: 20, maxBytes: 15 * 1024 * 1024, busy: false };
+  // Match the admin upload success chime and unlock Web Audio during the user's
+  // tap, before the native file picker and asynchronous upload begin.
+  let uploadAudioContext = null;
+  let uploadSoundReady = Promise.resolve(false);
+  function prepareUploadSound() {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return uploadSoundReady;
+      if (!uploadAudioContext) uploadAudioContext = new AudioContextClass();
+      if (uploadAudioContext.state === 'running') {
+        uploadSoundReady = Promise.resolve(true);
+        return uploadSoundReady;
+      }
+      const resume = uploadAudioContext.resume();
+      const buffer = uploadAudioContext.createBuffer(1, 1, uploadAudioContext.sampleRate);
+      const source = uploadAudioContext.createBufferSource();
+      const silentGain = uploadAudioContext.createGain();
+      silentGain.gain.value = 0;
+      source.buffer = buffer;
+      source.connect(silentGain);
+      silentGain.connect(uploadAudioContext.destination);
+      source.start(0);
+      uploadSoundReady = Promise.resolve(resume)
+        .then(() => uploadAudioContext.state === 'running')
+        .catch(() => false);
+    } catch (error) {
+      uploadSoundReady = Promise.resolve(false);
+    }
+    return uploadSoundReady;
+  }
+  async function playUploadSuccessSound() {
+    try {
+      if (!uploadAudioContext) return;
+      await uploadSoundReady;
+      if (uploadAudioContext.state !== 'running') await uploadAudioContext.resume();
+      if (uploadAudioContext.state !== 'running') return;
+      const now = uploadAudioContext.currentTime;
+      [[659.25, 0], [880, 0.14]].forEach(([frequency, offset]) => {
+        const oscillator = uploadAudioContext.createOscillator();
+        const gain = uploadAudioContext.createGain();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.16, now + offset + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.22);
+        oscillator.connect(gain);
+        gain.connect(uploadAudioContext.destination);
+        oscillator.start(now + offset);
+        oscillator.stop(now + offset + 0.24);
+      });
+    } catch (error) {
+      // Sound is optional; a browser audio restriction must not affect uploads.
+    }
+  }
   const notify = message => { if (auth.notify) auth.notify(message); };
   const mb = bytes => (Math.round(bytes / 104857.6) / 10).toString().replace(/\.0$/, '');
   const headers = { 'X-Requested-With': 'rivune' };
@@ -110,7 +164,11 @@
     state.busy = false;
     input.value = '';
     await loadMine();
-    if (added) { notify(added === 1 ? 'Song added to the library.' : added + ' songs added to the library.'); refreshLibrary(); }
+    if (added) {
+      await playUploadSuccessSound();
+      notify(added === 1 ? 'Song added to the library.' : added + ' songs added to the library.');
+      refreshLibrary();
+    }
     // Clear finished rows after a moment so the list does not grow forever.
     setTimeout(() => { statusList.querySelectorAll('.is-done').forEach(item => item.remove()); }, 6000);
   }
@@ -120,6 +178,7 @@
     if (state.busy) return;
     if (state.count >= state.max) { notify('You’ve reached your limit of ' + state.max + ' songs. Remove one to add another.'); return; }
     if (!rights.checked) { notify('Tick the box to confirm you have the right to share this music.'); rights.focus(); return; }
+    prepareUploadSound();
     input.click();
   });
   input.addEventListener('change', () => handleFiles(Array.from(input.files || [])));
