@@ -94,28 +94,38 @@
     }
   }
 
-  auth.signIn = async provider => {
-    if (provider !== 'google') throw fail('Only Google sign-in is available right now.');
-    const fb = await loadFirebase();
+  // The Google popup must open straight from the tap, or iPhone Safari blocks it. So the SDK is
+  // preloaded when the account page opens, and signIn() calls the popup before any await.
+  auth.preload = () => { loadFirebase().catch(() => {}); };
+  function friendlySignInError(error) {
+    const code = (error && error.code) || '';
+    if (code === 'auth/unauthorized-domain') return fail('This address isn\u2019t approved for Google sign-in yet.', error);
+    if (code === 'auth/network-request-failed') return fail('No connection. Check your network and try again.', error);
+    if (code === 'auth/popup-blocked') return fail('Your browser blocked the Google window. Tap Continue with Google again.', error);
+    if (error && error.userMessage) return error;
+    return fail('Couldn\u2019t sign in with Google (' + (code || 'unknown') + ').', error);
+  }
+  function popupSignIn(fb) {
     const googleProvider = new window.firebase.auth.GoogleAuthProvider();
     googleProvider.setCustomParameters({ prompt: 'select_account' });
     explicitSignIn = true;
-    try {
-      await fb.signInWithPopup(googleProvider);
-    } catch (error) {
+    return fb.signInWithPopup(googleProvider).catch(async error => {
       explicitSignIn = false;
       const code = (error && error.code) || '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
-      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      if (code === 'auth/operation-not-supported-in-this-environment') {
         explicitSignIn = true;
         try { sessionStorage.setItem('rivune-auth-redirect', '1'); } catch (e) {}
         await fb.signInWithRedirect(googleProvider);
         return;
       }
-      if (code === 'auth/unauthorized-domain') throw fail('This address isn’t approved for Google sign-in yet.', error);
-      if (code === 'auth/network-request-failed') throw fail('No connection. Check your network and try again.', error);
-      throw fail('Couldn’t sign in with Google. Try again.', error);
-    }
+      throw friendlySignInError(error);
+    });
+  }
+  auth.signIn = provider => {
+    if (provider !== 'google') return Promise.reject(fail('Only Google sign-in is available right now.'));
+    if (firebaseAuth) return popupSignIn(firebaseAuth); // popup opens inside the tap
+    return loadFirebase().then(fb => popupSignIn(fb));
   };
 
   auth.signOut = async () => {
@@ -136,6 +146,8 @@
   try { returningFromRedirect = sessionStorage.getItem('rivune-auth-redirect') === '1'; sessionStorage.removeItem('rivune-auth-redirect'); } catch (e) {}
   if (!remembered && returningFromRedirect) {
     explicitSignIn = true;
-    loadFirebase().catch(() => {});
+    loadFirebase()
+      .then(fb => fb.getRedirectResult())
+      .catch(error => { if (auth.notify) auth.notify(friendlySignInError(error).userMessage); });
   }
 })();

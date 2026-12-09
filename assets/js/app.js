@@ -55,6 +55,7 @@
     document.body.classList.toggle('view-settings',view==='settings');
     document.body.classList.toggle('view-library',view==='library');
     settingsView.hidden=view!=='settings';
+    if(view==='settings'&&!nativeMode&&typeof auth.preload==='function')auth.preload();
     libraryView.hidden=view!=='library';
     navViewButtons.forEach(button=>{
       const active=button.dataset.view===view;
@@ -172,7 +173,8 @@
   function renderAbout(){
     const year=document.getElementById('copy-year');
     if(year)year.textContent=String(new Date().getFullYear());
-  }  const auth={
+  }
+  const auth={
     user:null,
     providers:['google'],
     signIn:null,
