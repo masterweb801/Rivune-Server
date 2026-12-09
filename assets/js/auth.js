@@ -74,7 +74,12 @@
   async function establishSession(user) {
     if (!explicitSignIn) {
       const me = await api('me');
-      if (me.loggedIn) return;
+      if (me.loggedIn) {
+        // Keep the existing session cookie, but refresh its server-side profile from
+        // the verified Firebase token (also upgrades accounts created before this feature).
+        await api('profile', { idToken: await user.getIdToken() });
+        return;
+      }
     }
     explicitSignIn = false;
     await api('login', { idToken: await user.getIdToken() });
