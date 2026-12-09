@@ -181,9 +181,9 @@
     const hour=new Date().getHours();
     const part=hour<5?'Late night':hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';
     const user=auth.user;
-    const first=user&&(user.name||'').trim().split(/\s+/)[0];
+    const fullName=user&&(user.name||'').trim();
     document.getElementById('home-greeting').textContent=part;
-    document.getElementById('home-title').textContent=first?'Welcome back, '+first:'What are we listening to?';
+    document.getElementById('home-title').textContent=fullName?'Welcome back, '+fullName:'What are we listening to?';
   }
   // About: the copyright year follows the clock.
   function renderAbout(){
