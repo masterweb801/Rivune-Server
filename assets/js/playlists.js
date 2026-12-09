@@ -268,10 +268,9 @@
     if(cached){activeTracks=cached.tracks.slice();renderPlaylistDetail(cached.playlist);}
     else{root.replaceChildren(el('p','muted playlist-loading','Opening playlist…'));}
     try{
-      const payload=await request('get').catch(async()=>{
-        const response=await fetch('playlists.php?action=get&id='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
-        const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||'Could not open playlist.');return data;
-      });
+      const response=await fetch('playlists.php?action=get&id='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
+      const payload=await response.json();
+      if(!response.ok||!payload.ok)throw new Error(payload.error||'Could not open playlist.');
       if(token!==viewToken)return;
       activeTracks=payload.tracks||[];
       const playlist=payload.playlist||summary;
@@ -305,9 +304,17 @@
   }
   async function addTrackToPlaylist(playlist,track,closeDialog=false) {
     if(!track)return;
-    const key=String(playlist.id);const previous=details[key]||null;
+    const key=String(playlist.id);
+    if(!details[key]){
+      try{
+        const response=await fetch('playlists.php?action=get&id='+encodeURIComponent(playlist.id),{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
+        const payload=await response.json();
+        if(!response.ok||!payload.ok)throw new Error(payload.error||'Could not load this playlist.');
+        setDetail(playlist.id,payload.playlist,payload.tracks||[]);
+      }catch(error){notify(error.message);return;}
+    }
+    const previous=JSON.parse(JSON.stringify(details[key]));
     let detail=details[key];
-    if(!detail){detail={playlist,tracks:[],savedAt:Date.now()};}
     if(detail.tracks.some(item=>String(item.id)===String(track.id))){notify('This song is already in '+playlist.name+'.');return;}
     const optimisticTrack={...track,stream_url:track.stream_url||('stream.php?id='+track.id)};
     detail.tracks.push(optimisticTrack);detail.playlist=playlist;details[key]=detail;
