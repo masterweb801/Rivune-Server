@@ -86,24 +86,23 @@ foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int
 <button class="nav-item" id="nav-library" type="button" data-view="library"><svg class="ui-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h12"/><path d="M3 12h12"/><path d="M3 18h8"/><path d="M19 8v10"/><circle cx="17" cy="18" r="2"/><path d="M19 8l3 1"/></svg><span>Playlists</span></button>
 </nav>
 <div class="bottom-search" id="bottom-search" hidden><label class="bottom-search-field"><span class="search-icon"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span><input id="search" type="search" inputmode="search" enterkeyhint="search" autocapitalize="off" spellcheck="false" placeholder="Search songs, artists or albums" autocomplete="off"></label><button id="search-close" class="bs-close" type="button" aria-label="Close search"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button></div>
-<section class="expanded-player" id="expanded-player" aria-hidden="true" aria-label="Full screen player">
-  <div class="expanded-top">
-    <button id="collapse-player" class="collapse-player" type="button" aria-label="Collapse player"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-    <span>NOW PLAYING</span>
-    <span class="expanded-top-mark" aria-hidden="true">RIVUNE</span>
-  </div>
-  <div class="expanded-content">
-    <div class="expanded-art" id="expanded-art"><svg class="ui-icon" viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
-    <div class="expanded-details">
-      <div class="expanded-track"><strong id="expanded-title">Nothing playing</strong><span id="expanded-artist">Choose a track</span></div>
-      <div class="expanded-timeline"><time id="expanded-elapsed">0:00</time><input id="expanded-seek" type="range" min="0" max="1000" value="0"><time id="expanded-duration">0:00</time></div>
-      <div class="expanded-controls">
-        <button id="expanded-shuffle" class="control expanded-mode" type="button" aria-label="Loop all" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
-        <button id="expanded-prev" class="control" type="button" aria-label="Previous"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5v14"/><path d="m19 5-10 7 10 7z"/></svg></button>
-        <button id="expanded-toggle" class="play" type="button" aria-label="Play"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/></svg></button>
-        <button id="expanded-next" class="control" type="button" aria-label="Next"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 5v14"/><path d="m5 5 10 7-10 7z"/></svg></button>
+<section class="np" id="expanded-player" aria-hidden="true" aria-label="Now playing">
+  <div class="np-backdrop" aria-hidden="true"></div>
+  <header class="np-top">
+    <button id="collapse-player" class="np-icon-btn" type="button" aria-label="Close player"><svg class="ui-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <span class="np-top-title">Now playing</span>
+    <button id="expanded-shuffle" class="np-icon-btn" type="button" aria-label="Loop all" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
+  </header>
+  <div class="np-body">
+    <div class="np-stage"><div class="np-art" id="expanded-art"><svg class="ui-icon" viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div></div>
+    <div class="np-panel">
+      <div class="np-track"><strong id="expanded-title">Nothing playing</strong><span id="expanded-artist">Choose a track</span></div>
+      <div class="np-seek"><input id="expanded-seek" type="range" min="0" max="1000" value="0" aria-label="Seek"><div class="np-times"><time id="expanded-elapsed">0:00</time><time id="expanded-duration">0:00</time></div></div>
+      <div class="np-controls">
+        <button id="expanded-prev" class="np-skip" type="button" aria-label="Previous"><svg class="ui-icon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5v14"/><path d="m19 5-10 7 10 7z"/></svg></button>
+        <button id="expanded-toggle" class="np-play" type="button" aria-label="Play"><svg class="ui-icon" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/></svg></button>
+        <button id="expanded-next" class="np-skip" type="button" aria-label="Next"><svg class="ui-icon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 5v14"/><path d="m5 5 10 7-10 7z"/></svg></button>
       </div>
-      <p class="expanded-hint">Swipe down or tap the arrow to close</p>
     </div>
   </div>
 </section>

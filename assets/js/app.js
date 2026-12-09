@@ -725,7 +725,11 @@
     setArtwork($('cover'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
     setArtwork($('expanded-art'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
     $('expanded-title').textContent=t?.title||'Nothing playing';$('expanded-artist').textContent=t?.artist||'Choose a track';
-    $('toggle').replaceChildren(icon(playing?'pause':'play',20));$('expanded-toggle').replaceChildren(icon(playing?'pause':'play',22));
+    const npPanel=$('expanded-player');
+    const artKey=t?.artwork_url?String(t.artwork_url):'';
+    if(npPanel.dataset.artKey!==artKey){npPanel.dataset.artKey=artKey;npPanel.style.setProperty('--np-art',artKey?'url("'+artKey.replace(/["\\\n]/g,'')+'")':'none');}
+    npPanel.classList.toggle('is-playing',!!playing);
+    $('toggle').replaceChildren(icon(playing?'pause':'play',20));$('expanded-toggle').replaceChildren(icon(playing?'pause':'play',30));
     const loading=nativeMode?nativePlaybackState?.playbackState==='buffering':isBuffering;
     $('toggle').classList.toggle('is-loading',loading);$('expanded-toggle').classList.toggle('is-loading',loading);
     $('toggle').setAttribute('aria-label',playing?'Pause':'Play');$('expanded-toggle').setAttribute('aria-label',playing?'Pause':'Play');
@@ -1086,7 +1090,7 @@
     const playedPercent=duration>0?Math.max(0,Math.min(100,position/duration*100)):0;
     const bufferedPercent=duration>0?Math.max(playedPercent,Math.min(100,bufferedEnd/duration*100)):0;
     $('expanded-elapsed').textContent=fmt(position);$('expanded-duration').textContent=fmt(duration);
-    const seek=$('expanded-seek');seek.value=String(playedPercent*10);
+    const seek=$('expanded-seek');seek.value=String(playedPercent*10);seek.style.setProperty('--pct',playedPercent+'%');
     seek.style.setProperty('--played',playedPercent+'%');seek.style.setProperty('--buffered',bufferedPercent+'%');
     const miniPlayed=$('mini-progress');if(miniPlayed)miniPlayed.style.width=playedPercent+'%';
     const miniBuffered=$('mini-buffered');if(miniBuffered)miniBuffered.style.width=bufferedPercent+'%';
@@ -1239,7 +1243,7 @@
   $('next').addEventListener('click',next);$('expanded-next').addEventListener('click',next);
   $('prev').addEventListener('click',previous);$('expanded-prev').addEventListener('click',previous);
   $('expanded-shuffle').addEventListener('click',cyclePlaybackMode);$('random-play').addEventListener('click',playRandom);
-  $('expanded-seek').addEventListener('input',e=>seekTo(e.target.value));
+  $('expanded-seek').addEventListener('input',e=>{e.target.style.setProperty('--pct',(e.target.value/10)+'%');seekTo(e.target.value);});
   audio.volume=.8;
   setupMediaSession();
   audio.addEventListener('timeupdate',()=>{updateMediaSessionPosition();const id=queue[current]?.id;if(!audio.paused&&audio.readyState>=3&&!audio.seeking&&!isBuffering){playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);accumulateListening(id,audio.currentTime*1000,true);clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;}updateTimeline();});audio.addEventListener('seeking',()=>{listenTracker.lastPositionMs=audio.currentTime*1000;});audio.addEventListener('seeked',()=>{listenTracker.lastPositionMs=audio.currentTime*1000;});audio.addEventListener('loadedmetadata',updateTimeline);audio.addEventListener('progress',updateTimeline);audio.addEventListener('waiting',()=>{isBuffering=true;sync();updateTimeline();armPlaybackWatchdog();});audio.addEventListener('stalled',()=>{isBuffering=true;sync();updateTimeline();armPlaybackWatchdog();});audio.addEventListener('loadstart',()=>{if(queue[current]){isBuffering=true;sync();}});audio.addEventListener('playing',()=>{isBuffering=false;playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;sync();updateTimeline();});audio.addEventListener('canplay',()=>{clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;});audio.addEventListener('error',()=>{if(!nativeMode&&queue[current])recoverInterruptedPlayback('media error');});

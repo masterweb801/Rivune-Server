@@ -280,11 +280,112 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
 }
 .shell-toast.show{opacity:1;transform:translate(-50%,0)}
 
+/* ── Now playing (expanded player) ────────────────────────────────────────
+   Ambient screen: the artwork is blown up and blurred behind itself, the sleeve
+   floats on top and breathes when the music starts and stops. ─────────────── */
+.np{
+  position:fixed;inset:0;z-index:30;display:none;flex-direction:column;overflow:hidden;
+  background:var(--bg);color:var(--text);touch-action:none;
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
+}
+.np.open{display:flex;animation:np-rise .34s cubic-bezier(.2,.8,.2,1) both}
+@keyframes np-rise{from{transform:translateY(7%);opacity:0}to{transform:none;opacity:1}}
+.np-backdrop{
+  position:absolute;inset:-12%;z-index:0;pointer-events:none;
+  background:
+    var(--np-art,none) center/cover no-repeat,
+    radial-gradient(70% 55% at 50% 22%,color-mix(in srgb,var(--accent2) 55%,transparent),transparent 70%),
+    var(--bg);
+  filter:blur(46px) saturate(1.5);transform:scale(1.15);opacity:.62;
+}
+.np::before{
+  content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 25%,transparent) 0%,color-mix(in srgb,var(--bg) 62%,transparent) 48%,var(--bg) 96%);
+}
+html[data-theme=light] .np-backdrop{opacity:.5;filter:blur(46px) saturate(1.25)}
+.np-top,.np-body{position:relative;z-index:1}
+.np-top{
+  flex:none;width:min(520px,100%);margin:0 auto;padding:10px 14px 0;
+  display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px;
+}
+.np-top-title{text-align:center;font-size:14px;font-weight:650;letter-spacing:.06em;color:var(--text);opacity:.85}
+.np-icon-btn{
+  width:44px;height:44px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:50%;
+  background:color-mix(in srgb,var(--text) 9%,transparent);color:var(--text);cursor:pointer;
+  -webkit-tap-highlight-color:transparent;transition:background .15s ease,color .15s ease,transform .12s ease;
+}
+.np-icon-btn:active{transform:scale(.92)}
+.np-icon-btn:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+#expanded-shuffle.selected,#expanded-shuffle[aria-pressed="true"]{background:var(--accent2);color:#fff}
+.np-body{
+  flex:1;min-height:0;width:min(440px,100%);margin:0 auto;padding:0 24px 22px;
+  display:flex;flex-direction:column;
+}
+.np-stage{flex:1;min-height:0;display:grid;place-items:center;padding:8px 0}
+.np-art{
+  width:min(100%,calc(100vh - 360px),380px);aspect-ratio:1;display:grid;place-items:center;overflow:hidden;
+  border-radius:26px;background:var(--raised);color:var(--accent);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent),0 30px 60px -18px rgba(0,0,0,.65),0 12px 28px -10px color-mix(in srgb,var(--accent2) 55%,transparent);
+  transform:scale(.88);transition:transform .5s cubic-bezier(.2,.9,.25,1.1),box-shadow .5s ease;
+}
+@supports (height:100dvh){.np-art{width:min(100%,calc(100dvh - 360px),380px)}}
+.np.is-playing .np-art{transform:scale(1)}
+.np-art img{width:100%;height:100%;object-fit:cover;display:block}
+.np-panel{flex:none;display:flex;flex-direction:column;gap:18px}
+.np-track{min-width:0}
+.np-track strong{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+  font-size:clamp(21px,5.6vw,27px);line-height:1.18;letter-spacing:-.02em;font-weight:800;
+}
+.np-track span{display:block;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:15px}
+.np-seek{display:flex;flex-direction:column;gap:2px}
+#expanded-seek{
+  --pct:0%;width:100%;height:28px;margin:0;padding:0;background:transparent;cursor:pointer;
+  -webkit-appearance:none;appearance:none;touch-action:pan-x;accent-color:var(--accent);
+}
+#expanded-seek:focus{outline:0}
+#expanded-seek:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px;border-radius:8px}
+#expanded-seek::-webkit-slider-runnable-track{
+  height:5px;border-radius:999px;
+  background:linear-gradient(to right,var(--accent) 0 var(--played),color-mix(in srgb,var(--text) 26%,transparent) var(--played) var(--buffered),color-mix(in srgb,var(--text) 14%,transparent) var(--buffered) 100%);
+}
+#expanded-seek::-moz-range-track{
+  height:5px;border-radius:999px;
+  background:linear-gradient(to right,var(--accent) 0 var(--played),color-mix(in srgb,var(--text) 26%,transparent) var(--played) var(--buffered),color-mix(in srgb,var(--text) 14%,transparent) var(--buffered) 100%);
+}
+#expanded-seek::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:15px;height:15px;margin-top:-5px;border:0;border-radius:50%;background:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#expanded-seek::-moz-range-thumb{width:15px;height:15px;border:0;border-radius:50%;background:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.np-times{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.np-controls{display:flex;align-items:center;justify-content:center;gap:clamp(22px,8vw,40px);padding-top:2px}
+.np-skip{
+  width:56px;height:56px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:50%;
+  background:none;color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .12s ease,background .15s ease;
+}
+.np-skip:active{transform:scale(.9);background:color-mix(in srgb,var(--text) 10%,transparent)}
+.np-play{
+  position:relative;width:76px;height:76px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:50%;
+  background:linear-gradient(145deg,#8a62ee,#6240c8);color:#fff;cursor:pointer;
+  box-shadow:0 14px 30px -8px color-mix(in srgb,#7955dc 80%,transparent),inset 0 1px 0 rgba(255,255,255,.28);
+  -webkit-tap-highlight-color:transparent;transition:transform .12s ease;
+}
+.np-play:active{transform:scale(.94)}
+.np-play .ui-icon,.np-skip .ui-icon,.np-icon-btn .ui-icon{display:block;margin:0;transform:none}
+.np-play.is-loading{color:transparent}
+.np-play.is-loading .ui-icon{opacity:0}
+.np-play.is-loading::after{content:"";position:absolute;inset:50% auto auto 50%;width:26px;height:26px;margin:-13px 0 0 -13px;border:2.5px solid #fff;border-right-color:transparent;border-radius:50%;animation:rivune-player-spin .75s linear infinite}
+.np-skip:focus-visible,.np-play:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
+@media (max-height:620px){
+  .np-panel{gap:10px}.np-art{width:min(100%,calc(100vh - 300px),380px)}
+  .np-play{width:64px;height:64px}.np-skip{width:48px;height:48px}
+}
+@media (min-width:720px){.np-body{width:min(460px,100%)}}
+
 /* The full-screen player sits above the whole shell. */
 body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expanded .bottom-search,body.player-expanded .shell-toast{display:none}
 
 @media (prefers-reduced-motion:reduce){
   .bottom-search.is-opening{animation:none}
   body.is-playing .app-eq i{animation:none;height:10px}
-  .nav-item,.nav-item .ui-icon,.avatar,.switch,.switch-knob,.shell-toast{transition:none}
+  .nav-item,.nav-item .ui-icon,.avatar,.switch,.switch-knob,.shell-toast,.np-art{transition:none}
+  .np.open{animation:none}
 }

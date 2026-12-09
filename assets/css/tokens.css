@@ -34,7 +34,7 @@ html[data-theme=light]{
   --text:#211a35;
   --muted:#746c85;
   --line:#e4ddf1;
-  --accent:#7955dc;
+  --accent:#9a7314; /* metallic gold, deepened for contrast on light */
   --accent2:#6844c5;
   --good:#238b68;
   --success:#238b68;
