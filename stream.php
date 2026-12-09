@@ -10,7 +10,7 @@ while (ob_get_level() > 0) { ob_end_clean(); }
 
 $id=filter_input(INPUT_GET,'id',FILTER_VALIDATE_INT);
 if (!$id || $id<1) { http_response_code(400); exit('Invalid track.'); }
-$stmt=$pdo->prepare('SELECT stored_name,original_name FROM tracks WHERE id=?'); $stmt->execute([$id]); $track=$stmt->fetch();
+$stmt=$pdo->prepare('SELECT stored_name FROM tracks WHERE id=?'); $stmt->execute([$id]); $track=$stmt->fetch();
 if (!$track) { http_response_code(404); exit('Track not found.'); }
 $file=rivune_music_storage_path((string)$track['stored_name']);
 if ($file === null || !is_file($file) || !is_readable($file)) { http_response_code(404); exit('Audio file missing.'); }
@@ -18,10 +18,10 @@ $size=filesize($file); if ($size===false || $size<1) { http_response_code(404); 
 $start=0; $end=$size-1;
 $mtime=(int)@filemtime($file);
 $etag='"'.dechex($size).'-'.dechex($mtime).'"';
-// ASCII fallback plus RFC 5987 UTF-8 name; rawurlencode() inside a plain filename="" shows %-escapes to users.
-$asciiName=preg_replace('/[^A-Za-z0-9._ -]/','_',(string)$track['original_name']) ?: 'track.mp3';
+// Never expose the uploader's original filename through public streaming headers.
+$publicName='rivune-track-'.$id.'.mp3';
 header('Content-Type: audio/mpeg'); header('Accept-Ranges: bytes');
-header('Content-Disposition: inline; filename="'.$asciiName.'"; filename*=UTF-8\'\''.rawurlencode((string)$track['original_name']));
+header('Content-Disposition: inline; filename="'.$publicName.'"');
 header('ETag: '.$etag); header('Last-Modified: '.gmdate('D, d M Y H:i:s',$mtime).' GMT');
 header('Cache-Control: public, max-age=3600'); header('X-Content-Type-Options: nosniff'); header('X-Accel-Buffering: no');
 if (!isset($_SERVER['HTTP_RANGE']) && ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')===$etag) { http_response_code(304); exit; }

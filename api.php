@@ -23,7 +23,7 @@ try {
   $countStmt = $pdo->prepare('SELECT COUNT(*) FROM tracks t'.$where);
   if ($search !== '') { $term = '%'.$search.'%'; $countStmt->execute([$term,$term,$term]); } else { $countStmt->execute(); }
   $total = (int)$countStmt->fetchColumn();
-  $sql = 'SELECT t.id,t.title,t.artist,t.album,t.original_name,t.created_at,'.$playCountExpr.' AS play_count FROM tracks t'.$playJoin.$where.' ORDER BY '.$order;
+  $sql = 'SELECT t.id,t.title,t.artist,t.album,t.created_at,'.$playCountExpr.' AS play_count FROM tracks t'.$playJoin.$where.' ORDER BY '.$order;
   if ($paginated) $sql .= ' LIMIT '.$limit.' OFFSET '.$offset;
   $stmt = $pdo->prepare($sql);
   if ($search !== '') $stmt->execute([$term,$term,$term]); else $stmt->execute();
