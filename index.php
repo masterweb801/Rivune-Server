@@ -5,7 +5,7 @@ require_once __DIR__ . '/lib/maintenance.php';
 rivune_maintenance_enforce($pdo, 'html');
 header('Cache-Control: no-cache, must-revalidate');
 // Changes whenever the page markup or any asset changes; the Android app compares it on pull-to-refresh.
-$rivuneBuildFiles = [__FILE__, __DIR__ . '/assets/js/app.js', __DIR__ . '/assets/js/pull-refresh.js', __DIR__ . '/assets/js/auth.js', __DIR__ . '/assets/js/firebase-config.js', __DIR__ . '/assets/js/uploads.js'];
+$rivuneBuildFiles = [__FILE__, __DIR__ . '/assets/js/app.js', __DIR__ . '/assets/js/pull-refresh.js', __DIR__ . '/assets/js/auth.js', __DIR__ . '/assets/js/firebase-config.js', __DIR__ . '/assets/js/playlists.js', __DIR__ . '/assets/js/uploads.js'];
 foreach (glob(__DIR__ . '/assets/css/*.css') ?: [] as $rivuneCss) $rivuneBuildFiles[] = $rivuneCss;
 $rivuneBuild = 0;
 foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int) @filemtime($rivuneFile));
