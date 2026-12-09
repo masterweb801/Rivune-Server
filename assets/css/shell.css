@@ -41,13 +41,12 @@ html[data-theme=light] .app-top::after{background:linear-gradient(90deg,rgba(211
 html[data-theme=light] .top-avatar .avatar{color:#d9ccff;background:rgba(255,255,255,.1);border-color:rgba(211,175,55,.7)}
 html[data-theme=light] .top-avatar.is-active .avatar{box-shadow:0 0 0 3px rgba(211,175,55,.3)}
 .app-top.is-scrolled{box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 9%,transparent),0 12px 30px -10px rgba(0,0,0,.55)}
-.app-brand{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--text);text-decoration:none;-webkit-tap-highlight-color:transparent}
+.app-brand{display:inline-flex;align-items:baseline;gap:8px;min-width:0;color:var(--text);text-decoration:none;-webkit-tap-highlight-color:transparent}
 .app-brand-mark{
-  width:36px;height:36px;flex:none;display:block;object-fit:cover;border-radius:8px;
+  width:36px;height:36px;flex:none;display:block;align-self:center;object-fit:cover;border-radius:8px;
   box-shadow:0 0 0 .5px color-mix(in srgb,var(--accent) 65%,transparent),0 4px 14px color-mix(in srgb,var(--accent2) 55%,transparent);
 }
 .app-brand-word{
-  align-self:flex-end;
   font-family:var(--font-ui);
   font-size:17px;
   font-weight:800;
@@ -57,7 +56,7 @@ html[data-theme=light] .top-avatar.is-active .avatar{box-shadow:0 0 0 3px rgba(2
   color:var(--text);
   white-space:nowrap;
 }
- .app-eq{display:inline-flex;align-items:flex-end;align-self:flex-end;gap:4px;height:18px;margin-left:.5em;flex:none}
+ .app-eq{display:inline-flex;align-items:flex-end;gap:4px;height:18px;margin-left:.5em;flex:none}
 .app-eq i{display:block;width:4px;height:5px;border-radius:2px;background:var(--accent);transform-origin:50% 100%;transition:height .25s ease}
 .app-eq i:nth-child(2){height:9px}.app-eq i:nth-child(3){height:6px}.app-eq i:nth-child(4){height:12px}
 body.is-playing .app-eq i{height:14px;animation:eq-dance 1s ease-in-out infinite}
