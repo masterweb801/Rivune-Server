@@ -198,8 +198,17 @@
     const known = readHint();
     if (known) auth.setUser(known);
     api('me').then(me => {
-      if (me.loggedIn && !known) auth.setUser({ name: '', email: '', photoURL: '' });
-      if (!me.loggedIn && known) { clearHint(); auth.setUser(null); }
+      if (me.loggedIn) {
+        const serverProfile = profileFromServer(me);
+        const restored = serverProfile && (serverProfile.name || serverProfile.email || serverProfile.photoURL)
+          ? serverProfile
+          : known;
+        if (restored) writeHint(restored);
+        auth.setUser(restored || { name: '', email: '', photoURL: '' });
+      } else if (known) {
+        clearHint();
+        auth.setUser(null);
+      }
     }).catch(() => {});
     return;
   }
