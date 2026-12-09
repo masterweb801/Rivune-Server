@@ -590,7 +590,6 @@ const add=document.createElement('span');
       }
       libraryTotal=Number(data.pagination?.total??displayTracks.length);hasMore=!!data.pagination?.has_more;page+=1;fullLibraryLoaded=!hasMore&&!searchQuery;if(viewChanged||!reset)render();
       $('library-status').textContent=hasMore?'Scroll to load more songs.':(libraryTotal+' songs loaded');$('load-more').hidden=!hasMore;
-      if(reset&&!searchQuery&&!nativeMode)restoreLastPlayback();
       if(nativeMode){syncNativeTracks(nativeBridgeVersion>=2?incoming:tracks);publishQueue('library');}
     }catch(error){
       if(error&&error.name==='AbortError')return;
@@ -868,97 +867,6 @@ const add=document.createElement('span');
     }
   }
   const playbackRecovery={trackId:null,retries:0,maxRetries:2,watchdog:null,advanceTimer:null,lastStablePosition:0,retryToken:0};
-
-  // Browser/PWA resume checkpoint. Native Android playback is persisted by its service,
-  // so this local checkpoint is deliberately disabled once the native bridge takes over.
-  const LAST_PLAYBACK_KEY='rivune.last-playback.v1';
-  let lastCheckpointWrite=0,lastCheckpointTimer=null,lastRestoreAttempted=false;
-  function readLastPlayback(){
-    try{
-      const saved=JSON.parse(localStorage.getItem(LAST_PLAYBACK_KEY)||'null');
-      if(!saved||saved.version!==1||!saved.track||saved.track.id==null||!saved.track.stream_url)return null;
-      const position=Number(saved.positionMs);
-      saved.positionMs=Number.isFinite(position)?Math.max(0,position):0;
-      return saved;
-    }catch(_){return null;}
-  }
-  function saveLastPlayback(force=false){
-    if(nativeMode)return false;
-    const track=queue[current];
-    if(!track||track.id==null||!track.stream_url)return false;
-    const now=Date.now();
-    if(!force&&now-lastCheckpointWrite<4500)return false;
-    const positionMs=Math.max(0,Math.round((Number(audio.currentTime)||playbackRecovery.lastStablePosition||0)*1000));
-    const checkpoint={
-      version:1,savedAt:now,track:{id:track.id,title:track.title||'',artist:track.artist||'',
-        album:track.album||'',stream_url:track.stream_url,artwork_url:track.artwork_url||null,
-        artwork_media_url:track.artwork_media_url||null},
-      positionMs,wasPlaying:!audio.paused&&!isBuffering,
-      repeatMode:playbackMode,shuffleEnabled:!!shuffled
-    };
-    try{
-      localStorage.setItem(LAST_PLAYBACK_KEY,JSON.stringify(checkpoint));
-      lastCheckpointWrite=now;
-      return true;
-    }catch(error){console.debug('RIVUNE could not save playback position:',error);return false;}
-  }
-  function scheduleLastPlaybackSave(force=false){
-    if(nativeMode)return;
-    if(force){clearTimeout(lastCheckpointTimer);lastCheckpointTimer=null;saveLastPlayback(true);return;}
-    if(lastCheckpointTimer)return;
-    lastCheckpointTimer=setTimeout(()=>{lastCheckpointTimer=null;saveLastPlayback();},1200);
-  }
-  function restoreLastPlayback(){
-    if(nativeMode||lastRestoreAttempted||searchQuery)return false;
-    const saved=readLastPlayback();
-    if(!saved)return false;
-    lastRestoreAttempted=true;
-    const track=saved.track;
-    const durationPosition=Math.max(0,Number(saved.positionMs)||0);
-    const restoredTrack={...track};
-    queue=[restoredTrack,...tracks.filter(item=>String(item.id)!==String(track.id))];
-    current=0;
-    playbackMode=['loop-all','loop-one','shuffle'].includes(saved.repeatMode)?saved.repeatMode:'loop-all';
-    shuffled=playbackMode==='shuffle'||saved.shuffleEnabled===true;
-    if(shuffled)playbackMode='shuffle';
-    resetPlaybackRecovery(track.id);
-    resetListenTracker(track.id,durationPosition);
-    isBuffering=true;
-    audio.src=track.stream_url;
-    audio.load();
-    const restoreToken=playbackRecovery.retryToken;
-    const applySavedPosition=()=>{
-      if(nativeMode||playbackRecovery.retryToken!==restoreToken||String(queue[current]?.id)!==String(track.id))return;
-      const duration=Number(audio.duration);
-      const target=Number.isFinite(duration)&&duration>0
-        ?Math.min(durationPosition/1000,Math.max(0,duration-0.25))
-        :durationPosition/1000;
-      const finish=()=>{
-        if(nativeMode||playbackRecovery.retryToken!==restoreToken)return;
-        playbackRecovery.lastStablePosition=target;
-        listenTracker.lastPositionMs=target*1000;
-        isBuffering=false;
-        sync();updateTimeline();
-        if(saved.wasPlaying){
-          audio.play().then(()=>{sync();updateTimeline();}).catch(error=>{
-            // Autoplay may be blocked; keep the restored song and exact position ready.
-            console.debug('RIVUNE resume awaits a user gesture:',error);
-            sync();updateTimeline();
-          });
-        }
-      };
-      if(target>0.05&&Math.abs((audio.currentTime||0)-target)>0.25){
-        const onSeeked=()=>{audio.removeEventListener('seeked',onSeeked);finish();};
-        audio.addEventListener('seeked',onSeeked,{once:true});
-        audio.currentTime=target;
-      }else finish();
-    };
-    if(audio.readyState>=1)applySavedPosition();
-    else audio.addEventListener('loadedmetadata',applySavedPosition,{once:true});
-    sync();updateTimeline();
-    return true;
-  }
-
   function clearPlaybackRecoveryTimers(){
     clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;
     clearTimeout(playbackRecovery.advanceTimer);playbackRecovery.advanceTimer=null;
@@ -1125,7 +1033,7 @@ const add=document.createElement('span');
       sync();updateTimeline();if(nativeBridgeVersion<2)publishQueue('user');return;
     }
     isBuffering=true;playbackRecovery.lastStablePosition=0;
-    audio.src=t.stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(()=>{sync();});sync();updateTimeline();scheduleLastPlaybackSave(true);
+    audio.src=t.stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(()=>{sync();});sync();updateTimeline();
   }
   function next(){
     // Native playback owns its queue. The WebView's reconstructed queue can
@@ -1478,11 +1386,7 @@ const add=document.createElement('span');
   $('expanded-seek').addEventListener('input',e=>{e.target.style.setProperty('--pct',(e.target.value/10)+'%');seekTo(e.target.value);});
   audio.volume=.8;
   setupMediaSession();
-  audio.addEventListener('timeupdate',()=>{updateMediaSessionPosition();const id=queue[current]?.id;if(!audio.paused&&audio.readyState>=3&&!audio.seeking&&!isBuffering){playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);accumulateListening(id,audio.currentTime*1000,true);clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;}updateTimeline();});
-  audio.addEventListener('timeupdate',()=>scheduleLastPlaybackSave());
-  audio.addEventListener('pause',()=>scheduleLastPlaybackSave(true));
-  window.addEventListener('pagehide',()=>scheduleLastPlaybackSave(true));
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')scheduleLastPlaybackSave(true);});audio.addEventListener('seeking',()=>{listenTracker.lastPositionMs=audio.currentTime*1000;});audio.addEventListener('seeked',()=>{listenTracker.lastPositionMs=audio.currentTime*1000;playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);scheduleLastPlaybackSave(true);});audio.addEventListener('loadedmetadata',updateTimeline);audio.addEventListener('progress',updateTimeline);audio.addEventListener('waiting',()=>{isBuffering=true;sync();updateTimeline();armPlaybackWatchdog();});audio.addEventListener('stalled',()=>{isBuffering=true;sync();updateTimeline();armPlaybackWatchdog();});audio.addEventListener('loadstart',()=>{if(queue[current]){isBuffering=true;sync();}});audio.addEventListener('playing',()=>{isBuffering=false;playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;sync();updateTimeline();});audio.addEventListener('canplay',()=>{clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;});audio.addEventListener('error',()=>{if(!nativeMode&&queue[current])recoverInterruptedPlayback('media error');});
+  audio.addEventListener('timeupdate',()=>{updateMediaSessionPosition();const id=queue[current]?.id;if(!audio.paused&&audio.readyState>=3&&!audio.seeking&&!isBuffering){playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);accumulateListening(id,audio.currentTime*1000,true);clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;}updateTimeline();});audio.addEventListener('seeking',()=>{listenTracker.lastPositionMs=audio.currentTime*1000;});audio.addEventListener('seeked',()=>{listenTracker.lastPositionMs=audio.currentTime*1000;});audio.addEventListener('loadedmetadata',updateTimeline);audio.addEventListener('progress',updateTimeline);audio.addEventListener('waiting',()=>{isBuffering=true;sync();updateTimeline();armPlaybackWatchdog();});audio.addEventListener('stalled',()=>{isBuffering=true;sync();updateTimeline();armPlaybackWatchdog();});audio.addEventListener('loadstart',()=>{if(queue[current]){isBuffering=true;sync();}});audio.addEventListener('playing',()=>{isBuffering=false;playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;sync();updateTimeline();});audio.addEventListener('canplay',()=>{clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;});audio.addEventListener('error',()=>{if(!nativeMode&&queue[current])recoverInterruptedPlayback('media error');});
   audio.addEventListener('play',()=>{const id=queue[current]?.id;if(id!=null&&listenTracker.trackId!==String(id))resetListenTracker(id,audio.currentTime*1000);sync();});audio.addEventListener('pause',sync);audio.addEventListener('ended',()=>{
     if(nativeMode)return;
     if(Number.isFinite(audio.duration)&&audio.duration>0&&audio.currentTime<audio.duration-2.5){recoverInterruptedPlayback('stream ended before duration');return;}
