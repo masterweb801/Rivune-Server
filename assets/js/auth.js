@@ -57,6 +57,15 @@
     return data;
   }
   const profileOf = user => ({ name: user.displayName || '', email: user.email || '', photoURL: user.photoURL || '' });
+  const profileFromServer = me => {
+    const profile = me && me.profile;
+    if (!profile || typeof profile !== 'object') return null;
+    return {
+      name: String(profile.name || '').slice(0, 120),
+      email: String(profile.email || '').slice(0, 200),
+      photoURL: String(profile.photoURL || '').slice(0, 600)
+    };
+  };
 
   // Make sure the server has a session for this Firebase user.
   let explicitSignIn = false;
@@ -97,7 +106,12 @@
       if (revision !== authStateRevision) return;
 
       if (me.loggedIn) {
-        auth.setUser(remembered || { name: '', email: '', photoURL: '' });
+        const serverProfile = profileFromServer(me);
+        const restored = serverProfile && (serverProfile.name || serverProfile.email || serverProfile.photoURL)
+          ? serverProfile
+          : remembered;
+        if (restored) writeHint(restored);
+        auth.setUser(restored || { name: '', email: '', photoURL: '' });
       } else {
         clearHint();
         auth.setUser(null);
@@ -190,6 +204,18 @@
   if (remembered) {
     auth.setUser(remembered);
     loadFirebase().catch(() => {});
+  } else {
+    // Restore the profile from the server even when this browser has no local profile cache.
+    api('me').then(me => {
+      if (!me.loggedIn) return;
+      const profile = profileFromServer(me);
+      if (profile && (profile.name || profile.email || profile.photoURL)) {
+        writeHint(profile);
+        auth.setUser(profile);
+      } else {
+        auth.setUser({ name: '', email: '', photoURL: '' });
+      }
+    }).catch(() => {});
   }
   // After a redirect sign-in the page reloads with no remembered profile; pick the result up.
   let returningFromRedirect = false;
