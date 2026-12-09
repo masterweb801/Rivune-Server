@@ -98,3 +98,18 @@
   .playlist-track-row{gap:9px}
   .track-add-playlist{flex-basis:32px;width:32px;height:32px;min-width:32px}
 }
+
+/* Local-first playlist state and quiet background sync indicator */
+.playlist-list-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
+.playlist-sync-status{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:10px;white-space:nowrap;opacity:.8}
+.playlist-sync-status::before{content:"";width:6px;height:6px;border-radius:50%;background:#43b581;flex:none}
+.playlist-sync-status.is-syncing::before{background:var(--accent2);animation:playlist-sync-pulse 1s ease-in-out infinite}
+.playlist-pending-label{font-size:10px;color:var(--accent2)}
+.playlist-card.is-pending{opacity:.7}
+.playlist-open:disabled{cursor:default}
+.playlist-detail-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+@keyframes playlist-sync-pulse{50%{opacity:.35;transform:scale(.8)}}
+@media(max-width:480px){
+  .playlist-list-actions{gap:7px;flex-wrap:wrap}
+  .playlist-sync-status{font-size:9px}
+}
