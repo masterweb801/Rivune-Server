@@ -242,7 +242,7 @@
   if('ResizeObserver' in window){const playerObserver=new ResizeObserver(measureDock);playerObserver.observe(document.getElementById('player'));}
   else window.addEventListener('resize',measureDock,{passive:true});
 
-  let tracks=[], displayTracks=[], queue=[], current=-1, playbackMode='loop-all', shuffled=false, pointerStart=null;
+  let tracks=[], displayTracks=[], queue=[], current=-1, playbackMode='loop-all', shuffled=false, pointerStart=null, playlistQueue=null;
   // Android bridge (contract "rivune.playback"). The app advertises the highest version it
   // speaks in setNativeMode(); the page uses the lower of the two, so old apps keep working.
   const BRIDGE_VERSION=2;
@@ -643,6 +643,8 @@ const add=document.createElement('span');
     playTracks:(items,index=0)=>{
       if(!Array.isArray(items)||!items.length)return false;
       const safeIndex=Math.max(0,Math.min(items.length-1,Number(index)||0));
+      playlistQueue=items.slice();
+      if(playbackMode==='shuffle')playbackMode='loop-all';
       shuffled=false;current=-1;
       playTrack(items[safeIndex],items);
       return true;
@@ -930,6 +932,14 @@ const add=document.createElement('span');
     }).catch(error=>{console.warn('RIVUNE shuffle batch unavailable:',error);$('library-status').textContent='Could not load the next shuffled songs. Please try again.';});
   }
   function playTrack(t,customQueue=null){
+    // A custom queue is a bounded collection, such as one playlist.
+    if(Array.isArray(customQueue)&&customQueue.length){
+      playlistQueue=customQueue.slice();
+      queue=playlistQueue.slice();
+      current=queue.findIndex(track=>String(track.id)===String(t.id));
+    }else{
+      playlistQueue=null;
+    }
     // Re-selecting the active track must not reload its stream or reset listening progress.
     const activeTrack=queue[current]||null;
     if(activeTrack&&String(activeTrack.id)===String(t.id)){
@@ -939,6 +949,7 @@ const add=document.createElement('span');
         isBuffering=true;
         audio.play().then(()=>{isBuffering=false;sync();}).catch(error=>{console.warn('RIVUNE could not resume the active track:',error);sync();});
       }
+      if(nativeMode&&Array.isArray(customQueue)&&customQueue.length)publishQueue('user');
       sync();
       return;
     }
@@ -983,6 +994,22 @@ const add=document.createElement('span');
     }
     if(!queue.length)return;
     resetPlaybackRecovery(null);
+    if(shuffled&&Array.isArray(playlistQueue)&&playlistQueue.length){
+      if(current+1>=queue.length){
+        const active=queue[current]||null;
+        const remaining=playlistQueue.filter(track=>!active||String(track.id)!==String(active.id));
+        for(let i=remaining.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[remaining[i],remaining[j]]=[remaining[j],remaining[i]];}
+        queue=active?[active,...remaining]:remaining;
+        current=active?0:-1;
+        if(queue.length<=1)return;
+        current=1;
+      }else{current++;}
+      resetPlaybackRecovery(queue[current].id);resetListenTracker(queue[current].id,0);isBuffering=true;
+      audio.src=queue[current].stream_url;
+      audio.play().then(()=>{isBuffering=false;sync();}).catch(error=>{console.warn('RIVUNE playlist shuffle next-track playback was rejected:',error);isBuffering=false;sync();});
+      sync();updateTimeline();
+      return;
+    }
     if(shuffled){
       const advance=async()=>{
         if(current+1>=queue.length){
@@ -1049,7 +1076,8 @@ const add=document.createElement('span');
   async function cyclePlaybackMode(){
     const modes=['loop-all','loop-one','shuffle'];
     const nextMode=modes[(modes.indexOf(playbackMode)+1)%modes.length];
-    if(nativeMode&&shuffled&&nextMode!=='shuffle'&&!fullLibraryLoaded){
+    const playlistScoped=Array.isArray(playlistQueue)&&playlistQueue.length>0;
+    if(nativeMode&&shuffled&&nextMode!=='shuffle'&&!playlistScoped&&!fullLibraryLoaded){
       try{await ensureFullLibrary();}
       catch(error){console.warn('Could not restore the full native library queue:',error);return;}
     }
@@ -1057,7 +1085,17 @@ const add=document.createElement('span');
     playbackMode=nextMode;
     shuffled=playbackMode==='shuffle';
     if(playbackMode==='shuffle'){
-      if(nativeMode){
+      if(playlistScoped){
+        const remaining=playlistQueue.filter(track=>!now||String(track.id)!==String(now.id));
+        for(let i=remaining.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[remaining[i],remaining[j]]=[remaining[j],remaining[i]];}
+        queue=now?[now,...remaining]:remaining;
+        current=now?0:(queue.length?0:-1);
+        remoteShuffleSeen=new Set(queue.map(track=>String(track.id)));
+        remoteShuffleStart=now?Number(now.id)||0:0;
+        remoteShuffleCursor=remoteShuffleStart;
+        remoteShuffleWrapped=false;
+        remoteShuffleCycleComplete=false;
+      }else if(nativeMode){
         if(!now){
           queue=[];current=-1;
           sendNative('repeatModeChanged',{mode:'shuffle'});
@@ -1084,7 +1122,11 @@ const add=document.createElement('span');
         if(now)appendRemoteShuffleBatch();
         else playRandom();
       }
+    }else if(playlistScoped){
+      queue=playlistQueue.slice();
+      current=now?queue.findIndex(track=>String(track.id)===String(now.id)):-1;
     }else{
+      playlistQueue=null;
       queue=[...tracks];
       if(now&&!queue.some(track=>String(track.id)===String(now.id)))queue.unshift(now);
       current=now?queue.findIndex(track=>String(track.id)===String(now.id)):-1;
