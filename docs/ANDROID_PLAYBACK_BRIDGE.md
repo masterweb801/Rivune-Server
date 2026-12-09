@@ -141,7 +141,7 @@ Flow on release of the pull gesture (`assets/js/pull-refresh.js`, Android app on
 - Native queue and shuffle cursor live in memory for the lifetime of the service; they are not restored after process death.
 - Artwork shown in the notification depends on `artwork_url` being present for the track.
 
-## 9. Logging in from the app (`externalAuth`)
+## 10. Logging in from the app (`externalAuth`)
 
 Google and Facebook refuse to run inside a WebView, so the app signs the listener in through the
 system browser and brings a server session back.
