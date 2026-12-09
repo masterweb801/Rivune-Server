@@ -61,7 +61,7 @@
   font-size:22px;line-height:1;text-align:center;cursor:pointer;
 }
 .playlist-form label{display:flex;flex-direction:column;gap:8px;font-size:13px;font-weight:650}
-.playlist-name-input{width:100%;height:46px;padding:0 13px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--text);font:inherit;font-size:15px;outline:none}
+.playlist-name-input{width:100%;height:46px;padding:0 13px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--text);font:inherit;font-size:16px;outline:none}
 .playlist-name-input:focus{border-color:var(--accent2)}
 .playlist-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 .playlist-modal-actions button{min-height:38px;padding:0 15px;font-size:13px}
