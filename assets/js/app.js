@@ -126,7 +126,7 @@
     selectLibraryTab(name);
   }
   document.querySelectorAll('.seg[data-lib]').forEach(tab=>tab.addEventListener('click',()=>selectLibraryTab(tab.dataset.lib)));
-  document.getElementById('new-playlist').addEventListener('click',()=>{if(auth.requireLogin('Log in to create playlists.'))shellToast('Creating playlists is coming soon.');});
+
 
   // Short notices above the dock.
   let shellToastTimer=0;
@@ -194,7 +194,7 @@
     providers:['google'],
     signIn:null,
     signOut:null,
-    setUser(user){auth.user=user&&typeof user==='object'?user:null;renderAccount();},
+    setUser(user){auth.user=user&&typeof user==='object'?user:null;renderAccount();document.dispatchEvent(new CustomEvent('rivune:auth-changed',{detail:auth.user}));},
     isLoggedIn(){return !!auth.user;},
     // Gate for features that need an account (e.g. uploading your own MP3 files).
     // Everyone can browse and listen as a guest; call this before a gated action.
@@ -435,7 +435,18 @@
     play.className='track-play';
     play.append(icon('play',17));
     info.append(title,sub);
-    row.append(art,info,play);
+const add=document.createElement('span');
+    add.className='track-add-playlist';
+    add.setAttribute('role','button');
+    add.setAttribute('tabindex','0');
+    add.setAttribute('aria-label','Add '+String(t.title||'track')+' to a playlist');
+    add.title='Add to playlist';
+    add.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    const addTrack=event=>{event.preventDefault();event.stopPropagation();document.dispatchEvent(new CustomEvent('rivune:add-track',{detail:{track:t}}));};
+    add.addEventListener('click',addTrack);
+    add.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){addTrack(event);}});
+    row.append(art,info,play,add);
+
     row.addEventListener('click',()=>playTrack(t));
     return row;
   }
@@ -628,7 +639,14 @@
     openLibraryTab,
     requestNativeRefresh,
     requestSoftReload,
-    canSoftReload:()=>nativeMode&&nativeCapabilities.has('softReload')
+    canSoftReload:()=>nativeMode&&nativeCapabilities.has('softReload'),
+    playTracks:(items,index=0)=>{
+      if(!Array.isArray(items)||!items.length)return false;
+      const safeIndex=Math.max(0,Math.min(items.length-1,Number(index)||0));
+      shuffled=false;current=-1;
+      playTrack(items[safeIndex],items);
+      return true;
+    }
   };
   async function ensureFullLibrary(){
     if(fullLibraryLoaded)return;
@@ -911,7 +929,7 @@
       publishQueue();
     }).catch(error=>{console.warn('RIVUNE shuffle batch unavailable:',error);$('library-status').textContent='Could not load the next shuffled songs. Please try again.';});
   }
-  function playTrack(t){
+  function playTrack(t,customQueue=null){
     // Re-selecting the active track must not reload its stream or reset listening progress.
     const activeTrack=queue[current]||null;
     if(activeTrack&&String(activeTrack.id)===String(t.id)){
@@ -935,7 +953,7 @@
       remoteShuffleCycleComplete=false;
       if(!nativeMode)appendRemoteShuffleBatch();
     }else{
-      queue=[...tracks];
+      queue=Array.isArray(customQueue)&&customQueue.length?customQueue.slice():[...tracks];
       if(!queue.some(x=>String(x.id)===String(t.id)))queue.unshift(t);
       current=queue.findIndex(x=>String(x.id)===String(t.id));
     }
