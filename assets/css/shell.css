@@ -44,7 +44,7 @@ html[data-theme=light] .top-avatar.is-active .avatar{box-shadow:0 0 0 3px rgba(2
 .app-brand{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--text);text-decoration:none;-webkit-tap-highlight-color:transparent}
 .app-brand-mark{
   width:36px;height:36px;flex:none;display:block;object-fit:cover;border-radius:8px;
-  box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 65%,transparent),0 4px 14px color-mix(in srgb,var(--accent2) 55%,transparent);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 65%,transparent),0 4px 14px color-mix(in srgb,var(--accent2) 55%,transparent);
 }
 .app-brand-word{
   font-family:var(--font-ui);
