@@ -373,6 +373,8 @@
   let page=1,hasMore=false,loadingPage=false,searchTimer=null,searchQuery='',searchDirty=false,sortMode='popular',libraryTotal=0,fullLibraryLoaded=false,requestSequence=0,activeRequestController=null,activeRequestQuery='',lastFetchedQuery='',hasFetchedDefaultPage=false;
   // Virtual library window: keep only nearby track cards in the DOM.
   let virtualBaseTop=null,virtualStartRow=-1,virtualEndRow=-1,virtualColumns=0,virtualFrame=0;
+  // Keep overlapping virtual rows alive while scrolling so their decoded artwork is not reloaded.
+  let virtualRowNodes=new Map();
   // Remote shuffle keeps only small batches of track metadata in the browser.
   let remoteShuffleSeen=new Set(),remoteShuffleRequest=null,remoteShuffleStart=0,remoteShuffleCursor=0,remoteShuffleWrapped=false,remoteShuffleCycleComplete=false;
   const nativeTrackCache=new Map();
@@ -447,12 +449,10 @@ const add=document.createElement('span');
     add.addEventListener('click',addTrack);
     add.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){addTrack(event);}});
     const favorite=document.createElement('span');
-    favorite.className='track-favorite'+(window.RivuneFavorites?.isFavorite(t.id)?' is-favorite':'');
+    favorite.className='track-favorite';
     favorite.setAttribute('role','button');
     favorite.setAttribute('tabindex','0');
-    favorite.setAttribute('aria-label',(window.RivuneFavorites?.isFavorite(t.id)?'Remove ':'Add ')+String(t.title||'track')+' '+(window.RivuneFavorites?.isFavorite(t.id)?'from':'to')+' favourites');
-    favorite.setAttribute('aria-pressed',window.RivuneFavorites?.isFavorite(t.id)?'true':'false');
-    favorite.title=window.RivuneFavorites?.isFavorite(t.id)?'Remove from favourites':'Add to favourites';
+    syncTrackFavoriteButton(favorite,t);
     favorite.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 8.8c0 5.1-8.8 10.2-8.8 10.2S3.2 13.9 3.2 8.8A4.7 4.7 0 0 1 12 6.1a4.7 4.7 0 0 1 8.8 2.7Z"/></svg>';
     const toggleFavorite=event=>{event.preventDefault();event.stopPropagation();document.dispatchEvent(new CustomEvent('rivune:toggle-favorite',{detail:{track:t}}));};
     favorite.addEventListener('click',toggleFavorite);
@@ -461,6 +461,13 @@ const add=document.createElement('span');
 
     row.addEventListener('click',()=>playTrack(t));
     return row;
+  }
+  function syncTrackFavoriteButton(button,t){
+    const active=!!window.RivuneFavorites?.isFavorite(t.id);
+    button.classList.toggle('is-favorite',active);
+    button.setAttribute('aria-label',(active?'Remove ':'Add ')+String(t.title||'track')+' '+(active?'from':'to')+' favourites');
+    button.setAttribute('aria-pressed',active?'true':'false');
+    button.title=active?'Remove from favourites':'Add to favourites';
   }
   document.addEventListener('rivune:favorites-updated',()=>{if(displayTracks.length)renderVirtualWindow(true);});
     function renderVirtualWindow(force=false){
@@ -483,6 +490,7 @@ const add=document.createElement('span');
     virtualEndRow=endRow;
     virtualColumns=columns;
     const fragment=document.createDocumentFragment();
+    const activeRowNodes=new Map();
     const topHeight=startRow>0?Math.max(0,startRow*rowPitch-rowGap):0;
     if(topHeight>0){
       const spacer=document.createElement('div');
@@ -493,7 +501,14 @@ const add=document.createElement('span');
     }
     const firstIndex=startRow*columns;
     const lastIndex=Math.min(shown.length,endRow*columns);
-    for(let index=firstIndex;index<lastIndex;index++)fragment.append(createTrackRow(shown[index],index));
+    for(let index=firstIndex;index<lastIndex;index++){
+      const track=shown[index],key=String(track.id);
+      let row=virtualRowNodes.get(key);
+      if(!row)row=createTrackRow(track,index);
+      else syncTrackFavoriteButton(row.querySelector('.track-favorite'),track);
+      activeRowNodes.set(key,row);
+      fragment.append(row);
+    }
     const remainingRows=totalRows-endRow;
     const bottomHeight=remainingRows>0?Math.max(0,remainingRows*rowPitch-rowGap):0;
     if(bottomHeight>0){
@@ -503,6 +518,9 @@ const add=document.createElement('span');
       spacer.style.height=bottomHeight+'px';
       fragment.append(spacer);
     }
+    // Drop rows outside the current overscan window, but reuse every overlapping row.
+    // Moving existing nodes through a fragment preserves their loaded image surfaces.
+    virtualRowNodes=activeRowNodes;
     list.replaceChildren(fragment);
     updateActiveTrack();
   }
@@ -534,7 +552,7 @@ const add=document.createElement('span');
     const controller=new AbortController();
     activeRequestController=controller;
     loadingPage=true;$('load-more').hidden=true;
-    if(reset){page=1;hasMore=false;displayTracks=[];virtualBaseTop=null;virtualStartRow=-1;virtualEndRow=-1;virtualColumns=0;if(!searchQuery)tracks=[];skeletonRows(6);}else $('library-status').textContent='Loading more songs…';
+    if(reset){page=1;hasMore=false;displayTracks=[];virtualBaseTop=null;virtualStartRow=-1;virtualEndRow=-1;virtualColumns=0;virtualRowNodes.clear();if(!searchQuery)tracks=[];skeletonRows(6);}else $('library-status').textContent='Loading more songs…';
     const requestedQuery=searchQuery;
     activeRequestQuery=requestedQuery;
     try{
