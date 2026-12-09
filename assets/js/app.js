@@ -12,6 +12,14 @@
   const settingsView=document.getElementById('settings-view');
   const libraryView=document.getElementById('library-view');
   let currentView='home';
+  let currentLibraryTab='favorites';
+  const navigationStack=[{view:'home',tab:'favorites',scrollY:0}];
+  let restoringNavigation=false;
+  const navigationSnapshot=()=>({
+    view:currentView,
+    tab:currentLibraryTab,
+    scrollY:Math.max(0,window.scrollY||window.pageYOffset||0)
+  });
   function clearSearchOnClose(){
     clearTimeout(searchTimer);
     searchQuery='';
@@ -49,6 +57,7 @@
   function showView(view){
     if(view!=='settings'&&view!=='library')view='home';
     if(view==='library'&&!auth.user)view='home'; // playlists are for signed-in users only
+    if(view!==currentView&&!restoringNavigation)navigationStack.push(navigationSnapshot());
     if(view!=='home'&&isSearchOpen())setSearchOpen(false);
     currentView=view;
     document.body.dataset.view=view;
@@ -111,10 +120,15 @@
     if(target==='home'&&currentView==='home'){window.scrollTo({top:0,behavior:'smooth'});return;}
     if(target==='library'&&!auth.requireLogin('Log in to use your playlists and favourites.'))return;
     showView(target);
-    if(target==='library')selectLibraryTab('playlists');
+    if(target==='library')selectLibraryTab('playlists',false);
   }));
   // Library tabs: favourites | playlists | uploads.
-  function selectLibraryTab(name){
+  function selectLibraryTab(name,recordHistory=true){
+    if(!['favorites','playlists','uploads'].includes(name))name='favorites';
+    if(name!==currentLibraryTab&&currentView==='library'&&recordHistory&&!restoringNavigation){
+      navigationStack.push(navigationSnapshot());
+    }
+    currentLibraryTab=name;
     document.querySelectorAll('.seg[data-lib]').forEach(other=>{
       const on=other.dataset.lib===name;other.classList.toggle('is-active',on);other.setAttribute('aria-selected',on?'true':'false');
     });
@@ -124,7 +138,7 @@
   function openLibraryTab(name){
     if(!auth.user)return;
     showView('library');
-    selectLibraryTab(name);
+    selectLibraryTab(name,false);
   }
   document.querySelectorAll('.seg[data-lib]').forEach(tab=>tab.addEventListener('click',()=>selectLibraryTab(tab.dataset.lib)));
 
@@ -1323,11 +1337,33 @@ const add=document.createElement('span');
   }
   // Called by the Android app on Back: close the topmost in-page layer first,
   // and only let the app exit when nothing is open. Returns true if handled.
+  function restoreNavigationState(state){
+    if(!state)return false;
+    restoringNavigation=true;
+    try{
+      if(isSearchOpen())setSearchOpen(false);
+      showView(state.view);
+      if(state.view==='library')selectLibraryTab(state.tab||'favorites',false);
+      requestAnimationFrame(()=>window.scrollTo({top:state.scrollY||0,behavior:'auto'}));
+    }finally{
+      restoringNavigation=false;
+    }
+    return true;
+  }
   function handleBack(){
     try{
+      // Dismiss the topmost native HTML dialog before navigating the page.
+      const dialogs=[...document.querySelectorAll('dialog[open]')];
+      if(dialogs.length){dialogs[dialogs.length-1].close();return true;}
       if(document.body.classList.contains('player-expanded')){setExpanded(false);return true;}
       if(isSearchOpen()){setSearchOpen(false);return true;}
-      if(currentView!=='home'){showView('home');return true;}
+      // Playlist detail is nested inside the Playlists tab, not a separate URL.
+      if(window.RivunePlaylists&&typeof window.RivunePlaylists.handleBack==='function'
+          &&window.RivunePlaylists.handleBack())return true;
+      if(navigationStack.length>1){
+        const previous=navigationStack.pop();
+        return restoreNavigationState(previous);
+      }
     }catch(error){console.debug('RIVUNE back handling failed:',error);}
     return false;
   }
