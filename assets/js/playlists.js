@@ -3,11 +3,17 @@
   const auth = window.RivuneAuth;
   if (!root || !auth) return;
 
+  const CACHE_PREFIX = 'rivune-playlists-v1:';
   let playlists = [];
+  let details = {};
   let activePlaylistId = null;
   let activeTracks = [];
   let pendingTrack = null;
-  let busy = false;
+  let listLoaded = false;
+  let listRequest = null;
+  let syncCount = 0;
+  let syncQueue = Promise.resolve();
+  let viewToken = 0;
 
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -15,9 +21,35 @@
     if (text !== undefined) node.textContent = text;
     return node;
   };
+  const userKey = () => {
+    const user = auth.user || {};
+    const identity = String(user.email || user.uid || user.name || 'signed-in-user').trim().toLowerCase();
+    return CACHE_PREFIX + encodeURIComponent(identity);
+  };
+  const readCache = () => {
+    try {
+      const value = JSON.parse(localStorage.getItem(userKey()) || 'null');
+      if (!value || value.version !== 1) return false;
+      playlists = Array.isArray(value.playlists) ? value.playlists : [];
+      details = value.details && typeof value.details === 'object' ? value.details : {};
+      listLoaded = true;
+      return true;
+    } catch (_) { return false; }
+  };
+  const writeCache = () => {
+    try {
+      localStorage.setItem(userKey(), JSON.stringify({
+        version: 1,
+        savedAt: Date.now(),
+        playlists,
+        details
+      }));
+    } catch (_) {
+      // Private browsing / storage quota: continue with the in-memory cache.
+    }
+  };
   const request = async (action, body) => {
-    const url = body ? 'playlists.php' : 'playlists.php?action=' + encodeURIComponent(action);
-    const response = await fetch(url, {
+    const response = await fetch(body ? 'playlists.php' : 'playlists.php?action=' + encodeURIComponent(action), {
       method: body ? 'POST' : 'GET',
       credentials: 'same-origin',
       cache: 'no-store',
@@ -33,7 +65,20 @@
     return data;
   };
   const notify = message => auth.notify ? auth.notify(message) : window.alert(message);
-
+  const scheduleSync = task => {
+    syncCount++;
+    updateSyncIndicator();
+    const run = syncQueue.then(task);
+    syncQueue = run.catch(() => {});
+    return run.finally(() => { syncCount=Math.max(0,syncCount-1);updateSyncIndicator(); });
+  };
+  function updateSyncIndicator() {
+    const status = root.querySelector('.playlist-sync-status');
+    if (!status) return;
+    status.textContent = syncCount ? 'Syncing changes…' : 'All changes saved';
+    status.classList.toggle('is-syncing', syncCount > 0);
+    status.setAttribute('aria-live','polite');
+  }
   function showModal(title, content, actions) {
     let dialog = document.getElementById('playlist-dialog');
     if (!dialog) {
@@ -78,9 +123,17 @@
       try { await onSave(name); document.getElementById('playlist-dialog')?.close(); }
       catch(error) { notify(error.message); primary.disabled = false; }
     });
-    const dialog = showModal(title,content,actions);
+    showModal(title,content,actions);
     input.focus();
-    return dialog;
+  }
+  function getPlaylist(id) { return playlists.find(item=>String(item.id)===String(id)); }
+  function setDetail(id, playlist, tracks) {
+    details[String(id)] = {playlist,tracks, savedAt:Date.now()};
+    writeCache();
+  }
+  function cachedDetail(id) {
+    const value=details[String(id)];
+    return value && value.playlist && Array.isArray(value.tracks) ? value : null;
   }
   function renderPlaylistList() {
     root.replaceChildren();
@@ -88,160 +141,199 @@
     const copy = el('div','');
     copy.append(el('p','eyebrow','YOUR COLLECTION'),el('h3','playlist-heading','Your playlists'));
     top.append(copy);
-    const create = el('button','playlist-create','＋  New playlist');
-    create.type='button'; create.addEventListener('click',createPlaylist);
-    top.append(create); root.append(top);
-
+    const actions=el('div','playlist-list-actions');
+    const status=el('span','playlist-sync-status',syncCount?'Syncing changes…':'All changes saved');
+    status.setAttribute('aria-live','polite');
+    const create=el('button','playlist-create','＋  New playlist');
+    create.type='button';create.addEventListener('click',createPlaylist);
+    actions.append(status,create);top.append(actions);root.append(top);
     if (!playlists.length) {
-      const empty = el('div','empty-state playlist-empty');
+      const empty=el('div','empty-state playlist-empty');
       empty.append(el('span','empty-icon','♫'),el('strong','','No playlists yet'),el('p','','Create your first playlist and collect songs for every mood.'));
-      root.append(empty);
-      return;
+      root.append(empty);return;
     }
-    const grid = el('div','playlist-grid');
+    const grid=el('div','playlist-grid');
     playlists.forEach(playlist=>{
-      const card = el('article','playlist-card');
-      const art = el('div','playlist-card-art');
-      if (playlist.artwork_url) {
-        const image = el('img'); image.src=playlist.artwork_url; image.alt=''; image.loading='lazy'; art.append(image);
-      } else art.textContent='♫';
-      const details = el('div','playlist-card-copy');
-      details.append(el('strong','',playlist.name),el('span','',Number(playlist.track_count)+' '+(Number(playlist.track_count)===1?'song':'songs')));
-      const open = el('button','playlist-open');
-      open.type='button'; open.setAttribute('aria-label','Open '+playlist.name);
-      open.append(art,details,el('span','playlist-chevron','›'));
+      const card=el('article','playlist-card'+(playlist.pending?' is-pending':''));
+      const art=el('div','playlist-card-art');
+      if(playlist.artwork_url){const image=el('img');image.src=playlist.artwork_url;image.alt='';image.loading='lazy';art.append(image);}else art.textContent='♫';
+      const detailsNode=el('div','playlist-card-copy');
+      detailsNode.append(el('strong','',playlist.name),el('span','',Number(playlist.track_count)+' '+(Number(playlist.track_count)===1?'song':'songs')));
+      if(playlist.pending)detailsNode.append(el('small','playlist-pending-label','Saving…'));
+      const open=el('button','playlist-open');open.type='button';open.disabled=!!playlist.pending;open.setAttribute('aria-label','Open '+playlist.name);
+      open.append(art,detailsNode,el('span','playlist-chevron','›'));
       open.addEventListener('click',()=>openPlaylist(playlist.id));
-      card.append(open);
-      grid.append(card);
+      card.append(open);grid.append(card);
     });
-    root.append(grid);
-  }
-  async function loadPlaylists() {
-    if (!auth.user || busy) return;
-    busy=true;
-    root.replaceChildren(el('p','muted playlist-loading','Loading your playlists…'));
-    try {
-      const data=await request('list');
-      playlists=data.playlists || [];
-      activePlaylistId=null;
-      renderPlaylistList();
-    } catch(error) {
-      root.replaceChildren();
-      const empty=el('div','empty-state');
-      empty.append(el('strong','',error.message),el('p','','Try opening Playlists again.'));
-      const retry=el('button','secondary','Retry'); retry.type='button'; retry.addEventListener('click',loadPlaylists);
-      empty.append(retry); root.append(empty);
-    } finally { busy=false; }
-  }
-  async function createPlaylist() {
-    if (!auth.requireLogin('Sign in to create playlists.')) return;
-    askName('Create playlist','',async name=>{
-      await request('',{action:'create',name});
-      await loadPlaylists();
-      notify('Playlist created.');
-    });
-  }
-  async function openPlaylist(id) {
-    if (busy) return;
-    busy=true;
-    activePlaylistId=Number(id);
-    root.replaceChildren(el('p','muted playlist-loading','Opening playlist…'));
-    try {
-      // Fetch the selected playlist and its ordered track metadata.
-      const response=await fetch('playlists.php?action=get&id='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
-      const payload=await response.json();
-      if (!response.ok || !payload.ok) throw new Error((payload&&payload.error)||'Could not open playlist.');
-      activeTracks=payload.tracks || [];
-      renderPlaylistDetail(payload.playlist);
-    } catch(error) {
-      activePlaylistId=null;
-      root.replaceChildren();
-      const message=el('p','error',error.message); root.append(message);
-      const back=el('button','secondary','Back to playlists'); back.type='button'; back.addEventListener('click',loadPlaylists); root.append(back);
-    } finally { busy=false; }
+    root.append(grid);updateSyncIndicator();
   }
   function renderPlaylistDetail(playlist) {
     root.replaceChildren();
+    const top=el('div','playlist-detail-top');
     const back=el('button','playlist-back','‹  All playlists');
-    back.type='button'; back.addEventListener('click',loadPlaylists);
+    back.type='button';back.addEventListener('click',()=>{activePlaylistId=null;renderPlaylistList();});
+    const status=el('span','playlist-sync-status',syncCount?'Syncing changes…':'All changes saved');status.setAttribute('aria-live','polite');
+    top.append(back,status);root.append(top);
     const header=el('div','playlist-detail-head');
     const artwork=el('div','playlist-detail-art');
     const first=activeTracks[0];
-    if (first && first.artwork_url) {const image=el('img');image.src=first.artwork_url;image.alt='';artwork.append(image);}
-    else artwork.textContent='♫';
+    if(first&&first.artwork_url){const image=el('img');image.src=first.artwork_url;image.alt='';artwork.append(image);}else artwork.textContent='♫';
     const info=el('div','playlist-detail-copy');
     info.append(el('p','eyebrow','PLAYLIST'),el('h3','',playlist.name),el('span','',activeTracks.length+' '+(activeTracks.length===1?'song':'songs')));
-    header.append(artwork,info); root.append(back,header);
+    header.append(artwork,info);root.append(header);
     const tools=el('div','playlist-detail-tools');
-    const play=el('button','primary','▶  Play playlist');
-    play.type='button'; play.disabled=!activeTracks.length;
+    const play=el('button','primary','▶  Play playlist');play.type='button';play.disabled=!activeTracks.length;
     play.addEventListener('click',()=>{if(window.RivuneApp?.playTracks)window.RivuneApp.playTracks(activeTracks);else notify('Player is not ready yet.');});
-    const rename=el('button','secondary','Rename'); rename.type='button';
-    rename.addEventListener('click',()=>askName('Rename playlist',playlist.name,async name=>{await request('',{action:'rename',playlist_id:playlist.id,name});await openPlaylist(playlist.id);}));
-    const remove=el('button','playlist-delete','Delete'); remove.type='button';
+    const rename=el('button','secondary','Rename');rename.type='button';
+    rename.addEventListener('click',()=>askName('Rename playlist',playlist.name,async name=>{
+      const previous=playlist.name;playlist.name=name;const cached=cachedDetail(playlist.id);if(cached)cached.playlist.name=name;
+      writeCache();renderPlaylistDetail(playlist);
+      try{await scheduleSync(()=>request('',{action:'rename',playlist_id:playlist.id,name}));}
+      catch(error){playlist.name=previous;if(cached)cached.playlist.name=previous;writeCache();renderPlaylistDetail(playlist);throw error;}
+    }));
+    const remove=el('button','playlist-delete','Delete');remove.type='button';
     remove.addEventListener('click',async()=>{
       if(!window.confirm('Delete "'+playlist.name+'" and remove its songs from this playlist?'))return;
-      try{await request('',{action:'delete',playlist_id:playlist.id});activePlaylistId=null;await loadPlaylists();notify('Playlist deleted.');}
-      catch(error){notify(error.message);}
+      const oldPlaylists=playlists.slice();const oldDetail=details[String(playlist.id)];
+      playlists=playlists.filter(item=>String(item.id)!==String(playlist.id));delete details[String(playlist.id)];
+      activePlaylistId=null;writeCache();renderPlaylistList();
+      try{await scheduleSync(()=>request('',{action:'delete',playlist_id:playlist.id}));}
+      catch(error){playlists=oldPlaylists;if(oldDetail)details[String(playlist.id)]=oldDetail;writeCache();renderPlaylistList();notify(error.message);}
     });
-    tools.append(play,rename,remove); root.append(tools);
-    if (!activeTracks.length) {
-      const empty=el('div','empty-state playlist-empty');
-      empty.append(el('strong','','This playlist is empty'),el('p','','Return to the music library and tap the ＋ button on a song to add it here.'));
-      root.append(empty);
-      return;
-    }
+    tools.append(play,rename,remove);root.append(tools);
+    if(!activeTracks.length){const empty=el('div','empty-state playlist-empty');empty.append(el('strong','','This playlist is empty'),el('p','','Return to the music library and tap the ＋ button on a song to add it here.'));root.append(empty);return;}
     const list=el('div','playlist-track-list');
     activeTracks.forEach((track,index)=>{
-      const row=el('div','playlist-track-row');
-      const cover=el('div','playlist-track-art');
+      const row=el('div','playlist-track-row');const cover=el('div','playlist-track-art');
       if(track.artwork_url){const image=el('img');image.src=track.artwork_url;image.alt='';image.loading='lazy';cover.append(image);}else cover.textContent='♫';
-      const text=el('div','playlist-track-copy');
-      text.append(el('strong','',track.title||'Untitled'),el('span','',track.artist||'Unknown artist'));
-      const start=el('button','playlist-track-play','▶');start.type='button';start.setAttribute('aria-label','Play '+track.title);
-      start.addEventListener('click',()=>window.RivuneApp?.playTracks(activeTracks,index));
+      const text=el('div','playlist-track-copy');text.append(el('strong','',track.title||'Untitled'),el('span','',track.artist||'Unknown artist'));
+      const start=el('button','playlist-track-play','▶');start.type='button';start.setAttribute('aria-label','Play '+track.title);start.addEventListener('click',()=>window.RivuneApp?.playTracks(activeTracks,index));
       const del=el('button','playlist-track-remove','×');del.type='button';del.setAttribute('aria-label','Remove '+track.title);
-      del.addEventListener('click',async()=>{
-        try{await request('',{action:'remove',playlist_id:playlist.id,track_id:track.id});await openPlaylist(playlist.id);}
-        catch(error){notify(error.message);}
-      });
+      del.addEventListener('click',()=>removeTrack(playlist,track));
       row.append(cover,text,start,del);list.append(row);
     });
-    root.append(list);
+    root.append(list);updateSyncIndicator();
+  }
+  async function removeTrack(playlist,track) {
+    const index=activeTracks.findIndex(item=>String(item.id)===String(track.id));
+    if(index<0)return;
+    const oldTracks=activeTracks.slice();activeTracks.splice(index,1);
+    setDetail(playlist.id,playlist,activeTracks);renderPlaylistDetail(playlist);
+    const summary=getPlaylist(playlist.id);if(summary){summary.track_count=activeTracks.length;summary.artwork_url=activeTracks[0]?.artwork_url||'';}
+    writeCache();
+    try{await scheduleSync(()=>request('',{action:'remove',playlist_id:playlist.id,track_id:track.id}));}
+    catch(error){activeTracks=oldTracks;setDetail(playlist.id,playlist,activeTracks);if(summary){summary.track_count=activeTracks.length;summary.artwork_url=activeTracks[0]?.artwork_url||'';}renderPlaylistDetail(playlist);notify(error.message);}
+  }
+  async function refreshListInBackground() {
+    if(listRequest)return listRequest;
+    listRequest=(async()=>{
+      try{
+        const data=await request('list');
+        // Keep optimistic rows created after this refresh started.
+        const pending=playlists.filter(item=>item.pending);
+        playlists=data.playlists||[];
+        pending.forEach(item=>{if(!playlists.some(p=>String(p.id)===String(item.id)))playlists.unshift(item);});
+        listLoaded=true;writeCache();
+        if(activePlaylistId===null)renderPlaylistList();
+      }catch(error){
+        if(!listLoaded){root.replaceChildren();const empty=el('div','empty-state');empty.append(el('strong','',error.message),el('p','','Your cached playlists will remain available when the connection returns.'));const retry=el('button','secondary','Retry');retry.type='button';retry.addEventListener('click',refreshListInBackground);empty.append(retry);root.append(empty);}
+      }finally{listRequest=null;}
+    })();
+    return listRequest;
+  }
+  function loadPlaylists() {
+    if(!auth.user)return;
+    if(!listLoaded)readCache();
+    renderPlaylistList();
+    refreshListInBackground();
+  }
+  async function createPlaylist() {
+    if(!auth.requireLogin('Sign in to create playlists.'))return;
+    askName('Create playlist','',async name=>{
+      const tempId='local-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
+      const optimistic={id:tempId,name,track_count:0,artwork_url:'',pending:true};
+      playlists.unshift(optimistic);writeCache();renderPlaylistList();
+      try{
+        const data=await scheduleSync(()=>request('',{action:'create',name}));
+        const index=playlists.findIndex(item=>String(item.id)===String(tempId));
+        if(index>=0)playlists[index]={...data.playlist,pending:false,artwork_url:''};
+        writeCache();renderPlaylistList();
+      }catch(error){playlists=playlists.filter(item=>String(item.id)!==String(tempId));writeCache();renderPlaylistList();throw error;}
+    });
+  }
+  async function openPlaylist(id) {
+    const token=++viewToken;activePlaylistId=id;
+    const summary=getPlaylist(id);
+    const cached=cachedDetail(id);
+    if(cached){activeTracks=cached.tracks.slice();renderPlaylistDetail(cached.playlist);}
+    else{root.replaceChildren(el('p','muted playlist-loading','Opening playlist…'));}
+    try{
+      const payload=await request('get').catch(async()=>{
+        const response=await fetch('playlists.php?action=get&id='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
+        const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||'Could not open playlist.');return data;
+      });
+      if(token!==viewToken)return;
+      activeTracks=payload.tracks||[];
+      const playlist=payload.playlist||summary;
+      setDetail(id,playlist,activeTracks);
+      renderPlaylistDetail(playlist);
+    }catch(error){
+      if(token!==viewToken)return;
+      if(cached){notify('Showing saved playlist. Could not sync: '+error.message);return;}
+      activePlaylistId=null;root.replaceChildren();root.append(el('p','error',error.message));
+      const back=el('button','secondary','Back to playlists');back.type='button';back.addEventListener('click',()=>{activePlaylistId=null;renderPlaylistList();});root.append(back);
+    }
   }
   function openAddTrack(track) {
-    if (!auth.requireLogin('Sign in to save songs to playlists.')) return;
+    if(!auth.requireLogin('Sign in to save songs to playlists.'))return;
     pendingTrack=track;
     const content=el('div','playlist-picker-list');
-    if (!playlists.length) content.append(el('p','muted','Create a playlist first.'));
-    playlists.forEach(playlist=>{
-      const button=el('button','playlist-picker-item');
-      button.type='button';
+    if(!playlists.length)content.append(el('p','muted','Create a playlist first.'));
+    playlists.filter(item=>!item.pending).forEach(playlist=>{
+      const button=el('button','playlist-picker-item');button.type='button';
       button.append(el('span','playlist-picker-icon','♫'),el('span','',playlist.name),el('span','playlist-picker-count',String(playlist.track_count)));
-      button.addEventListener('click',async()=>{
-        try{await request('',{action:'add',playlist_id:playlist.id,track_id:pendingTrack.id});document.getElementById('playlist-dialog')?.close();notify('Added to '+playlist.name+'.');await loadPlaylists();}
-        catch(error){notify(error.message);}
-      });
+      button.addEventListener('click',()=>addTrackToPlaylist(playlist,pendingTrack));
       content.append(button);
     });
-    const create=el('button','playlist-picker-create','＋  Create a new playlist');
-    create.type='button';create.addEventListener('click',()=>{
-      document.getElementById('playlist-dialog')?.close();
-      askName('Create playlist','',async name=>{
-        const created=await request('',{action:'create',name});
-        await request('',{action:'add',playlist_id:created.playlist.id,track_id:pendingTrack.id});
-        await loadPlaylists();notify('Playlist created and song added.');
-      });
-    });
-    content.append(create);
-    showModal('Add to playlist',content,null);
+    const create=el('button','playlist-picker-create','＋  Create a new playlist');create.type='button';
+    create.addEventListener('click',()=>{document.getElementById('playlist-dialog')?.close();askName('Create playlist','',async name=>{
+      const data=await request('',{action:'create',name});
+      const created={...data.playlist,artwork_url:''};playlists.unshift(created);writeCache();
+      await addTrackToPlaylist(created,pendingTrack,true);
+    });});
+    content.append(create);showModal('Add to playlist',content,null);
+  }
+  async function addTrackToPlaylist(playlist,track,closeDialog=false) {
+    if(!track)return;
+    const key=String(playlist.id);const previous=details[key]||null;
+    let detail=details[key];
+    if(!detail){detail={playlist,tracks:[],savedAt:Date.now()};}
+    if(detail.tracks.some(item=>String(item.id)===String(track.id))){notify('This song is already in '+playlist.name+'.');return;}
+    const optimisticTrack={...track,stream_url:track.stream_url||('stream.php?id='+track.id)};
+    detail.tracks.push(optimisticTrack);detail.playlist=playlist;details[key]=detail;
+    playlist.track_count=detail.tracks.length;
+    if(!playlist.artwork_url)playlist.artwork_url=optimisticTrack.artwork_url||'';
+    activeTracks=activePlaylistId===playlist.id?detail.tracks.slice():activeTracks;
+    writeCache();renderPlaylistList();
+    if(closeDialog||document.getElementById('playlist-dialog')?.open)document.getElementById('playlist-dialog')?.close();
+    if(activePlaylistId===playlist.id)renderPlaylistDetail(playlist);
+    try{await scheduleSync(()=>request('',{action:'add',playlist_id:playlist.id,track_id:track.id}));}
+    catch(error){
+      if(previous)details[key]=previous;else delete details[key];
+      playlist.track_count=previous?previous.tracks.length:Math.max(0,playlist.track_count-1);
+      if(activePlaylistId===playlist.id){activeTracks=previous?previous.tracks.slice():[];renderPlaylistDetail(playlist);}
+      writeCache();renderPlaylistList();notify(error.message);
+    }
+    if(closeDialog)notify('Playlist created and song added.');
+    else notify('Added to '+playlist.name+'.');
   }
   document.addEventListener('rivune:add-track',event=>{if(event.detail?.track)openAddTrack(event.detail.track);});
   document.addEventListener('rivune:auth-changed',event=>{
-    if(event.detail){loadPlaylists();}
-    else{playlists=[];activeTracks=[];activePlaylistId=null;root.replaceChildren(el('p','muted','Sign in to create and manage your playlists.'));}
+    viewToken++;playlists=[];details={};listLoaded=false;activeTracks=[];activePlaylistId=null;
+    if(event.detail)loadPlaylists();
+    else{root.replaceChildren(el('p','muted','Sign in to create and manage your playlists.'));}
   });
-  if (auth.user) loadPlaylists();
+  if(auth.user)loadPlaylists();
   else root.append(el('p','muted','Sign in to create and manage your playlists.'));
-  document.addEventListener('rivune:library-tab',event=>{if(event.detail==='playlists'&&auth.user&&!playlists.length)loadPlaylists();});
+  document.addEventListener('rivune:library-tab',event=>{if(event.detail==='playlists'&&auth.user)loadPlaylists();});
 })();
