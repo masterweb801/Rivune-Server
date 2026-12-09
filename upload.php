@@ -6,6 +6,7 @@ require_once __DIR__ . '/lib/user_uploads.php';
 require_once __DIR__ . '/lib/track_processing.php';
 require_once __DIR__ . '/lib/mp3_artwork.php';
 require_once __DIR__ . '/lib/artwork_public.php';
+require_once __DIR__ . '/lib/rate_limit.php';
 
 // Listener uploads: signed-in listeners add MP3s to the public library, up to a per-person quota.
 header('Content-Type: application/json; charset=utf-8');
@@ -47,6 +48,14 @@ if ($user === null) upload_reply(['ok' => false, 'error' => 'Log in to upload mu
 $userId = (int)$user['id'];
 
 try {
+  if ($isPost && in_array($action, ['upload','delete'], true)) {
+    $maximum = $action === 'upload' ? 15 : 30;
+    $limitState = rivune_rate_limit($pdo, 'listener-' . $action, $maximum, 3600, 'user:' . $userId);
+    if (!$limitState['allowed']) rivune_rate_limit_reject($limitState, $action === 'upload' ? 'Upload requests are temporarily limited. Please try again later.' : 'Too many delete requests. Please wait before trying again.');
+  } elseif (!$isPost && $action === 'mine') {
+    $limitState = rivune_rate_limit($pdo, 'listener-upload-list', 120, 600, 'user:' . $userId);
+    if (!$limitState['allowed']) rivune_rate_limit_reject($limitState, 'Too many upload-list requests. Please wait a moment.');
+  }
   rivune_uploads_ensure($pdo);
 
   if ($action === 'mine' && !$isPost) {
