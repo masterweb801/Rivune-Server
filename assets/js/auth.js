@@ -6,14 +6,8 @@
 (() => {
   const auth = window.RivuneAuth;
   if (!auth) return;
-  const firebaseConfig = {
-    apiKey: 'AIzaSyBgww2C8vih2LRuVe8bg0E_agK6u8zaEu8',
-    authDomain: 'rivune-ee193.firebaseapp.com',
-    projectId: 'rivune-ee193',
-    storageBucket: 'rivune-ee193.firebasestorage.app',
-    messagingSenderId: '159631856317',
-    appId: '1:159631856317:web:b5ac42cc5cb557c422ddd4'
-  };
+  const firebaseConfig = window.RIVUNE_FIREBASE_CONFIG;
+  if (!firebaseConfig) return;
   const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
   const HINT_KEY = 'rivune-auth-profile';
 
@@ -145,6 +139,20 @@
     if (firebaseAuth) { try { await firebaseAuth.signOut(); } catch (e) {} }
     else if (window.firebase && window.firebase.apps && window.firebase.apps.length) { try { await window.firebase.auth().signOut(); } catch (e) {} }
   };
+
+  // Inside the Android app Google/Facebook cannot open in the WebView. The app signs in through the
+  // system browser and hands back a server session, so here the server session is the truth.
+  const inApp = typeof window.RivuneNative !== 'undefined';
+  if (inApp) {
+    auth.signIn = () => Promise.reject(fail('Sign-in opens in your browser. Update the app if nothing happens.'));
+    const known = readHint();
+    if (known) auth.setUser(known);
+    api('me').then(me => {
+      if (me.loggedIn && !known) auth.setUser({ name: '', email: '', photoURL: '' });
+      if (!me.loggedIn && known) { clearHint(); auth.setUser(null); }
+    }).catch(() => {});
+    return;
+  }
 
   // Returning listener: show their profile at once, then confirm with Firebase and the server.
   const remembered = readHint();

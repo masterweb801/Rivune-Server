@@ -209,7 +209,12 @@
   document.querySelectorAll('.auth-btn[data-provider]').forEach(button=>button.addEventListener('click',()=>{
     const provider=button.dataset.provider;
     const label=provider==='facebook'?'Facebook':'Google';
-    if(nativeMode){shellToast('Sign-in inside the app is coming soon. You can sign in on the website.');return;}
+    if(nativeMode){
+      // Google and Facebook can't run inside a WebView, so the app opens the browser and brings the login back.
+      if(nativeCapabilities.has('externalAuth')){sendNative('openAuth',{provider});shellToast('Opening your browser to log in\u2026');}
+      else shellToast('Update the app to log in from here.');
+      return;
+    }
     if(typeof auth.signIn!=='function'){shellToast('Sign-in with '+label+' is coming soon.');return;}
     if(button.classList.contains('is-busy'))return;
     button.classList.add('is-busy');

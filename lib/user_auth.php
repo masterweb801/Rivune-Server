@@ -131,8 +131,8 @@ function rivune_users_set_cookie(string $value, int $expires): void {
   setcookie(RIVUNE_USER_COOKIE, $value, ['expires' => $expires, 'path' => '/', 'secure' => rivune_users_https(), 'httponly' => true, 'samesite' => 'Lax']);
 }
 
-/** Create or update the account for a Firebase user and start a session on this device. */
-function rivune_user_login(PDO $pdo, string $firebaseUid): int {
+/** Create the account for a Firebase user if needed; returns the local user id. */
+function rivune_user_upsert(PDO $pdo, string $firebaseUid): int {
   rivune_users_ensure($pdo);
   $now = time();
   $pdo->prepare("INSERT INTO users (firebase_uid, created_at, last_login_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE last_login_at = VALUES(last_login_at)")
@@ -141,16 +141,79 @@ function rivune_user_login(PDO $pdo, string $firebaseUid): int {
   $find->execute([$firebaseUid]);
   $userId = (int)$find->fetchColumn();
   if ($userId <= 0) throw new RuntimeException('Account could not be created.');
+  return $userId;
+}
 
-  rivune_user_logout($pdo); // end any previous session on this device first
+/** Start a session for $userId on this device (ends any previous one) and set the cookie. */
+function rivune_user_start_session(PDO $pdo, int $userId): void {
+  rivune_users_ensure($pdo);
+  $now = time();
+  rivune_user_logout($pdo);
   $token = bin2hex(random_bytes(32));
   $expires = $now + RIVUNE_USER_SESSION_DAYS * 86400;
   $pdo->prepare("INSERT INTO user_sessions (user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)")
       ->execute([$userId, hash('sha256', $token), $now, $expires]);
   // Routine maintenance: drop expired or long-revoked records in a small batch.
   try { $pdo->prepare("DELETE FROM user_sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?) LIMIT 200")->execute([$now - 86400, $now - 7 * 86400]); } catch (Throwable $e) {}
+  try { $pdo->prepare("DELETE FROM auth_handoffs WHERE expires_at < ? LIMIT 200")->execute([$now - 3600]); } catch (Throwable $e) {}
   rivune_users_set_cookie($token, $expires);
+}
+
+/** Create or update the account for a Firebase user and start a session on this device. */
+function rivune_user_login(PDO $pdo, string $firebaseUid): int {
+  $userId = rivune_user_upsert($pdo, $firebaseUid);
+  rivune_user_start_session($pdo, $userId);
   return $userId;
+}
+
+/**
+ * App sign-in hand-off. The Android app signs in through the system browser; the browser
+ * obtains a one-time code, and the app redeems it inside its own WebView to get its session.
+ * The code is bound to a secret the app generated (the nonce), so a code is useless to
+ * anyone who does not hold that nonce, and it works once within two minutes.
+ */
+function rivune_handoff_ensure(PDO $pdo): void {
+  static $done = false;
+  if ($done) return;
+  $done = true;
+  rivune_users_ensure($pdo);
+  $pdo->exec("CREATE TABLE IF NOT EXISTS auth_handoffs (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    code_hash CHAR(64) NOT NULL,
+    nonce_hash CHAR(64) NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    created_at BIGINT UNSIGNED NOT NULL,
+    expires_at BIGINT UNSIGNED NOT NULL,
+    used_at BIGINT UNSIGNED NULL DEFAULT NULL,
+    UNIQUE KEY uniq_auth_handoffs_code (code_hash),
+    INDEX idx_auth_handoffs_expiry (expires_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
+
+function rivune_handoff_valid_nonce($nonce): bool { return is_string($nonce) && preg_match('/\A[0-9a-f]{32}\z/', $nonce) === 1; }
+
+/** Issue a one-time code for $userId, bound to the app's nonce. */
+function rivune_handoff_create(PDO $pdo, int $userId, string $nonce): string {
+  rivune_handoff_ensure($pdo);
+  $code = bin2hex(random_bytes(32));
+  $now = time();
+  $pdo->prepare("INSERT INTO auth_handoffs (code_hash, nonce_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
+      ->execute([hash('sha256', $code), hash('sha256', $nonce), $userId, $now, $now + 120]);
+  return $code;
+}
+
+/** Redeem a code (once). Returns the user id, or null when the code or nonce is wrong, used or expired. */
+function rivune_handoff_redeem(PDO $pdo, string $code, string $nonce): ?int {
+  if (!preg_match('/\A[0-9a-f]{64}\z/', $code) || !rivune_handoff_valid_nonce($nonce)) return null;
+  rivune_handoff_ensure($pdo);
+  $now = time();
+  $claim = $pdo->prepare("UPDATE auth_handoffs SET used_at = ? WHERE code_hash = ? AND nonce_hash = ? AND used_at IS NULL AND expires_at > ?");
+  $claim->execute([$now, hash('sha256', $code), hash('sha256', $nonce), $now]);
+  if ($claim->rowCount() !== 1) return null;
+  $find = $pdo->prepare("SELECT user_id FROM auth_handoffs WHERE code_hash = ? LIMIT 1");
+  $find->execute([hash('sha256', $code)]);
+  $userId = $find->fetchColumn();
+  return $userId === false ? null : (int)$userId;
 }
 
 /** Revoke this device's session and clear its cookie. */

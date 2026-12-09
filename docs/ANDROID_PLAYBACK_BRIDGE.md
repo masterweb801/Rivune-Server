@@ -140,3 +140,23 @@ Flow on release of the pull gesture (`assets/js/pull-refresh.js`, Android app on
 
 - Native queue and shuffle cursor live in memory for the lifetime of the service; they are not restored after process death.
 - Artwork shown in the notification depends on `artwork_url` being present for the track.
+
+## 9. Logging in from the app (`externalAuth`)
+
+Google and Facebook refuse to run inside a WebView, so the app signs the listener in through the
+system browser and brings a server session back.
+
+1. The page sends `openAuth` with `{ "provider": "google" | "facebook" }`, only when the app announced
+   the `externalAuth` capability. Older apps simply don't announce it and the page shows an update note.
+2. Native creates a random **nonce**, keeps it in private preferences (10 minute lifetime, single use) and
+   opens `https://<site>/auth-app.php?provider=<provider>&n=<nonce>` in the browser.
+3. `auth-app.php` signs in with Firebase, posts the ID token and nonce to `auth.php?action=handoff`, and
+   gets a one-time code (valid 2 minutes, bound to the nonce). It then opens
+   `rivune://auth?code=<code>&p=<profile>` (as an Android intent URL). `p` is the display name, email and
+   photo URL, base64url-encoded; it never reaches the server.
+4. The app (`singleTask`, `onNewIntent`) loads `auth.php?action=redeem&code=<code>&n=<nonce>#p=<profile>`
+   in the WebView. The server trades the code for the same `rivune_session` cookie a browser gets, and the
+   returned page stores the profile in `localStorage` (on the device only) before opening the site.
+
+The code is useless without the nonce that only the app holds, so a link opened by someone else cannot log
+a different person in.
