@@ -177,7 +177,7 @@
     play.type='button'; play.disabled=!activeTracks.length;
     play.addEventListener('click',()=>{if(window.RivuneApp?.playTracks)window.RivuneApp.playTracks(activeTracks);else notify('Player is not ready yet.');});
     const rename=el('button','secondary','Rename'); rename.type='button';
-    rename.addEventListener('click',()=>askName('Rename playlist',playlist.name,async name=>{await request('',{action:'rename',playlist_id:playlist.id,name});await openPlaylist(playlist.id);await loadPlaylists();}));
+    rename.addEventListener('click',()=>askName('Rename playlist',playlist.name,async name=>{await request('',{action:'rename',playlist_id:playlist.id,name});await openPlaylist(playlist.id);}));
     const remove=el('button','playlist-delete','Delete'); remove.type='button';
     remove.addEventListener('click',async()=>{
       if(!window.confirm('Delete "'+playlist.name+'" and remove its songs from this playlist?'))return;
@@ -202,7 +202,7 @@
       start.addEventListener('click',()=>window.RivuneApp?.playTracks(activeTracks,index));
       const del=el('button','playlist-track-remove','×');del.type='button';del.setAttribute('aria-label','Remove '+track.title);
       del.addEventListener('click',async()=>{
-        try{await request('',{action:'remove',playlist_id:playlist.id,track_id:track.id});await openPlaylist(playlist.id);await loadPlaylists();}
+        try{await request('',{action:'remove',playlist_id:playlist.id,track_id:track.id});await openPlaylist(playlist.id);}
         catch(error){notify(error.message);}
       });
       row.append(cover,text,start,del);list.append(row);
