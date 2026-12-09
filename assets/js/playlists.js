@@ -269,9 +269,15 @@
       if(track.artwork_url){const image=el('img');image.src=track.artwork_url;image.alt='';image.loading='lazy';cover.append(image);}else cover.textContent='♫';
       const text=el('div','playlist-track-copy');text.append(el('strong','',track.title||'Untitled'),el('span','',track.artist||'Unknown artist'));
       const start=el('button','playlist-track-play','▶');start.type='button';start.setAttribute('aria-label','Play '+track.title);start.addEventListener('click',()=>window.RivuneApp?.playTracks(activeTracks,index));
-      const del=el('button','playlist-track-remove','×');del.type='button';del.setAttribute('aria-label','Remove '+track.title);
+      const favorite=el('button','playlist-track-favorite'+(window.RivuneFavorites?.isFavorite(track.id)?' is-favorite':''));
+      favorite.type='button';favorite.setAttribute('aria-label',(window.RivuneFavorites?.isFavorite(track.id)?'Remove ':'Add ')+(track.title||'song')+' '+(window.RivuneFavorites?.isFavorite(track.id)?'from':'to')+' favorites');
+      favorite.setAttribute('aria-pressed',window.RivuneFavorites?.isFavorite(track.id)?'true':'false');
+      favorite.title=window.RivuneFavorites?.isFavorite(track.id)?'Remove from favorites':'Add to favorites';
+      favorite.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 8.8c0 5.1-8.8 10.2-8.8 10.2S3.2 13.9 3.2 8.8A4.7 4.7 0 0 1 12 6.1a4.7 4.7 0 0 1 8.8 2.7Z"/></svg>';
+      favorite.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();document.dispatchEvent(new CustomEvent('rivune:toggle-favorite',{detail:{track}}));});
+      const del=el('button','playlist-track-remove','×');del.type='button';del.setAttribute('aria-label','Remove '+track.title+' from playlist');
       del.addEventListener('click',()=>removeTrack(playlist,track));
-      row.append(cover,text,start,del);list.append(row);
+      row.append(cover,text,start,favorite,del);list.append(row);
     });
     root.append(list);updateSyncIndicator();
   }
@@ -404,6 +410,7 @@
     if(closeDialog)notify('Playlist created and song added.');
     else notify('Added to '+playlist.name+'.');
   }
+  document.addEventListener('rivune:favorites-updated',()=>{if(activePlaylistId!==null){const playlist=getPlaylist(activePlaylistId);if(playlist)renderPlaylistDetail(playlist);}});
   document.addEventListener('rivune:add-track',event=>{if(event.detail?.track)openAddTrack(event.detail.track);});
   document.addEventListener('rivune:auth-changed',event=>{
     viewToken++;accountEpoch++;accountId=null;accountRequest=null;playlists=[];details={};listLoaded=false;activeTracks=[];activePlaylistId=null;
