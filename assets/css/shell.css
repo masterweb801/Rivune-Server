@@ -38,19 +38,12 @@
   box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 10%,transparent),0 4px 16px color-mix(in srgb,var(--accent2) 38%,transparent);
 }
 .app-brand-word{
-  font-family:"Didot","Bodoni 72","Bodoni MT","Playfair Display","Cormorant Garamond",Georgia,"Times New Roman",serif;
-  font-size:19px;font-weight:600;letter-spacing:.34em;margin-right:-.34em;line-height:1;
-  background:linear-gradient(100deg,#f7e9b8 0%,#e2c067 28%,#b98a2e 52%,#ecd38a 74%,#c99a3a 100%);background-size:220% 100%;
-  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#d3af37;
-  filter:drop-shadow(0 1px 8px rgba(211,175,55,.28));
-  animation:wordmark-sheen 7s ease-in-out infinite;
+  font-size:16px;font-weight:600;letter-spacing:.38em;margin-right:-.38em;line-height:1;color:var(--text);
 }
-html[data-theme=light] .app-brand-word{background-image:linear-gradient(100deg,#8a6414 0%,#b88a24 30%,#6f4f0c 55%,#a97c1e 80%,#8a6414 100%);filter:none}
-@keyframes wordmark-sheen{0%,100%{background-position:0 0}50%{background-position:100% 0}}
 @media (min-width:720px){
   :root{--top-h:56px}
   .app-brand-mark{width:36px;height:36px;border-radius:10px}
-  .app-brand-word{font-size:21px}
+  .app-brand-word{font-size:18px}
 }
 .top-avatar{
   flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;background:none;
@@ -108,7 +101,7 @@ html:not([data-theme=light]) .top-avatar .avatar{color:#b9a2ff}
 
 /* ── Search: expands over the bottom navigation ────────────────────────── */
 .bottom-search{
-  position:fixed;left:0;right:0;bottom:0;z-index:27;
+  position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:27;
   height:calc(var(--nav-h) + env(safe-area-inset-bottom,0px));
   padding:0 max(12px,calc((100% - 720px)/2)) env(safe-area-inset-bottom,0px);
   display:flex;align-items:center;gap:8px;
@@ -118,6 +111,7 @@ html:not([data-theme=light]) .top-avatar .avatar{color:#b9a2ff}
   transform-origin:50% 100%;
 }
 .bottom-search[hidden]{display:none}
+.bottom-search.kb-open{height:calc(var(--nav-h) - 4px);padding-bottom:0}
 .bottom-search.is-opening{animation:search-expand .24s cubic-bezier(.2,.8,.2,1) both}
 @keyframes search-expand{from{transform:scaleX(.34);opacity:0;border-radius:24px}to{transform:none;opacity:1}}
 .bottom-search-field{
@@ -269,6 +263,6 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
 body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expanded .bottom-search,body.player-expanded .shell-toast{display:none}
 
 @media (prefers-reduced-motion:reduce){
-  .bottom-search.is-opening,.app-brand-word{animation:none}
+  .bottom-search.is-opening{animation:none}
   .nav-item,.nav-item .ui-icon,.avatar,.switch,.switch-knob,.shell-toast{transition:none}
 }

@@ -39,6 +39,7 @@
     bottomSearch.hidden=!open;
     bottomSearch.classList.toggle('is-opening',open);
     navSearch.setAttribute('aria-expanded',open?'true':'false');
+    syncKeyboard();
     if(open){
       // Focus once the bar is visible so Android WebView opens the keyboard on the first tap.
       requestAnimationFrame(()=>{if(isSearchOpen())search.focus({preventScroll:true});});
@@ -82,6 +83,16 @@
   let realignTimers=[];
   const realignLibrary=()=>{if(isSearchOpen()&&currentView==='home')scrollLibraryIntoView(false);};
   const scheduleRealign=()=>{realignTimers.forEach(clearTimeout);realignTimers=[0,120,280,520].map(delay=>setTimeout(realignLibrary,delay));};
+  // iOS Safari leaves fixed elements behind the keyboard; lift the search bar by the covered height.
+  const vv=window.visualViewport;
+  function syncKeyboard(){
+    if(!vv||!isSearchOpen()){document.documentElement.style.removeProperty('--kb');bottomSearch.classList.remove('kb-open');return;}
+    const covered=Math.max(0,Math.round(window.innerHeight-vv.height-vv.offsetTop));
+    document.documentElement.style.setProperty('--kb',covered+'px');
+    bottomSearch.classList.toggle('kb-open',covered>80);
+  }
+  if(vv){vv.addEventListener('resize',syncKeyboard);vv.addEventListener('scroll',syncKeyboard);}
+  search.addEventListener('blur',()=>setTimeout(syncKeyboard,50));
   search.addEventListener('focus',scheduleRealign);
   if(window.visualViewport)window.visualViewport.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
   else window.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
