@@ -2,10 +2,9 @@
 declare(strict_types=1);
 
 /**
- * Listener accounts. Identity lives in Firebase Authentication (Google sign-in);
- * RIVUNE's own database keeps only the Firebase user ID and per-device session
- * records (a SHA-256 hash of a random token, never the raw token), as described
- * in the privacy policy. Name, email and photo are NOT copied into MySQL.
+ * Listener accounts. Firebase Authentication remains the identity provider.
+ * RIVUNE stores the Firebase UID, basic profile fields (name, email and photo URL)
+ * for profile restoration, and per-device session hashes (never raw tokens).
  */
 
 const RIVUNE_USER_COOKIE = 'rivune_session';
@@ -25,10 +24,25 @@ function rivune_users_ensure(PDO $pdo): void {
   $pdo->exec("CREATE TABLE IF NOT EXISTS users (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     firebase_uid VARCHAR(128) NOT NULL,
+    display_name VARCHAR(120) NOT NULL DEFAULT '',
+    email VARCHAR(200) NOT NULL DEFAULT '',
+    photo_url VARCHAR(600) NOT NULL DEFAULT '',
     created_at BIGINT UNSIGNED NOT NULL,
     last_login_at BIGINT UNSIGNED NOT NULL,
     UNIQUE KEY uniq_users_firebase_uid (firebase_uid)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  // Upgrade existing installations without dropping or rebuilding account data.
+  foreach ([
+    'display_name' => "VARCHAR(120) NOT NULL DEFAULT ''",
+    'email' => "VARCHAR(200) NOT NULL DEFAULT ''",
+    'photo_url' => "VARCHAR(600) NOT NULL DEFAULT ''"
+  ] as $column => $definition) {
+    $check = $pdo->query("SHOW COLUMNS FROM users LIKE " . $pdo->quote($column));
+    if (!$check || !$check->fetch(PDO::FETCH_ASSOC)) {
+      $pdo->exec("ALTER TABLE users ADD COLUMN " . $column . " " . $definition);
+    }
+  }
+
   $pdo->exec("CREATE TABLE IF NOT EXISTS user_sessions (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
@@ -131,12 +145,28 @@ function rivune_users_set_cookie(string $value, int $expires): void {
   setcookie(RIVUNE_USER_COOKIE, $value, ['expires' => $expires, 'path' => '/', 'secure' => rivune_users_https(), 'httponly' => true, 'samesite' => 'Lax']);
 }
 
-/** Create the account for a Firebase user if needed; returns the local user id. */
-function rivune_user_upsert(PDO $pdo, string $firebaseUid): int {
+/** Create/update a Firebase account and its restorable public profile. */
+function rivune_user_upsert(PDO $pdo, string $firebaseUid, array $profile = []): int {
   rivune_users_ensure($pdo);
+  $clean = static function ($value, int $max): string {
+    if (!is_string($value)) return '';
+    $value = trim(preg_replace('/[\\x00-\\x1F\\x7F]/u', '', $value) ?? '');
+    return function_exists('mb_substr') ? mb_substr($value, 0, $max, 'UTF-8') : substr($value, 0, $max);
+  };
+  $name = $clean($profile['name'] ?? '', 120);
+  $email = $clean($profile['email'] ?? '', 200);
+  $photo = $clean($profile['photoURL'] ?? ($profile['picture'] ?? ''), 600);
+  // Only retain secure image URLs from the verified Firebase token.
+  if ($photo !== '' && (parse_url($photo, PHP_URL_SCHEME) !== 'https' || !filter_var($photo, FILTER_VALIDATE_URL))) $photo = '';
+
   $now = time();
-  $pdo->prepare("INSERT INTO users (firebase_uid, created_at, last_login_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE last_login_at = VALUES(last_login_at)")
-      ->execute([$firebaseUid, $now, $now]);
+  $pdo->prepare("INSERT INTO users (firebase_uid, display_name, email, photo_url, created_at, last_login_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE last_login_at = VALUES(last_login_at),
+        display_name = IF(VALUES(display_name) <> '', VALUES(display_name), display_name),
+        email = IF(VALUES(email) <> '', VALUES(email), email),
+        photo_url = IF(VALUES(photo_url) <> '', VALUES(photo_url), photo_url)")
+      ->execute([$firebaseUid, $name, $email, $photo, $now, $now]);
   $find = $pdo->prepare("SELECT id FROM users WHERE firebase_uid = ? LIMIT 1");
   $find->execute([$firebaseUid]);
   $userId = (int)$find->fetchColumn();
@@ -160,8 +190,8 @@ function rivune_user_start_session(PDO $pdo, int $userId): void {
 }
 
 /** Create or update the account for a Firebase user and start a session on this device. */
-function rivune_user_login(PDO $pdo, string $firebaseUid): int {
-  $userId = rivune_user_upsert($pdo, $firebaseUid);
+function rivune_user_login(PDO $pdo, string $firebaseUid, array $profile = []): int {
+  $userId = rivune_user_upsert($pdo, $firebaseUid, $profile);
   rivune_user_start_session($pdo, $userId);
   return $userId;
 }
@@ -232,10 +262,17 @@ function rivune_current_user(PDO $pdo): ?array {
   if (!is_string($token) || !preg_match('/^[0-9a-f]{64}$/', $token)) return null;
   try {
     rivune_users_ensure($pdo);
-    $stmt = $pdo->prepare("SELECT u.id FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? LIMIT 1");
+    $stmt = $pdo->prepare("SELECT u.id, u.display_name, u.email, u.photo_url
+      FROM user_sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? LIMIT 1");
     $stmt->execute([hash('sha256', $token), time()]);
-    $id = $stmt->fetchColumn();
-    return $id === false ? null : ['id' => (int)$id];
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
+    return !$user ? null : [
+      'id' => (int)$user['id'],
+      'name' => (string)$user['display_name'],
+      'email' => (string)$user['email'],
+      'photoURL' => (string)$user['photo_url']
+    ];
   } catch (Throwable $e) { return null; }
 }
 
