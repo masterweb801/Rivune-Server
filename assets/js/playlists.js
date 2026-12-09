@@ -212,6 +212,9 @@
     const tools=el('div','playlist-detail-tools');
     const play=el('button','primary','▶  Play playlist');play.type='button';play.disabled=!activeTracks.length;
     play.addEventListener('click',()=>{if(window.RivuneApp?.playTracks)window.RivuneApp.playTracks(activeTracks);else notify('Player is not ready yet.');});
+    const random=el('button','secondary','⤨  Random');random.type='button';random.disabled=!activeTracks.length;
+    random.setAttribute('aria-label','Play a random song with shuffle enabled');
+    random.addEventListener('click',()=>{if(window.RivuneApp?.randomTracks)window.RivuneApp.randomTracks(activeTracks);else notify('Player is not ready yet.');});
     const rename=el('button','secondary','Rename');rename.type='button';
     rename.addEventListener('click',()=>askName('Rename playlist',playlist.name,async name=>{
       const previous=playlist.name;playlist.name=name;const cached=cachedDetail(playlist.id);if(cached)cached.playlist.name=name;
@@ -228,7 +231,7 @@
       try{await scheduleSync(()=>request('',{action:'delete',playlist_id:playlist.id}));}
       catch(error){playlists=oldPlaylists;if(oldDetail)details[String(playlist.id)]=oldDetail;writeCache();renderPlaylistList();notify(error.message);}
     });
-    tools.append(play,rename,remove);root.append(tools);
+    tools.append(play,random,rename,remove);root.append(tools);
     if(!activeTracks.length){const empty=el('div','empty-state playlist-empty');empty.append(el('strong','','This playlist is empty'),el('p','','Return to the music library and tap the ＋ button on a song to add it here.'));root.append(empty);return;}
     const list=el('div','playlist-track-list');
     activeTracks.forEach((track,index)=>{

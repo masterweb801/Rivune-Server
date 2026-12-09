@@ -111,6 +111,7 @@
     if(target==='home'&&currentView==='home'){window.scrollTo({top:0,behavior:'smooth'});return;}
     if(target==='library'&&!auth.requireLogin('Log in to use your playlists and favourites.'))return;
     showView(target);
+    if(target==='library')selectLibraryTab('playlists');
   }));
   // Library tabs: favourites | playlists | uploads.
   function selectLibraryTab(name){
@@ -647,6 +648,16 @@ const add=document.createElement('span');
       if(playbackMode==='shuffle')playbackMode='loop-all';
       shuffled=false;current=-1;
       playTrack(items[safeIndex],items);
+      return true;
+    },
+    randomTracks:(items)=>{
+      if(!Array.isArray(items)||!items.length)return false;
+      const start=Math.floor(Math.random()*items.length);
+      playlistQueue=items.slice();
+      playbackMode='loop-one';
+      shuffled=false;current=-1;
+      playTrack(items[start],items);
+      cyclePlaybackMode();
       return true;
     }
   };
