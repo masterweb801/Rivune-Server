@@ -437,3 +437,18 @@ body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expan
 .upload-remove{flex:none;min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .upload-remove.is-armed{border-color:#e5484d;color:#e5484d}
 .upload-remove:focus-visible,.rights-check input:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+
+
+/* Sign out stays at the end of Settings and is visible only for signed-in users. */
+.signed-in-actions{margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}
+.sign-out-button{
+  width:100%;min-height:50px;display:flex;align-items:center;justify-content:center;gap:10px;
+  padding:0 18px;border:1px solid #dc3545;border-radius:14px;
+  background:#dc3545;color:#fff;font:inherit;font-size:14px;font-weight:750;
+  cursor:pointer;-webkit-appearance:none;appearance:none;
+  transition:background .15s ease,border-color .15s ease,transform .12s ease;
+}
+.sign-out-button:hover,.sign-out-button:focus-visible{background:#c82333;border-color:#c82333}
+.sign-out-button:focus-visible{outline:2px solid #dc3545;outline-offset:3px}
+.sign-out-button:active{transform:scale(.99)}
+.sign-out-button .ui-icon{flex:none}
