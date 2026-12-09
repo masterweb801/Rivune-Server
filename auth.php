@@ -19,14 +19,8 @@ $action = (string)($_GET['action'] ?? 'me');
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 
 if ($isPost) {
-  // A custom header forces a CORS preflight, and the Origin must be this site.
-  if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'rivune') auth_reply(['ok' => false, 'error' => 'Bad request.'], 400);
-  $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-  if ($origin !== '') {
-    $originHost = parse_url($origin, PHP_URL_HOST);
-    $host = preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? ''));
-    if (!is_string($originHost) || strcasecmp($originHost, $host) !== 0) auth_reply(['ok' => false, 'error' => 'Bad request.'], 403);
-  }
+  $originError = rivune_same_origin_post_error();
+  if ($originError !== null) auth_reply(['ok' => false, 'error' => $originError], 400);
 }
 
 try {

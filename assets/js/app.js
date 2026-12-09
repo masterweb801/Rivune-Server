@@ -104,13 +104,20 @@
     if(target==='library'&&!auth.requireLogin('Log in to use your playlists and favourites.'))return;
     showView(target);
   }));
-  // Library tabs: favourites | playlists.
-  document.querySelectorAll('.seg[data-lib]').forEach(tab=>tab.addEventListener('click',()=>{
+  // Library tabs: favourites | playlists | uploads.
+  function selectLibraryTab(name){
     document.querySelectorAll('.seg[data-lib]').forEach(other=>{
-      const on=other===tab;other.classList.toggle('is-active',on);other.setAttribute('aria-selected',on?'true':'false');
+      const on=other.dataset.lib===name;other.classList.toggle('is-active',on);other.setAttribute('aria-selected',on?'true':'false');
     });
-    document.querySelectorAll('[data-lib-panel]').forEach(panel=>{panel.hidden=panel.dataset.libPanel!==tab.dataset.lib;});
-  }));
+    document.querySelectorAll('[data-lib-panel]').forEach(panel=>{panel.hidden=panel.dataset.libPanel!==name;});
+    document.dispatchEvent(new CustomEvent('rivune:library-tab',{detail:name}));
+  }
+  function openLibraryTab(name){
+    if(!auth.user)return;
+    showView('library');
+    selectLibraryTab(name);
+  }
+  document.querySelectorAll('.seg[data-lib]').forEach(tab=>tab.addEventListener('click',()=>selectLibraryTab(tab.dataset.lib)));
   document.getElementById('new-playlist').addEventListener('click',()=>{if(auth.requireLogin('Log in to create playlists.'))shellToast('Creating playlists is coming soon.');});
 
   // Short notices above the dock.
@@ -150,9 +157,9 @@
       ?(user.email||'Signed in')
       :'You\u2019re listening as a guest. Log in or sign up to upload your own music and unlock more.';
     document.getElementById('upload-sub').textContent=user
-      ?'Add MP3 files to your own library.'
-      :'Log in to add your own songs to your personal library.';
-    document.getElementById('upload-btn').textContent=user?'Upload MP3':'Log in to upload';
+      ?'Add MP3 files to the library and manage your uploads.'
+      :'Log in to upload your own songs to the library.';
+    document.getElementById('upload-btn').textContent=user?'Manage uploads':'Log in to upload';
     document.getElementById('auth-actions').hidden=!!user;
     document.getElementById('signed-in-actions').hidden=!user;
     accountAvatar.replaceChildren(avatarContent(user,64,defaultAvatars[0]));
@@ -196,8 +203,8 @@
   auth.notify=shellToast;
   window.RivuneAuth=auth;
   document.getElementById('upload-btn').addEventListener('click',()=>{
-    if(!auth.requireLogin('Log in with Google to upload your own music.'))return;
-    shellToast('Uploading your own music is coming soon.');
+    if(!auth.requireLogin('Log in to upload your own music.'))return;
+    openLibraryTab('uploads');
   });
   document.querySelectorAll('.auth-btn[data-provider]').forEach(button=>button.addEventListener('click',()=>{
     const provider=button.dataset.provider;
@@ -605,6 +612,7 @@
   window.RivuneApp={
     isNative:()=>nativeMode,
     refreshLibrary,
+    openLibraryTab,
     requestNativeRefresh,
     requestSoftReload,
     canSoftReload:()=>nativeMode&&nativeCapabilities.has('softReload')

@@ -259,7 +259,7 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
 /* ── Library view: favourites + playlists ─────────────────────────────── */
 .library-view{max-width:680px;margin:0 auto;padding:24px 20px 8px;width:100%}
 .library-view .section-head{margin-bottom:16px}
-.segmented{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:999px;background:var(--surface);border:1px solid var(--line);margin-bottom:18px}
+.segmented{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:999px;background:var(--surface);border:1px solid var(--line);margin-bottom:18px}
 .seg{min-height:40px;border:0;border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:background .18s ease,color .18s ease}
 .seg.is-active{background:var(--accent2);color:#fff}
 .seg:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
@@ -401,3 +401,29 @@ body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expan
   .nav-item,.nav-item .ui-icon,.avatar,.switch,.switch-knob,.shell-toast,.np-art{transition:none}
   .np.open{animation:none}
 }
+
+/* ── Uploads ──────────────────────────────────────────────────────────── */
+.rights-check{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px;padding:14px 16px;border-radius:var(--radius-lg,22px);background:var(--surface);border:1px solid var(--line);font-size:13.5px;line-height:1.5;color:var(--muted);cursor:pointer}
+.rights-check input{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:var(--accent2)}
+.new-playlist.is-disabled{opacity:.55}
+.upload-status{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:8px}
+.upload-status:empty{display:none}
+.upload-item{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:12px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--line);font-size:13px}
+.upload-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--text)}
+.upload-note{color:var(--muted);text-align:right}
+.upload-bar{grid-column:1/-1;height:4px;border-radius:999px;background:color-mix(in srgb,var(--text) 12%,transparent);overflow:hidden}
+.upload-bar i{display:block;height:100%;width:0;border-radius:inherit;background:var(--accent);transition:width .2s ease}
+.upload-item.is-done .upload-note{color:var(--accent2)}
+.upload-item.is-failed .upload-note{color:#e5484d}
+.upload-item.is-failed .upload-bar i{background:#e5484d}
+.upload-list{display:flex;flex-direction:column}
+.upload-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.upload-row:last-child{border-bottom:0}
+.upload-art{flex:none;width:46px;height:46px;border-radius:12px;overflow:hidden;display:grid;place-items:center;background:var(--raised);color:var(--accent);font-size:20px}
+.upload-art img{width:100%;height:100%;object-fit:cover}
+.upload-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.upload-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.upload-copy span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px}
+.upload-remove{flex:none;min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.upload-remove.is-armed{border-color:#e5484d;color:#e5484d}
+.upload-remove:focus-visible,.rights-check input:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}

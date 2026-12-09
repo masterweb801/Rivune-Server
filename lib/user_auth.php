@@ -120,8 +120,8 @@ function rivune_verify_firebase_token(string $jwt, ?array $certs = null, ?string
   if (!isset($claims['exp'], $claims['iat']) || !is_int($claims['exp']) || !is_int($claims['iat'])) return null;
   if ($claims['exp'] < $now - $leeway || $claims['iat'] > $now + $leeway) return null;
   if (isset($claims['auth_time']) && is_int($claims['auth_time']) && $claims['auth_time'] > $now + $leeway) return null;
-  // Only Google sign-in is offered for now.
-  if (($claims['firebase']['sign_in_provider'] ?? '') !== 'google.com') return null;
+  // Google and Facebook sign-in are offered.
+  if (!in_array($claims['firebase']['sign_in_provider'] ?? '', ['google.com', 'facebook.com'], true)) return null;
   return $claims;
 }
 
@@ -174,4 +174,20 @@ function rivune_current_user(PDO $pdo): ?array {
     $id = $stmt->fetchColumn();
     return $id === false ? null : ['id' => (int)$id];
   } catch (Throwable $e) { return null; }
+}
+
+/**
+ * Guard for state-changing JSON/multipart requests from the page: a custom header
+ * (forces a CORS preflight) and, when the browser sends one, a same-site Origin.
+ * Returns an error message, or null when the request is acceptable.
+ */
+function rivune_same_origin_post_error(): ?string {
+  if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'rivune') return 'Bad request.';
+  $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+  if ($origin !== '') {
+    $originHost = parse_url($origin, PHP_URL_HOST);
+    $host = preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? ''));
+    if (!is_string($originHost) || strcasecmp($originHost, $host) !== 0) return 'Bad request.';
+  }
+  return null;
 }
