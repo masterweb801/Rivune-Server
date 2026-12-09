@@ -144,5 +144,6 @@
   -webkit-appearance:none;appearance:none;
 }
 .playlist-track-favorite svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.playlist-track-favorite svg{transform:translateY(1px)}
 .playlist-track-favorite.is-favorite{color:#e45c75}
 .playlist-track-favorite.is-favorite svg{fill:color-mix(in srgb,#e45c75 18%,transparent)}
