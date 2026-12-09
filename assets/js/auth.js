@@ -60,6 +60,8 @@
 
   // Make sure the server has a session for this Firebase user.
   let explicitSignIn = false;
+  let explicitSignOut = false;
+  let authStateRevision = 0;
   async function establishSession(user) {
     if (!explicitSignIn) {
       const me = await api('me');
@@ -70,19 +72,51 @@
   }
 
   async function onUserChanged(user) {
+    const revision = ++authStateRevision;
+
     if (!user) {
-      if (readHint()) { clearHint(); try { await api('logout', {}); } catch (e) {} }
-      auth.setUser(null);
+      // Firebase client state can be unavailable after a reload (notably in mobile browsers).
+      // The RIVUNE server cookie is independent, so never revoke it just because Firebase
+      // reports null. Confirm the server session before clearing the cached profile.
+      if (explicitSignOut) {
+        auth.setUser(null);
+        return;
+      }
+
+      const remembered = readHint();
+      let me;
+      try {
+        me = await api('me');
+      } catch (error) {
+        // A temporary network/API failure is not proof that the server session expired.
+        if (revision === authStateRevision && remembered) auth.setUser(remembered);
+        return;
+      }
+
+      // Ignore an older null-state check if Firebase has since reported a signed-in user.
+      if (revision !== authStateRevision) return;
+
+      if (me.loggedIn) {
+        auth.setUser(remembered || { name: '', email: '', photoURL: '' });
+      } else {
+        clearHint();
+        auth.setUser(null);
+      }
       return;
     }
+
+    explicitSignOut = false;
     try {
       await establishSession(user);
+      if (revision !== authStateRevision) return;
       const profile = profileOf(user);
       writeHint(profile);
       auth.setUser(profile);
     } catch (error) {
+      if (revision !== authStateRevision) return;
       clearHint();
       try { await firebaseAuth.signOut(); } catch (e) {}
+      if (revision !== authStateRevision) return;
       auth.setUser(null);
       if (auth.notify) auth.notify(error.userMessage || 'Couldn’t finish signing in. Try again.');
     }
@@ -129,10 +163,12 @@
   };
 
   auth.signOut = async () => {
+    explicitSignOut = true;
     clearHint();
     try { await api('logout', {}); } catch (e) {}
     if (firebaseAuth) { try { await firebaseAuth.signOut(); } catch (e) {} }
     else if (window.firebase && window.firebase.apps && window.firebase.apps.length) { try { await window.firebase.auth().signOut(); } catch (e) {} }
+    auth.setUser(null);
   };
 
   // Inside the Android app Google sign-in cannot open in the WebView. The app signs in through the
