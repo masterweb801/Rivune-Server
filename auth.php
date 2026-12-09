@@ -43,7 +43,16 @@ if ($action === 'redeem' && !$isPost) {
 try {
   if ($action === 'me' && !$isPost) {
     $user = rivune_current_user($pdo);
-    auth_reply(['ok' => true, 'loggedIn' => $user !== null, 'accountId' => $user !== null ? (string)$user['id'] : null]);
+    auth_reply([
+      'ok' => true,
+      'loggedIn' => $user !== null,
+      'accountId' => $user !== null ? (string)$user['id'] : null,
+      'profile' => $user !== null ? [
+        'name' => (string)($user['name'] ?? ''),
+        'email' => (string)($user['email'] ?? ''),
+        'photoURL' => (string)($user['photoURL'] ?? '')
+      ] : null
+    ]);
   }
   if ($action === 'login' && $isPost) {
     $input = json_decode((string)file_get_contents('php://input', false, null, 0, 8192), true);
@@ -53,7 +62,11 @@ try {
     if (!$certs) auth_reply(['ok' => false, 'error' => 'Sign-in is temporarily unavailable. Try again shortly.'], 503);
     $claims = rivune_verify_firebase_token($token, $certs);
     if ($claims === null) auth_reply(['ok' => false, 'error' => 'Your sign-in could not be verified. Try again.'], 401);
-    rivune_user_login($pdo, (string)$claims['sub']);
+    rivune_user_login($pdo, (string)$claims['sub'], [
+      'name' => (string)($claims['name'] ?? ''),
+      'email' => (string)($claims['email'] ?? ''),
+      'photoURL' => (string)($claims['picture'] ?? '')
+    ]);
     auth_reply(['ok' => true, 'loggedIn' => true]);
   }
   if ($action === 'handoff' && $isPost) {
@@ -66,7 +79,11 @@ try {
     if (!$certs) auth_reply(['ok' => false, 'error' => 'Sign-in is temporarily unavailable. Try again shortly.'], 503);
     $claims = rivune_verify_firebase_token($token, $certs);
     if ($claims === null) auth_reply(['ok' => false, 'error' => 'Your sign-in could not be verified. Try again.'], 401);
-    $userId = rivune_user_upsert($pdo, (string)$claims['sub']);
+    $userId = rivune_user_upsert($pdo, (string)$claims['sub'], [
+      'name' => (string)($claims['name'] ?? ''),
+      'email' => (string)($claims['email'] ?? ''),
+      'photoURL' => (string)($claims['picture'] ?? '')
+    ]);
     auth_reply(['ok' => true, 'code' => rivune_handoff_create($pdo, $userId, (string)$nonce)]);
   }
   if ($action === 'logout' && $isPost) {
