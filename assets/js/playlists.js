@@ -414,6 +414,17 @@
     if(closeDialog)notify('Playlist created and song added.');
     else notify('Added to '+playlist.name+'.');
   }
+  // The shell asks this before leaving the Playlists tab or navigating Home.
+  // A playlist detail is a nested page and should unwind to the playlist list first.
+  window.RivunePlaylists={
+    handleBack(){
+      if(activePlaylistId===null)return false;
+      activePlaylistId=null;
+      viewToken++;
+      renderPlaylistList();
+      return true;
+    }
+  };
   document.addEventListener('rivune:favorites-updated',()=>{if(activePlaylistId!==null){const playlist=getPlaylist(activePlaylistId);if(playlist)renderPlaylistDetail(playlist);}});
   document.addEventListener('rivune:add-track',event=>{if(event.detail?.track)openAddTrack(event.detail.track);});
   document.addEventListener('rivune:auth-changed',event=>{
