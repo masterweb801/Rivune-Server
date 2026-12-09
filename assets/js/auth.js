@@ -135,7 +135,7 @@
     else if (window.firebase && window.firebase.apps && window.firebase.apps.length) { try { await window.firebase.auth().signOut(); } catch (e) {} }
   };
 
-  // Inside the Android app Google/Facebook cannot open in the WebView. The app signs in through the
+  // Inside the Android app Google sign-in cannot open in the WebView. The app signs in through the
   // system browser and hands back a server session, so here the server session is the truth.
   const inApp = typeof window.RivuneNative !== 'undefined';
   if (inApp) {
