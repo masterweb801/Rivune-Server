@@ -24,6 +24,29 @@
     if (text !== undefined) node.textContent = text;
     return node;
   };
+  const actionButton = (kind, label, className) => {
+    const button = el('button', 'playlist-action-button ' + (className || ''));
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const paths = {
+      play: ['M8 5.5v13l10-6.5z'],
+      random: ['M16 3h5v5', 'M4 7h2.5c4.5 0 6.5 10 11 10H21', 'M17 14l4 3-4 3', 'M4 17h2.5c1.7 0 3-1.8 4.2-3.8', 'M16 3l5 5'],
+      rename: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z'],
+      delete: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v5', 'M14 11v5']
+    };
+    (paths[kind] || []).forEach(d => {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', d);
+      svg.append(path);
+    });
+    button.type = 'button';
+    button.setAttribute('aria-label', label);
+    button.setAttribute('title', label);
+    button.append(svg);
+    return button;
+  };
   const userKey = () => accountId ? CACHE_PREFIX + 'account:' + encodeURIComponent(accountId) : null;
   const resolveAccount = () => {
     if (accountRequest) return accountRequest;
@@ -210,19 +233,18 @@
     info.append(el('p','eyebrow','PLAYLIST'),el('h3','',playlist.name),el('span','',activeTracks.length+' '+(activeTracks.length===1?'song':'songs')));
     header.append(artwork,info);root.append(header);
     const tools=el('div','playlist-detail-tools');
-    const play=el('button','primary','▶  Play playlist');play.type='button';play.disabled=!activeTracks.length;
+    const play=actionButton('play','Play playlist','playlist-action-play');play.disabled=!activeTracks.length;
     play.addEventListener('click',()=>{if(window.RivuneApp?.playTracks)window.RivuneApp.playTracks(activeTracks);else notify('Player is not ready yet.');});
-    const random=el('button','secondary','⤨  Random');random.type='button';random.disabled=!activeTracks.length;
-    random.setAttribute('aria-label','Play a random song with shuffle enabled');
+    const random=actionButton('random','Play a random song with shuffle enabled','playlist-action-random');random.disabled=!activeTracks.length;
     random.addEventListener('click',()=>{if(window.RivuneApp?.randomTracks)window.RivuneApp.randomTracks(activeTracks);else notify('Player is not ready yet.');});
-    const rename=el('button','secondary','Rename');rename.type='button';
+    const rename=actionButton('rename','Rename playlist','playlist-action-rename');
     rename.addEventListener('click',()=>askName('Rename playlist',playlist.name,async name=>{
       const previous=playlist.name;playlist.name=name;const cached=cachedDetail(playlist.id);if(cached)cached.playlist.name=name;
       writeCache();renderPlaylistDetail(playlist);
       try{await scheduleSync(()=>request('',{action:'rename',playlist_id:playlist.id,name}));}
       catch(error){playlist.name=previous;if(cached)cached.playlist.name=previous;writeCache();renderPlaylistDetail(playlist);throw error;}
     }));
-    const remove=el('button','playlist-delete','Delete');remove.type='button';
+    const remove=actionButton('delete','Delete playlist','playlist-delete playlist-action-delete');
     remove.addEventListener('click',async()=>{
       if(!window.confirm('Delete "'+playlist.name+'" and remove its songs from this playlist?'))return;
       const oldPlaylists=playlists.slice();const oldDetail=details[String(playlist.id)];

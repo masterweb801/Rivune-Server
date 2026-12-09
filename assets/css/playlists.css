@@ -113,3 +113,25 @@
   .playlist-list-actions{gap:7px;flex-wrap:wrap}
   .playlist-sync-status{font-size:9px}
 }
+
+/* Compact icon-only playlist actions */
+.playlist-detail-tools .playlist-action-button{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:42px;height:42px;min-width:42px;min-height:42px;
+  padding:0;border:1px solid var(--line);border-radius:13px;
+  background:var(--surface);color:var(--text);cursor:pointer;
+  -webkit-appearance:none;appearance:none;
+}
+.playlist-detail-tools .playlist-action-button svg{
+  display:block;width:19px;height:19px;fill:none;stroke:currentColor;
+  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+}
+.playlist-detail-tools .playlist-action-play svg{fill:currentColor;stroke:none}
+.playlist-detail-tools .playlist-action-button:hover,
+.playlist-detail-tools .playlist-action-button:focus-visible{
+  border-color:var(--accent2);color:var(--accent2);outline:none;
+}
+.playlist-detail-tools .playlist-action-button:disabled{opacity:.4;cursor:default}
+.playlist-detail-tools .playlist-action-delete{color:#e45c65;border-color:color-mix(in srgb,#e45c65 35%,var(--line))}
+.playlist-detail-tools .playlist-action-delete:hover,
+.playlist-detail-tools .playlist-action-delete:focus-visible{color:#e45c65;border-color:#e45c65}
