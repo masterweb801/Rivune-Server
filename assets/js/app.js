@@ -1345,7 +1345,7 @@ const add=document.createElement('span');
     searchDirty=true;
     searchQuery=search.value.trim();
     clearTimeout(searchTimer);
-    searchTimer=setTimeout(()=>fetchPage({reset:true}),300);
+    searchTimer=setTimeout(()=>fetchPage({reset:true}),350);
   }
   // Android WebView keyboards can report committed text through different
   // event sequences (especially IME composition and the search action).
