@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib/bootstrap.php';
 require __DIR__ . '/lib/user_auth.php';
 require_once __DIR__ . '/lib/artwork_public.php';
+require_once __DIR__ . '/lib/rate_limit.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, private, max-age=0');
@@ -96,6 +97,8 @@ try {
   if ($method !== 'POST') playlist_reply(['ok'=>false,'error'=>'Unknown request.'], 404);
   $originError = rivune_same_origin_post_error();
   if ($originError !== null) playlist_reply(['ok'=>false,'error'=>$originError], 400);
+  $limitState = rivune_rate_limit($pdo, 'playlist-write', 60, 60, 'user:' . $userId);
+  if (!$limitState['allowed']) rivune_rate_limit_reject($limitState, 'Playlist changes are happening too quickly. Please wait a moment.');
   $input = json_decode((string)file_get_contents('php://input', false, null, 0, 16384), true);
   if (!is_array($input)) playlist_reply(['ok'=>false,'error'=>'Invalid request.'], 400);
   $action = (string)($input['action'] ?? '');
