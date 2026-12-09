@@ -56,6 +56,7 @@
     return button;
   };
   const userKey = () => accountId ? CACHE_PREFIX + 'account:' + encodeURIComponent(accountId) : null;
+  const sameData = (a,b) => { try { return JSON.stringify(a) === JSON.stringify(b); } catch (_) { return false; } };
   const resolveAccount = () => {
     if (accountRequest) return accountRequest;
     const epoch = accountEpoch;
@@ -298,10 +299,10 @@
         const data=await request('list');
         // Keep optimistic rows created after this refresh started.
         const pending=playlists.filter(item=>item.pending);
-        playlists=data.playlists||[];
-        pending.forEach(item=>{if(!playlists.some(p=>String(p.id)===String(item.id)))playlists.unshift(item);});
-        listLoaded=true;writeCache();
-        if(activePlaylistId===null)renderPlaylistList();
+        const fresh=(data.playlists||[]).slice();
+        pending.forEach(item=>{if(!fresh.some(p=>String(p.id)===String(item.id)))fresh.unshift(item);});
+        const changed=!sameData(playlists,fresh);
+        if(changed){playlists=fresh;listLoaded=true;writeCache();if(activePlaylistId===null)renderPlaylistList();}else{listLoaded=true;writeCache();}
       }catch(error){
         if(!listLoaded){root.replaceChildren();const empty=el('div','empty-state');empty.append(el('strong','',error.message),el('p','','Your cached playlists will remain available when the connection returns.'));const retry=el('button','secondary','Retry');retry.type='button';retry.addEventListener('click',refreshListInBackground);empty.append(retry);root.append(empty);}
       }finally{listRequest=null;}
@@ -348,10 +349,10 @@
       const payload=await response.json();
       if(!response.ok||!payload.ok)throw new Error(payload.error||'Could not open playlist.');
       if(token!==viewToken)return;
-      activeTracks=payload.tracks||[];
+      const freshTracks=payload.tracks||[];
       const playlist=payload.playlist||summary;
-      setDetail(id,playlist,activeTracks);
-      renderPlaylistDetail(playlist);
+      const changed=!cached||!sameData(activeTracks,freshTracks)||!sameData(cached.playlist,playlist);
+      if(changed){activeTracks=freshTracks;setDetail(id,playlist,activeTracks);renderPlaylistDetail(playlist);writeCache();}
     }catch(error){
       if(token!==viewToken)return;
       if(cached){notify('Showing saved playlist. Could not sync: '+error.message);return;}
