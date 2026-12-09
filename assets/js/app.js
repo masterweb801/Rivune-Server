@@ -183,7 +183,12 @@
     const user=auth.user;
     const fullName=user&&(user.name||'').trim();
     document.getElementById('home-greeting').textContent=part;
-    document.getElementById('home-title').textContent=fullName?'Welcome back, '+fullName:'What are we listening to?';
+    const title=document.getElementById('home-title');
+    if(fullName){
+      title.replaceChildren(document.createTextNode('Welcome back,'),document.createElement('br'),document.createTextNode(fullName));
+    }else{
+      title.textContent='What are we listening to?';
+    }
   }
   // About: the copyright year follows the clock.
   function renderAbout(){
