@@ -96,23 +96,18 @@
     if (code === 'auth/unauthorized-domain') return fail('This address isn\u2019t approved for Google sign-in yet.', error);
     if (code === 'auth/network-request-failed') return fail('No connection. Check your network and try again.', error);
     if (code === 'auth/popup-blocked') return fail('Your browser blocked the sign-in window. Tap the button again.', error);
-    if (code === 'auth/account-exists-with-different-credential') return fail('That email already has an account through a different sign-in. Use the other button instead.', error);
+    if (code === 'auth/account-exists-with-different-credential') return fail('This Google account is linked to a different sign-in method. Contact support for help.', error);
     if (code === 'auth/operation-not-allowed') return fail('This sign-in isn\u2019t switched on yet.', error);
     if (error && error.userMessage) return error;
     return fail('Couldn\u2019t sign in (' + (code || 'unknown') + ').', error);
   }
-  function makeProvider(name) {
-    if (name === 'facebook') {
-      const facebook = new window.firebase.auth.FacebookAuthProvider();
-      facebook.addScope('email');
-      return facebook;
-    }
+  function makeProvider() {
     const google = new window.firebase.auth.GoogleAuthProvider();
     google.setCustomParameters({ prompt: 'select_account' });
     return google;
   }
-  function popupSignIn(fb, providerName) {
-    const googleProvider = makeProvider(providerName);
+  function popupSignIn(fb) {
+    const googleProvider = makeProvider();
     explicitSignIn = true;
     return fb.signInWithPopup(googleProvider).catch(async error => {
       explicitSignIn = false;
@@ -128,9 +123,9 @@
     });
   }
   auth.signIn = provider => {
-    if (provider !== 'google' && provider !== 'facebook') return Promise.reject(fail('That sign-in isn\u2019t available.'));
-    if (firebaseAuth) return popupSignIn(firebaseAuth, provider); // popup opens inside the tap
-    return loadFirebase().then(fb => popupSignIn(fb, provider));
+    if (provider !== 'google') return Promise.reject(fail('Only Google sign-in is available.'));
+    if (firebaseAuth) return popupSignIn(firebaseAuth); // popup opens inside the tap
+    return loadFirebase().then(fb => popupSignIn(fb));
   };
 
   auth.signOut = async () => {

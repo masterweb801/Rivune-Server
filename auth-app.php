@@ -1,14 +1,12 @@
 <?php
 declare(strict_types=1);
 // Browser step of signing in from the RIVUNE Android app. The app opens this page in the system
-// browser (where Google/Facebook sign-in works), then this page returns to the app with a one-time code.
+// browser (where Google sign-in works), then this page returns to the app with a one-time code.
 header('Cache-Control: no-store, private, max-age=0');
 header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: DENY');
-$provider = ($_GET['provider'] ?? '') === 'facebook' ? 'facebook' : 'google';
 $nonce = (string)($_GET['n'] ?? '');
 $validNonce = preg_match('/\A[0-9a-f]{32}\z/', $nonce) === 1;
-$label = $provider === 'facebook' ? 'Facebook' : 'Google';
 ?><!doctype html>
 <html lang="en">
 <head>
@@ -41,8 +39,8 @@ $label = $provider === 'facebook' ? 'Facebook' : 'Google';
   <?php if (!$validNonce): ?>
     <p class="err">This page is opened from the RIVUNE app. Go back to the app and tap log in.</p>
   <?php else: ?>
-    <p id="msg">Continue with <?= htmlspecialchars($label, ENT_QUOTES) ?> to sign in. You'll come straight back to the app.</p>
-    <button class="primary" id="go" type="button" disabled>Continue with <?= htmlspecialchars($label, ENT_QUOTES) ?></button>
+    <p id="msg">Continue with Google to sign in. You'll come straight back to the app.</p>
+    <button class="primary" id="go" type="button" disabled>Continue with Google</button>
     <a class="btn" id="open" hidden href="#">Open RIVUNE</a>
     <p class="note" id="note"></p>
   <?php endif; ?>
@@ -51,7 +49,7 @@ $label = $provider === 'facebook' ? 'Facebook' : 'Google';
 <script src="assets/js/firebase-config.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/firebase-config.js') ?>"></script>
 <script>
 (function () {
-  var provider = <?= json_encode($provider) ?>, nonce = <?= json_encode($nonce) ?>;
+  var nonce = <?= json_encode($nonce) ?>;
   var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
   var go = document.getElementById('go'), msg = document.getElementById('msg'), note = document.getElementById('note'), openLink = document.getElementById('open');
   var fb = null;
@@ -66,7 +64,7 @@ $label = $provider === 'facebook' ? 'Facebook' : 'Google';
   function friendly(code) {
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return '';
     if (code === 'auth/popup-blocked') return 'Your browser blocked the sign-in window. Tap the button again.';
-    if (code === 'auth/account-exists-with-different-credential') return 'That email already has an account through a different sign-in. Go back and use the other option.';
+    if (code === 'auth/account-exists-with-different-credential') return 'That email already has an account through a different sign-in. Use Google sign-in for the account linked to RIVUNE.';
     if (code === 'auth/operation-not-allowed') return 'This sign-in isn’t switched on yet.';
     if (code === 'auth/unauthorized-domain') return 'This address isn’t approved for sign-in yet.';
     return 'Couldn’t sign in (' + (code || 'unknown') + ').';
@@ -75,8 +73,8 @@ $label = $provider === 'facebook' ? 'Facebook' : 'Google';
 
   go.addEventListener('click', function () {
     if (!fb) return;
-    var p = provider === 'facebook' ? new firebase.auth.FacebookAuthProvider() : new firebase.auth.GoogleAuthProvider();
-    if (provider === 'facebook') p.addScope('email'); else p.setCustomParameters({ prompt: 'select_account' });
+    var p = new firebase.auth.GoogleAuthProvider();
+    p.setCustomParameters({ prompt: 'select_account' });
     go.disabled = true;
     fb.signInWithPopup(p).then(function (result) {
       var user = result.user;

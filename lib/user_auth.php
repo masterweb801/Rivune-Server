@@ -120,8 +120,8 @@ function rivune_verify_firebase_token(string $jwt, ?array $certs = null, ?string
   if (!isset($claims['exp'], $claims['iat']) || !is_int($claims['exp']) || !is_int($claims['iat'])) return null;
   if ($claims['exp'] < $now - $leeway || $claims['iat'] > $now + $leeway) return null;
   if (isset($claims['auth_time']) && is_int($claims['auth_time']) && $claims['auth_time'] > $now + $leeway) return null;
-  // Google and Facebook sign-in are offered.
-  if (!in_array($claims['firebase']['sign_in_provider'] ?? '', ['google.com', 'facebook.com'], true)) return null;
+  // Only Google sign-in is accepted for listener accounts.
+  if (($claims['firebase']['sign_in_provider'] ?? '') !== 'google.com') return null;
   return $claims;
 }
 
