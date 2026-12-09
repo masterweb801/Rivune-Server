@@ -69,6 +69,30 @@ try {
     ]);
     auth_reply(['ok' => true, 'loggedIn' => true]);
   }
+  if ($action === 'profile' && $isPost) {
+    // Refresh profile fields for an existing session without rotating its session cookie.
+    $input = json_decode((string)file_get_contents('php://input', false, null, 0, 8192), true);
+    $token = is_array($input) ? ($input['idToken'] ?? null) : null;
+    if (!is_string($token) || $token === '') auth_reply(['ok' => false, 'error' => 'Missing sign-in token.'], 400);
+    $certs = rivune_firebase_certs();
+    if (!$certs) auth_reply(['ok' => false, 'error' => 'Sign-in is temporarily unavailable. Try again shortly.'], 503);
+    $claims = rivune_verify_firebase_token($token, $certs);
+    if ($claims === null) auth_reply(['ok' => false, 'error' => 'Your sign-in could not be verified. Try again.'], 401);
+
+    $current = rivune_current_user($pdo);
+    if ($current === null) auth_reply(['ok' => false, 'error' => 'Your session has expired. Sign in again.'], 401);
+    $owner = $pdo->prepare("SELECT firebase_uid FROM users WHERE id = ? LIMIT 1");
+    $owner->execute([(int)$current['id']]);
+    if (!hash_equals((string)$owner->fetchColumn(), (string)$claims['sub'])) {
+      auth_reply(['ok' => false, 'error' => 'This account does not match the active session.'], 403);
+    }
+    rivune_user_upsert($pdo, (string)$claims['sub'], [
+      'name' => (string)($claims['name'] ?? ''),
+      'email' => (string)($claims['email'] ?? ''),
+      'photoURL' => (string)($claims['picture'] ?? '')
+    ]);
+    auth_reply(['ok' => true, 'profileUpdated' => true]);
+  }
   if ($action === 'handoff' && $isPost) {
     // Browser step of the app sign-in: verify Firebase, then hand the app a one-time code.
     $input = json_decode((string)file_get_contents('php://input', false, null, 0, 8192), true);
