@@ -11,6 +11,7 @@
   let loaded = false;
   let hasRendered = false;
   let requestInFlight = false;
+  const pendingToggles = new Set();
   let syncQueue = Promise.resolve();
   let syncCount = 0;
   const el = (tag, cls, value) => {
@@ -108,7 +109,10 @@
   async function toggle(track) {
     if(!auth.requireLogin('Sign in to save your favorite songs.'))return;
     if(!accountId&&!await resolveAccount()){notify('Please sign in again to save favourites.');return;}
-    const id=String(track.id),was=ids.has(id);
+    const id=String(track.id);
+    if(pendingToggles.has(id))return;
+    pendingToggles.add(id);
+    const was=ids.has(id);
     if(was){ids.delete(id);tracks=tracks.filter(t=>String(t.id)!==id);}
     else{ids.add(id);tracks=[{...track},...tracks.filter(t=>String(t.id)!==id)];}
     persist();publish();render();
@@ -116,7 +120,7 @@
     catch(error){
       if(was){ids.add(id);tracks.unshift(track);}else{ids.delete(id);tracks=tracks.filter(t=>String(t.id)!==id);}
       persist();publish();render();notify(error.message);
-    }
+    } finally { pendingToggles.delete(id); }
   }
   async function load() {
     if(!auth.user){root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));return;}
@@ -138,7 +142,7 @@
   document.addEventListener('rivune:toggle-favorite',event=>{if(event.detail?.track)toggle(event.detail.track);});
   document.addEventListener('rivune:library-tab',event=>{if(event.detail==='favorites'&&auth.user)load();});
   document.addEventListener('rivune:auth-changed',event=>{
-    accountEpoch++;accountRequest=null;accountId=null;tracks=[];ids=new Set();loaded=false;hasRendered=false;requestInFlight=false;
+    accountEpoch++;accountRequest=null;accountId=null;tracks=[];ids=new Set();loaded=false;hasRendered=false;requestInFlight=false;pendingToggles.clear();
     if(!event.detail){publish();root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));}
     else load();
   });
