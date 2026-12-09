@@ -16,6 +16,7 @@
   let viewToken = 0;
   let accountId = null;
   let accountRequest = null;
+  let accountEpoch = 0;
 
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -26,12 +27,14 @@
   const userKey = () => accountId ? CACHE_PREFIX + 'account:' + encodeURIComponent(accountId) : null;
   const resolveAccount = () => {
     if (accountRequest) return accountRequest;
-    accountRequest = fetch('auth.php?action=me', {
+    const epoch = accountEpoch;
+    const pending = fetch('auth.php?action=me', {
       credentials: 'same-origin',
       cache: 'no-store',
       headers: {'Accept':'application/json'}
     }).then(async response => {
       const data = await response.json();
+      if (epoch !== accountEpoch) return false;
       if (!response.ok || !data || !data.ok || !data.loggedIn || !/^[1-9][0-9]*$/.test(String(data.accountId || ''))) {
         accountId = null;
         return false;
@@ -39,10 +42,13 @@
       accountId = String(data.accountId);
       return true;
     }).catch(() => {
-      accountId = null;
+      if (epoch === accountEpoch) accountId = null;
       return false;
-    }).finally(() => { accountRequest = null; });
-    return accountRequest;
+    }).finally(() => {
+      if (accountRequest === pending) accountRequest = null;
+    });
+    accountRequest = pending;
+    return pending;
   };
   const readCache = () => {
     try {
@@ -367,7 +373,7 @@
   }
   document.addEventListener('rivune:add-track',event=>{if(event.detail?.track)openAddTrack(event.detail.track);});
   document.addEventListener('rivune:auth-changed',event=>{
-    viewToken++;accountId=null;accountRequest=null;playlists=[];details={};listLoaded=false;activeTracks=[];activePlaylistId=null;
+    viewToken++;accountEpoch++;accountId=null;accountRequest=null;playlists=[];details={};listLoaded=false;activeTracks=[];activePlaylistId=null;
     try { localStorage.removeItem(CACHE_PREFIX + 'signed-in-user'); } catch (_) {}
     if(event.detail)loadPlaylists();
     else{root.replaceChildren(el('p','muted','Sign in to create and manage your playlists.'));}
