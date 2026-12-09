@@ -147,8 +147,7 @@
     activePlaylistId=Number(id);
     root.replaceChildren(el('p','muted playlist-loading','Opening playlist…'));
     try {
-      const data=await request('get');
-      // Re-run with the requested playlist ID; the GET helper keeps action parameters explicit.
+      // Fetch the selected playlist and its ordered track metadata.
       const response=await fetch('playlists.php?action=get&id='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
       const payload=await response.json();
       if (!response.ok || !payload.ok) throw new Error((payload&&payload.error)||'Could not open playlist.');
