@@ -200,7 +200,7 @@
     providers:['google'],
     signIn:null,
     signOut:null,
-    setUser(user){auth.user=user&&typeof user==='object'?user:null;renderAccount();document.dispatchEvent(new CustomEvent('rivune:auth-changed',{detail:auth.user}));},
+    setUser(user){const next=user&&typeof user==='object'?user:null;const same=JSON.stringify(auth.user)===JSON.stringify(next);auth.user=next;if(!same){renderAccount();document.dispatchEvent(new CustomEvent('rivune:auth-changed',{detail:auth.user}));}},
     isLoggedIn(){return !!auth.user;},
     // Gate for features that need an account (e.g. uploading your own MP3 files).
     // Everyone can browse and listen as a guest; call this before a gated action.
@@ -375,7 +375,7 @@
     syncNativeTracks(nativeBridgeVersion>=2?queue:[]);
     sendNative('queueChanged',queueSnapshot(reason));
   }
-  let page=1,hasMore=false,loadingPage=false,searchTimer=null,searchQuery='',searchDirty=false,sortMode='popular',libraryTotal=0,fullLibraryLoaded=false,requestSequence=0,activeRequestController=null,activeRequestQuery='',lastFetchedQuery='',hasFetchedDefaultPage=false;
+  let page=1,hasMore=false,loadingPage=false,searchTimer=null,searchQuery='',searchDirty=false,sortMode='popular',libraryTotal=0,fullLibraryLoaded=false,requestSequence=0,activeRequestController=null,activeRequestQuery='',lastFetchedQuery='',hasFetchedDefaultPage=false,displayedQuery=null,displayedSort=null;
   // Virtual library window: keep only nearby track cards in the DOM.
   let virtualBaseTop=null,virtualStartRow=-1,virtualEndRow=-1,virtualColumns=0,virtualFrame=0;
   // Keep overlapping virtual rows alive while scrolling so their decoded artwork is not reloaded.
@@ -383,6 +383,7 @@
   // Remote shuffle keeps only small batches of track metadata in the browser.
   let remoteShuffleSeen=new Set(),remoteShuffleRequest=null,remoteShuffleStart=0,remoteShuffleCursor=0,remoteShuffleWrapped=false,remoteShuffleCycleComplete=false;
   const nativeTrackCache=new Map();
+  const sameData=(a,b)=>{try{return JSON.stringify(a)===JSON.stringify(b);}catch(_){return false;}};
 
   const SEARCH_CACHE_STORAGE_KEY='rivune.search-cache.v1';
   const SEARCH_CACHE_TTL=3*24*60*60*1000;
@@ -557,19 +558,15 @@ const add=document.createElement('span');
     const controller=new AbortController();
     activeRequestController=controller;
     loadingPage=true;$('load-more').hidden=true;
-    if(reset){page=1;hasMore=false;displayTracks=[];virtualBaseTop=null;virtualStartRow=-1;virtualEndRow=-1;virtualColumns=0;virtualRowNodes.clear();if(!searchQuery)tracks=[];skeletonRows(6);}else $('library-status').textContent='Loading more songs…';
+    if(reset){page=1;hasMore=false;const cachedSnapshot=(!nativeMode&&searchQuery)?readSearchCache(searchQuery,sortMode,1):null;if(cachedSnapshot&&Array.isArray(cachedSnapshot.tracks)){const cacheDiffers=!sameData(displayTracks,cachedSnapshot.tracks)||displayedQuery!==searchQuery||displayedSort!==sortMode;if(cacheDiffers){displayTracks=cachedSnapshot.tracks;displayedQuery=searchQuery;displayedSort=sortMode;libraryTotal=Number(cachedSnapshot.pagination?.total??displayTracks.length);hasMore=!!cachedSnapshot.pagination?.has_more;virtualBaseTop=null;virtualStartRow=-1;virtualEndRow=-1;virtualColumns=0;virtualRowNodes.clear();render();}}else if(displayedQuery!==searchQuery||displayedSort!==sortMode||!displayTracks.length){displayTracks=[];virtualBaseTop=null;virtualStartRow=-1;virtualEndRow=-1;virtualColumns=0;virtualRowNodes.clear();if(!searchQuery)tracks=[];skeletonRows(6);}}else $('library-status').textContent='Loading more songs…';
     const requestedQuery=searchQuery;
     activeRequestQuery=requestedQuery;
     try{
-      const cachedData=!nativeMode?readSearchCache(requestedQuery,sortMode,page):null;
-      let data=cachedData;
-      if(!data){
-        const params=new URLSearchParams({page:String(page),limit:'50',q:requestedQuery,sort:sortMode});
-        const response=await fetch('api.php?'+params.toString(),{headers:{Accept:'application/json'},signal:controller.signal,cache:'no-store',credentials:'same-origin'});
-        if(!response.ok)throw new Error('Library request failed (HTTP '+response.status+')');
-        data=await response.json();
-        if(requestedQuery&&!nativeMode)writeSearchCache(requestedQuery,sortMode,page,data);
-      }
+      const params=new URLSearchParams({page:String(page),limit:'50',q:requestedQuery,sort:sortMode});
+      const response=await fetch('api.php?'+params.toString(),{headers:{Accept:'application/json'},signal:controller.signal,cache:'no-store',credentials:'same-origin'});
+      if(!response.ok)throw new Error('Library request failed (HTTP '+response.status+')');
+      const data=await response.json();
+      if(requestedQuery&&!nativeMode)writeSearchCache(requestedQuery,sortMode,page,data);
       if(requestId!==requestSequence)return;
       lastFetchedQuery=requestedQuery;
       if(requestedQuery==='')hasFetchedDefaultPage=true;
@@ -577,7 +574,10 @@ const add=document.createElement('span');
       // Search and reset requests still need to render the matching page in
       // the WebView; the native playback catalogue is managed separately.
       const incoming=Array.isArray(data.tracks)?data.tracks:[];
-      if(reset)displayTracks=incoming;else{const knownDisplay=new Set(displayTracks.map(t=>String(t.id)));displayTracks.push(...incoming.filter(t=>!knownDisplay.has(String(t.id))));}
+      const previousPage=reset?displayTracks:[];
+      const incomingTotal=Number(data.pagination?.total??incoming.length);
+      const viewChanged=!sameData(previousPage,incoming)||displayedQuery!==requestedQuery||displayedSort!==sortMode||libraryTotal!==incomingTotal;
+      if(reset){displayTracks=incoming;displayedQuery=requestedQuery;displayedSort=sortMode;}else{const knownDisplay=new Set(displayTracks.map(t=>String(t.id)));displayTracks.push(...incoming.filter(t=>!knownDisplay.has(String(t.id))));}
       if(!searchQuery){
         if(reset)tracks=incoming;else{const known=new Set(tracks.map(t=>String(t.id)));tracks.push(...incoming.filter(t=>!known.has(String(t.id))));}
         // A shuffle queue is built from shuffle batches only; library pages must not leak into it.
@@ -588,7 +588,7 @@ const add=document.createElement('span');
           if(activeId!==null)current=queue.findIndex(t=>String(t.id)===activeId);
         }
       }
-      libraryTotal=Number(data.pagination?.total??displayTracks.length);hasMore=!!data.pagination?.has_more;page+=1;fullLibraryLoaded=!hasMore&&!searchQuery;render();
+      libraryTotal=Number(data.pagination?.total??displayTracks.length);hasMore=!!data.pagination?.has_more;page+=1;fullLibraryLoaded=!hasMore&&!searchQuery;if(viewChanged||!reset)render();
       $('library-status').textContent=hasMore?'Scroll to load more songs.':(libraryTotal+' songs loaded');$('load-more').hidden=!hasMore;
       if(nativeMode){syncNativeTracks(nativeBridgeVersion>=2?incoming:tracks);publishQueue('library');}
     }catch(error){
@@ -624,7 +624,10 @@ const add=document.createElement('span');
       // The user searched, sorted or scrolled for more while we were waiting: drop this result.
       if(requestedQuery!==searchQuery||requestedSort!==sortMode||loadingPage)return false;
       const incoming=Array.isArray(data.tracks)?data.tracks:[];
-      displayTracks=incoming;
+      const incomingTotal=Number(data.pagination?.total??incoming.length);
+      const changed=!sameData(displayTracks,incoming)||libraryTotal!==incomingTotal||displayedQuery!==requestedQuery||displayedSort!==requestedSort;
+      if(!changed){hasMore=!!data.pagination?.has_more;page=2;fullLibraryLoaded=!hasMore&&!searchQuery;$('library-status').textContent=hasMore?'Scroll to load more songs.':(libraryTotal+' songs loaded');$('load-more').hidden=!hasMore;return true;}
+      displayTracks=incoming;displayedQuery=requestedQuery;displayedSort=requestedSort;
       virtualBaseTop=null;virtualStartRow=-1;virtualEndRow=-1;virtualColumns=0;
       if(!searchQuery){
         tracks=incoming;
