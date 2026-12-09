@@ -90,7 +90,7 @@
   function blocked(target){
     if(!window.RivuneApp||!window.RivuneApp.isNative())return true;
     var body=document.body;
-    if(body.classList.contains('player-expanded')||body.classList.contains('search-open')||body.classList.contains('view-settings'))return true;
+    if(body.classList.contains('player-expanded')||body.classList.contains('search-open')||(body.dataset.view&&body.dataset.view!=='home'))return true;
     if(target&&target.closest&&target.closest('input,select,textarea,#expanded-player,.player,.bottom-nav,.bottom-search,[data-no-pull]'))return true;
     return false;
   }

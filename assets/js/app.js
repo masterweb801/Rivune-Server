@@ -1,14 +1,16 @@
 (() => {
   const audio=document.getElementById('audio'), list=document.getElementById('tracks');
   const search=document.getElementById('search');
-  // App shell: a sticky top bar, bottom navigation (Home / Search / Settings) and a
-  // search bar that expands over the navigation. Home is the library; Settings holds
-  // the account (Google / Facebook sign-in, wired up later) and the theme switch.
+  // App shell: a sticky top bar (brand + account avatar), bottom navigation
+  // (Home / Search / Playlists) and a search bar that expands over the navigation.
+  // Home is the music library; Playlists (favourites + custom playlists) needs a login;
+  // the account/settings view opens from the avatar at the top right.
   const bottomSearch=document.getElementById('bottom-search');
   const searchClose=document.getElementById('search-close');
   const navSearch=document.getElementById('nav-search');
-  const navViewButtons=[...document.querySelectorAll('.nav-item[data-view]')];
+  const navViewButtons=[...document.querySelectorAll('[data-view]')];
   const settingsView=document.getElementById('settings-view');
+  const libraryView=document.getElementById('library-view');
   let currentView='home';
   function clearSearchOnClose(){
     clearTimeout(searchTimer);
@@ -44,11 +46,15 @@
     }else{search.blur();}
   }
   function showView(view){
-    if(view!=='settings')view='home';
+    if(view!=='settings'&&view!=='library')view='home';
+    if(view==='library'&&!auth.user)view='home'; // playlists are for signed-in users only
     if(view!=='home'&&isSearchOpen())setSearchOpen(false);
     currentView=view;
+    document.body.dataset.view=view;
     document.body.classList.toggle('view-settings',view==='settings');
+    document.body.classList.toggle('view-library',view==='library');
     settingsView.hidden=view!=='settings';
+    libraryView.hidden=view!=='library';
     navViewButtons.forEach(button=>{
       const active=button.dataset.view===view;
       button.classList.toggle('is-active',active);
@@ -73,9 +79,19 @@
   search.addEventListener('keydown',event=>{if(event.key==='Escape')setSearchOpen(false);});
   navViewButtons.forEach(button=>button.addEventListener('click',()=>{
     if(isSearchOpen())setSearchOpen(false);
-    if(button.dataset.view==='home'&&currentView==='home'){window.scrollTo({top:0,behavior:'smooth'});return;}
-    showView(button.dataset.view);
+    const target=button.dataset.view;
+    if(target==='home'&&currentView==='home'){window.scrollTo({top:0,behavior:'smooth'});return;}
+    if(target==='library'&&!auth.requireLogin('Log in to use your playlists and favourites.'))return;
+    showView(target);
   }));
+  // Library tabs: favourites | playlists.
+  document.querySelectorAll('.seg[data-lib]').forEach(tab=>tab.addEventListener('click',()=>{
+    document.querySelectorAll('.seg[data-lib]').forEach(other=>{
+      const on=other===tab;other.classList.toggle('is-active',on);other.setAttribute('aria-selected',on?'true':'false');
+    });
+    document.querySelectorAll('[data-lib-panel]').forEach(panel=>{panel.hidden=panel.dataset.libPanel!==tab.dataset.lib;});
+  }));
+  document.getElementById('new-playlist').addEventListener('click',()=>{if(auth.requireLogin('Log in to create playlists.'))shellToast('Creating playlists is coming soon.');});
 
   // Short notices above the dock.
   let shellToastTimer=0;
@@ -120,7 +136,29 @@
     document.getElementById('auth-actions').hidden=!!user;
     document.getElementById('signed-in-actions').hidden=!user;
     accountAvatar.replaceChildren(avatarContent(user,64,defaultAvatars[0]));
-    navAvatar.replaceChildren(avatarContent(user,26,defaultAvatars[1]));
+    navAvatar.replaceChildren(avatarContent(user,36,defaultAvatars[1]));
+    renderHomeHead();
+    if(!user&&currentView==='library')showView('home');
+  }
+  // Home header: a greeting for the time of day, and a title that knows who is listening.
+  function renderHomeHead(){
+    const hour=new Date().getHours();
+    const part=hour<5?'Late night':hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';
+    const user=auth.user;
+    const first=user&&(user.name||'').trim().split(/\s+/)[0];
+    document.getElementById('home-greeting').textContent=part;
+    document.getElementById('home-title').textContent=first?'Welcome back, '+first:'What are we listening to?';
+  }
+  // About: build number, platform and year come from the page itself.
+  function renderAbout(){
+    const meta=document.querySelector('meta[name="rivune-build"]');
+    const stamp=meta?parseInt(meta.content,10):0;
+    const version=document.getElementById('about-version');
+    if(version)version.textContent=stamp?'Build '+new Date(stamp*1000).toISOString().slice(0,10).replace(/-/g,'.'):'\u2014';
+    const platform=document.getElementById('about-platform');
+    if(platform)platform.textContent=window.RivuneApp&&window.RivuneApp.isNative()?'Android app':'Web';
+    const year=document.getElementById('copy-year');
+    if(year)year.textContent=String(new Date().getFullYear());
   }
   const auth={
     user:null,
@@ -1277,6 +1315,6 @@
   function syncThemeSwitch(){const light=document.documentElement.dataset.theme==='light';themeSwitch.setAttribute('aria-checked',light?'false':'true');}
   syncThemeSwitch();
   themeSwitch.addEventListener('click',()=>{const v=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=v;try{localStorage.setItem('rivune-theme',v);}catch(__){}syncThemeSwitch();});
-  renderAccount();measureDock();
+  renderAccount();renderAbout();measureDock();
   load();updateTimeline();
 })();
