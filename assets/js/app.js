@@ -16,7 +16,6 @@
     clearTimeout(searchTimer);
     searchQuery='';
     search.value='';
-    const clearButton=document.getElementById('search-clear');if(clearButton)clearButton.hidden=true;
     if(!searchDirty)return;
     searchDirty=false;
     if(searchQuery===''&&activeRequestController&&activeRequestQuery==='')return;
@@ -78,11 +77,14 @@
   document.addEventListener('scroll',syncTopBar,{passive:true});
   syncTopBar();
   search.addEventListener('keydown',event=>{if(event.key==='Escape')setSearchOpen(false);});
-  const searchClear=document.getElementById('search-clear');
-  const syncSearchClear=()=>{searchClear.hidden=!search.value;};
-  search.addEventListener('input',syncSearchClear);
-  searchClear.addEventListener('mousedown',event=>event.preventDefault()); // keep the keyboard open
-  searchClear.addEventListener('click',()=>{search.value='';search.dispatchEvent(new Event('input',{bubbles:true}));search.focus({preventScroll:true});syncSearchClear();});
+  // The on-screen keyboard resizes the viewport and the browser scrolls the field into view,
+  // which throws the page off the library. Re-align the library once the keyboard has settled.
+  let realignTimers=[];
+  const realignLibrary=()=>{if(isSearchOpen()&&currentView==='home')scrollLibraryIntoView(false);};
+  const scheduleRealign=()=>{realignTimers.forEach(clearTimeout);realignTimers=[0,120,280,520].map(delay=>setTimeout(realignLibrary,delay));};
+  search.addEventListener('focus',scheduleRealign);
+  if(window.visualViewport)window.visualViewport.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
+  else window.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
   navViewButtons.forEach(button=>button.addEventListener('click',()=>{
     if(isSearchOpen())setSearchOpen(false);
     const target=button.dataset.view;
@@ -155,18 +157,11 @@
     document.getElementById('home-greeting').textContent=part;
     document.getElementById('home-title').textContent=first?'Welcome back, '+first:'What are we listening to?';
   }
-  // About: build number, platform and year come from the page itself.
+  // About: the copyright year follows the clock.
   function renderAbout(){
-    const meta=document.querySelector('meta[name="rivune-build"]');
-    const stamp=meta?parseInt(meta.content,10):0;
-    const version=document.getElementById('about-version');
-    if(version)version.textContent=stamp?'Build '+new Date(stamp*1000).toISOString().slice(0,10).replace(/-/g,'.'):'\u2014';
-    const platform=document.getElementById('about-platform');
-    if(platform)platform.textContent=window.RivuneApp&&window.RivuneApp.isNative()?'Android app':'Web';
     const year=document.getElementById('copy-year');
     if(year)year.textContent=String(new Date().getFullYear());
-  }
-  const auth={
+  }  const auth={
     user:null,
     providers:['google'],
     signIn:null,
