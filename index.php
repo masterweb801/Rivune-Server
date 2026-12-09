@@ -5,7 +5,7 @@ require_once __DIR__ . '/lib/maintenance.php';
 rivune_maintenance_enforce($pdo, 'html');
 header('Cache-Control: no-cache, must-revalidate');
 // Changes whenever the page markup or any asset changes; the Android app compares it on pull-to-refresh.
-$rivuneBuildFiles = [__FILE__, __DIR__ . '/assets/js/app.js', __DIR__ . '/assets/js/pull-refresh.js', __DIR__ . '/assets/js/auth.js', __DIR__ . '/assets/js/firebase-config.js', __DIR__ . '/assets/js/playlists.js', __DIR__ . '/assets/js/uploads.js'];
+$rivuneBuildFiles = [__FILE__, __DIR__ . '/assets/js/app.js', __DIR__ . '/assets/js/pull-refresh.js', __DIR__ . '/assets/js/auth.js', __DIR__ . '/assets/js/firebase-config.js', __DIR__ . '/assets/js/playlists.js', __DIR__ . '/assets/js/uploads.js', __DIR__ . '/assets/js/favorites.js'];
 foreach (glob(__DIR__ . '/assets/css/*.css') ?: [] as $rivuneCss) $rivuneBuildFiles[] = $rivuneCss;
 $rivuneBuild = 0;
 foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int) @filemtime($rivuneFile));
@@ -31,6 +31,7 @@ foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int
 <link rel="stylesheet" href="assets/css/player.css?v=<?= (int) @filemtime(__DIR__ . '/assets/css/player.css') ?>">
 <link rel="stylesheet" href="assets/css/shell.css?v=<?= (int) @filemtime(__DIR__ . '/assets/css/shell.css') ?>">
 <link rel="stylesheet" href="assets/css/playlists.css?v=<?= (int) @filemtime(__DIR__ . '/assets/css/playlists.css') ?>">
+<link rel="stylesheet" href="assets/css/favorites.css?v=<?= (int) @filemtime(__DIR__ . '/assets/css/favorites.css') ?>">
 </head><body>
 <header class="app-top" id="app-top"><a class="app-brand" href="./" aria-label="RIVUNE home"><img class="app-brand-mark" src="public/assets/rivune-logo.png" alt="" width="32" height="32"><span class="app-brand-lockup"><span class="app-brand-word">RIVUNE</span><span class="app-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span></a><button class="top-avatar" id="top-avatar" type="button" data-view="settings" aria-label="Account and settings"><span class="avatar" id="nav-avatar"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg></span></button></header>
 <div class="app-top-spacer" aria-hidden="true"></div>
@@ -42,7 +43,7 @@ foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int
 <section class="wrap library-view" id="library-view" aria-label="Your library" hidden>
 <div class="section-head"><div><p class="eyebrow">YOUR LIBRARY</p><h2>Your library</h2></div></div>
 <div class="segmented" role="tablist" aria-label="Library sections"><button class="seg is-active" type="button" role="tab" aria-selected="true" data-lib="favorites">Favourites</button><button class="seg" type="button" role="tab" aria-selected="false" data-lib="playlists">Playlists</button><button class="seg" type="button" role="tab" aria-selected="false" data-lib="uploads">Uploads</button></div>
-<div class="lib-panel" data-lib-panel="favorites"><div class="empty-state"><span class="empty-icon"><svg class="ui-icon" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8 3.4 5 6.6 5c2 0 3.6 1.1 5.4 3 1.8-1.9 3.4-3 5.4-3 3.2 0 5.1 3 3.9 6.3-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg></span><strong>No favourites yet</strong><p>Songs you heart will be collected here so you can get back to them in one tap.</p></div></div>
+<div class="lib-panel" data-lib-panel="favorites"><div id="favorites-app"></div></div>
 <div class="lib-panel" data-lib-panel="playlists" hidden><div id="playlist-app"></div></div>
 <div class="lib-panel" data-lib-panel="uploads" hidden>
 <label class="rights-check"><input type="checkbox" id="upload-rights"><span>I own this music or have permission to share it. Songs you upload join the public library, so everyone can listen.</span></label>
@@ -115,5 +116,5 @@ foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int
     </div>
   </div>
 </section>
-<audio id="audio" preload="none" playsinline></audio><script src="assets/js/app.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/app.js') ?>" defer></script><script src="assets/js/firebase-config.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/firebase-config.js') ?>" defer></script><script src="assets/js/auth.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/auth.js') ?>" defer></script><script src="assets/js/playlists.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/playlists.js') ?>" defer></script><script src="assets/js/uploads.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/uploads.js') ?>" defer></script><script src="assets/js/pull-refresh.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/pull-refresh.js') ?>" defer></script>
+<audio id="audio" preload="none" playsinline></audio><script src="assets/js/app.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/app.js') ?>" defer></script><script src="assets/js/firebase-config.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/firebase-config.js') ?>" defer></script><script src="assets/js/auth.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/auth.js') ?>" defer></script><script src="assets/js/playlists.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/playlists.js') ?>" defer></script><script src="assets/js/favorites.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/favorites.js') ?>" defer></script><script src="assets/js/uploads.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/uploads.js') ?>" defer></script><script src="assets/js/pull-refresh.js?v=<?= (int) @filemtime(__DIR__ . '/assets/js/pull-refresh.js') ?>" defer></script>
 </body></html>

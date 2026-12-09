@@ -1,0 +1,77 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/lib/bootstrap.php';
+require __DIR__ . '/lib/user_auth.php';
+require_once __DIR__ . '/lib/artwork_public.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, private, max-age=0');
+header('Vary: Cookie');
+
+function favorites_reply(array $data, int $status = 200): void {
+  http_response_code($status);
+  echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+  exit;
+}
+function favorites_table(PDO $pdo): void {
+  static $ready = false;
+  if ($ready) return;
+  rivune_users_ensure($pdo);
+  $pdo->exec("CREATE TABLE IF NOT EXISTS user_favorites (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    track_id BIGINT UNSIGNED NOT NULL,
+    added_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_user_favorite (user_id, track_id),
+    INDEX idx_user_favorites_order (user_id, added_at, id),
+    CONSTRAINT fk_user_favorites_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_user_favorites_track FOREIGN KEY (track_id) REFERENCES tracks(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  $ready = true;
+}
+try {
+  favorites_table($pdo);
+  $user = rivune_current_user($pdo);
+  if (!$user) favorites_reply(['ok'=>false,'error'=>'Sign in to use favourites.'], 401);
+  $userId = (int)$user['id'];
+  $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+  if ($method === 'GET') {
+    if (($_GET['action'] ?? 'list') !== 'list') favorites_reply(['ok'=>false,'error'=>'Unknown request.'], 404);
+    $stmt = $pdo->prepare("SELECT t.id,t.title,t.artist,t.album,t.created_at,uf.added_at
+      FROM user_favorites uf JOIN tracks t ON t.id=uf.track_id
+      WHERE uf.user_id=? ORDER BY uf.added_at DESC,uf.id DESC");
+    $stmt->execute([$userId]);
+    $tracks = $stmt->fetchAll();
+    foreach ($tracks as &$track) {
+      $track['id'] = (int)$track['id'];
+      $track['stream_url'] = 'stream.php?id='.(int)$track['id'];
+      $track['artwork_url'] = rivune_artwork_url((int)$track['id']);
+      $track['artwork_media_url'] = rivune_artwork_media_url((int)$track['id']);
+    }
+    unset($track);
+    favorites_reply(['ok'=>true,'tracks'=>$tracks]);
+  }
+  if ($method !== 'POST') favorites_reply(['ok'=>false,'error'=>'Unknown request.'], 404);
+  $originError = rivune_same_origin_post_error();
+  if ($originError !== null) favorites_reply(['ok'=>false,'error'=>$originError], 400);
+  $input = json_decode((string)file_get_contents('php://input', false, null, 0, 8192), true);
+  if (!is_array($input)) favorites_reply(['ok'=>false,'error'=>'Invalid request.'], 400);
+  $action = (string)($input['action'] ?? '');
+  $trackId = filter_var($input['track_id'] ?? null, FILTER_VALIDATE_INT);
+  if (!$trackId || $trackId < 1) favorites_reply(['ok'=>false,'error'=>'Invalid song.'], 400);
+  if ($action === 'add') {
+    $exists = $pdo->prepare('SELECT id FROM tracks WHERE id=? LIMIT 1');
+    $exists->execute([$trackId]);
+    if (!$exists->fetchColumn()) favorites_reply(['ok'=>false,'error'=>'Song not found.'], 404);
+    $stmt = $pdo->prepare('INSERT IGNORE INTO user_favorites (user_id,track_id) VALUES (?,?)');
+    $stmt->execute([$userId,$trackId]);
+    favorites_reply(['ok'=>true,'favorite'=>true]);
+  }
+  if ($action === 'remove') {
+    $pdo->prepare('DELETE FROM user_favorites WHERE user_id=? AND track_id=?')->execute([$userId,$trackId]);
+    favorites_reply(['ok'=>true,'favorite'=>false]);
+  }
+  favorites_reply(['ok'=>false,'error'=>'Unknown request.'], 404);
+} catch (Throwable $e) {
+  favorites_reply(['ok'=>false,'error'=>'Favourites are temporarily unavailable. Please try again.'], 500);
+}

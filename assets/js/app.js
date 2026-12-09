@@ -446,12 +446,24 @@ const add=document.createElement('span');
     const addTrack=event=>{event.preventDefault();event.stopPropagation();document.dispatchEvent(new CustomEvent('rivune:add-track',{detail:{track:t}}));};
     add.addEventListener('click',addTrack);
     add.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){addTrack(event);}});
-    row.append(art,info,play,add);
+    const favorite=document.createElement('span');
+    favorite.className='track-favorite'+(window.RivuneFavorites?.isFavorite(t.id)?' is-favorite':'');
+    favorite.setAttribute('role','button');
+    favorite.setAttribute('tabindex','0');
+    favorite.setAttribute('aria-label',(window.RivuneFavorites?.isFavorite(t.id)?'Remove ':'Add ')+String(t.title||'track')+' '+(window.RivuneFavorites?.isFavorite(t.id)?'from':'to')+' favourites');
+    favorite.setAttribute('aria-pressed',window.RivuneFavorites?.isFavorite(t.id)?'true':'false');
+    favorite.title=window.RivuneFavorites?.isFavorite(t.id)?'Remove from favourites':'Add to favourites';
+    favorite.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 8.8c0 5.1-8.8 10.2-8.8 10.2S3.2 13.9 3.2 8.8A4.7 4.7 0 0 1 12 6.1a4.7 4.7 0 0 1 8.8 2.7Z"/></svg>';
+    const toggleFavorite=event=>{event.preventDefault();event.stopPropagation();document.dispatchEvent(new CustomEvent('rivune:toggle-favorite',{detail:{track:t}}));};
+    favorite.addEventListener('click',toggleFavorite);
+    favorite.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){toggleFavorite(event);}});
+    row.append(art,info,play,add,favorite);
 
     row.addEventListener('click',()=>playTrack(t));
     return row;
   }
-  function renderVirtualWindow(force=false){
+  document.addEventListener('rivune:favorites-updated',()=>{if(displayTracks.length)renderVirtualWindow(true);});
+    function renderVirtualWindow(force=false){
     const shown=displayTracks;
     if(!shown.length)return;
     if(virtualBaseTop===null)virtualBaseTop=list.getBoundingClientRect().top+window.scrollY;
