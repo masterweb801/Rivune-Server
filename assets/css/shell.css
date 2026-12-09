@@ -43,12 +43,12 @@ html[data-theme=light] .top-avatar.is-active .avatar{box-shadow:0 0 0 3px rgba(2
 .app-top.is-scrolled{box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 9%,transparent),0 12px 30px -10px rgba(0,0,0,.55)}
 .app-brand{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--text);text-decoration:none;-webkit-tap-highlight-color:transparent}
 .app-brand-mark{
-  width:32px;height:32px;flex:none;display:block;object-fit:cover;border-radius:8px;
+  width:36px;height:36px;flex:none;display:block;object-fit:cover;border-radius:8px;
   box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 65%,transparent),0 4px 14px color-mix(in srgb,var(--accent2) 55%,transparent);
 }
 .app-brand-word{
   font-family:var(--font-ui);
-  font-size:16px;
+  font-size:17px;
   font-weight:800;
   letter-spacing:.16em;
   margin-right:-.16em;
@@ -56,9 +56,9 @@ html[data-theme=light] .top-avatar.is-active .avatar{box-shadow:0 0 0 3px rgba(2
   color:var(--text);
   white-space:nowrap;
 }
-.app-eq{display:inline-flex;align-items:flex-end;gap:4px;height:16px;margin-left:.5em;flex:none}
-.app-eq i{display:block;width:4px;height:4px;border-radius:2px;background:var(--accent);transform-origin:50% 100%;transition:height .25s ease}
-.app-eq i:nth-child(2){height:7px}.app-eq i:nth-child(3){height:5px}.app-eq i:nth-child(4){height:9px}
+ .app-eq{display:inline-flex;align-items:flex-end;gap:4px;height:18px;margin-left:.5em;flex:none}
+.app-eq i{display:block;width:4px;height:5px;border-radius:2px;background:var(--accent);transform-origin:50% 100%;transition:height .25s ease}
+.app-eq i:nth-child(2){height:9px}.app-eq i:nth-child(3){height:6px}.app-eq i:nth-child(4){height:12px}
 body.is-playing .app-eq i{height:14px;animation:eq-dance 1s ease-in-out infinite}
 body.is-playing .app-eq i:nth-child(2){animation-duration:.8s;animation-delay:-.3s}
 body.is-playing .app-eq i:nth-child(3){animation-duration:1.15s;animation-delay:-.6s}
@@ -66,17 +66,19 @@ body.is-playing .app-eq i:nth-child(4){animation-duration:.9s;animation-delay:-.
 @keyframes eq-dance{0%,100%{transform:scaleY(.28)}50%{transform:scaleY(1)}}
 @media (min-width:720px){
   :root{--top-h:76px}
-  .app-brand-mark{width:36px;height:36px;border-radius:8px}
-  .app-brand-word{font-size:16px;letter-spacing:.16em;margin-right:-.16em}
+  .app-brand-mark{width:40px;height:40px;border-radius:8px}
+  .app-brand-word{font-size:18px;letter-spacing:.16em;margin-right:-.16em}
+  .top-avatar{width:48px;height:48px}
+  .top-avatar .avatar{width:40px;height:40px}
 }
 .app-brand:focus-visible{outline:2px solid var(--focus-ring);outline-offset:6px;border-radius:10px}
 .app-top-spacer{height:calc(var(--top-h) + env(safe-area-inset-top,0px));flex:none}
 
 .top-avatar{
-  flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;background:none;
+  flex:none;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;background:none;
   cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
 }
-.top-avatar .avatar{width:32px;height:32px;transition:transform .18s ease,box-shadow .18s ease}
+.top-avatar .avatar{width:36px;height:36px;transition:transform .18s ease,box-shadow .18s ease}
 .top-avatar .avatar .ui-icon{width:18px!important;height:18px!important}
 .top-avatar .avatar{border-color:color-mix(in srgb,var(--accent) 70%,transparent);background:color-mix(in srgb,var(--accent2) 22%,var(--surface))}
 .top-avatar:active .avatar{transform:scale(.92)}
