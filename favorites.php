@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib/bootstrap.php';
 require __DIR__ . '/lib/user_auth.php';
 require_once __DIR__ . '/lib/artwork_public.php';
+require_once __DIR__ . '/lib/rate_limit.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, private, max-age=0');
@@ -54,6 +55,8 @@ try {
   if ($method !== 'POST') favorites_reply(['ok'=>false,'error'=>'Unknown request.'], 404);
   $originError = rivune_same_origin_post_error();
   if ($originError !== null) favorites_reply(['ok'=>false,'error'=>$originError], 400);
+  $limitState = rivune_rate_limit($pdo, 'favorites-write', 120, 60, 'user:' . $userId);
+  if (!$limitState['allowed']) rivune_rate_limit_reject($limitState, 'You are changing favorites too quickly. Please wait a moment.');
   $input = json_decode((string)file_get_contents('php://input', false, null, 0, 8192), true);
   if (!is_array($input)) favorites_reply(['ok'=>false,'error'=>'Invalid request.'], 400);
   $action = (string)($input['action'] ?? '');
