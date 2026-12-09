@@ -42,7 +42,7 @@ foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int
 </main>
 <section class="wrap library-view" id="library-view" aria-label="Your library" hidden>
 <div class="section-head"><div><p class="eyebrow">YOUR LIBRARY</p><h2>Your library</h2></div></div>
-<div class="segmented" role="tablist" aria-label="Library sections"><button class="seg is-active" type="button" role="tab" aria-selected="true" data-lib="favorites">Favourites</button><button class="seg" type="button" role="tab" aria-selected="false" data-lib="playlists">Playlists</button><button class="seg" type="button" role="tab" aria-selected="false" data-lib="uploads">Uploads</button></div>
+<div class="segmented" role="tablist" aria-label="Library sections"><button class="seg is-active" type="button" role="tab" aria-selected="true" data-lib="favorites">Favorites</button><button class="seg" type="button" role="tab" aria-selected="false" data-lib="playlists">Playlists</button><button class="seg" type="button" role="tab" aria-selected="false" data-lib="uploads">Uploads</button></div>
 <div class="lib-panel" data-lib-panel="favorites"><div id="favorites-app"></div></div>
 <div class="lib-panel" data-lib-panel="playlists" hidden><div id="playlist-app"></div></div>
 <div class="lib-panel" data-lib-panel="uploads" hidden>

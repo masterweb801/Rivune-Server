@@ -32,7 +32,7 @@ function favorites_table(PDO $pdo): void {
 try {
   favorites_table($pdo);
   $user = rivune_current_user($pdo);
-  if (!$user) favorites_reply(['ok'=>false,'error'=>'Sign in to use favourites.'], 401);
+  if (!$user) favorites_reply(['ok'=>false,'error'=>'Sign in to use favorites.'], 401);
   $userId = (int)$user['id'];
   $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
   if ($method === 'GET') {
@@ -73,5 +73,5 @@ try {
   }
   favorites_reply(['ok'=>false,'error'=>'Unknown request.'], 404);
 } catch (Throwable $e) {
-  favorites_reply(['ok'=>false,'error'=>'Favourites are temporarily unavailable. Please try again.'], 500);
+  favorites_reply(['ok'=>false,'error'=>'Favorites are temporarily unavailable. Please try again.'], 500);
 }

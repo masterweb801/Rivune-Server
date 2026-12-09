@@ -73,13 +73,13 @@
   function render() {
     root.replaceChildren();
     const header=el('div','favorite-topline');
-    const title=el('div','');title.append(el('p','eyebrow','YOUR COLLECTION'),el('h3','favorite-heading','Favourites'));
+    const title=el('div','');title.append(el('p','eyebrow','YOUR COLLECTION'),el('h3','favorite-heading','Favorites'));
     const status=el('span','favorite-sync-status',syncCount?'Syncing…':'All changes saved');
     status.classList.toggle('is-syncing',syncCount>0);
     header.append(title,status);root.append(header);
     if(!tracks.length){
       const empty=el('div','empty-state favorite-empty');
-      empty.append(el('span','empty-icon','♡'),el('strong','','No favourites yet'),el('p','','Tap the heart on any song to save it here.'));
+      empty.append(el('span','empty-icon','♡'),el('strong','','No favorites yet'),el('p','','Tap the heart on any song to save it here.'));
       root.append(empty);return;
     }
     const actions=el('div','favorite-tools');
@@ -93,7 +93,7 @@
       if(track.artwork_url){const img=el('img');img.src=track.artwork_url;img.alt='';img.loading='lazy';art.append(img);}else art.textContent='♫';
       const copy=el('div','favorite-track-copy');copy.append(el('strong','',track.title||'Untitled'),el('span','',track.artist||'Unknown artist'));
       const start=el('button','favorite-track-play','▶');start.type='button';start.setAttribute('aria-label','Play '+(track.title||'song'));start.addEventListener('click',()=>window.RivuneApp?.playTracks(tracks,tracks.findIndex(t=>String(t.id)===String(track.id))));
-      const remove=el('button','favorite-track-remove','♡');remove.type='button';remove.setAttribute('aria-label','Remove '+(track.title||'song')+' from favourites');remove.addEventListener('click',()=>toggle(track));
+      const remove=el('button','favorite-track-remove','♡');remove.type='button';remove.setAttribute('aria-label','Remove '+(track.title||'song')+' from favorites');remove.addEventListener('click',()=>toggle(track));
       row.append(art,copy,start,remove);list.append(row);
     });
     root.append(list);
@@ -104,7 +104,7 @@
     return run.finally(()=>{syncCount=Math.max(0,syncCount-1);render();});
   }
   async function toggle(track) {
-    if(!auth.requireLogin('Sign in to save your favourite songs.'))return;
+    if(!auth.requireLogin('Sign in to save your favorite songs.'))return;
     if(!accountId&&!await resolveAccount()){notify('Please sign in again to save favourites.');return;}
     const id=String(track.id),was=ids.has(id);
     if(was){ids.delete(id);tracks=tracks.filter(t=>String(t.id)!==id);}
@@ -117,8 +117,8 @@
     }
   }
   async function load() {
-    if(!auth.user){root.replaceChildren(el('p','muted','Sign in to save and view favourites.'));return;}
-    if(!await resolveAccount()||!auth.user){root.replaceChildren(el('p','muted','Sign in to save and view favourites.'));return;}
+    if(!auth.user){root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));return;}
+    if(!await resolveAccount()||!auth.user){root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));return;}
     if(!loaded)restore();
     publish();render();
     if(requestInFlight)return;
@@ -135,9 +135,9 @@
   document.addEventListener('rivune:library-tab',event=>{if(event.detail==='favorites'&&auth.user)load();});
   document.addEventListener('rivune:auth-changed',event=>{
     accountEpoch++;accountRequest=null;accountId=null;tracks=[];ids=new Set();loaded=false;requestInFlight=false;
-    if(!event.detail){publish();root.replaceChildren(el('p','muted','Sign in to save and view favourites.'));}
+    if(!event.detail){publish();root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));}
     else load();
   });
   publish();
-  if(auth.user)load();else root.replaceChildren(el('p','muted','Sign in to save and view favourites.'));
+  if(auth.user)load();else root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));
 })();
