@@ -78,7 +78,7 @@ body.is-playing .app-eq i:nth-child(4){animation-duration:.9s;animation-delay:-.
   flex:none;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;background:none;
   cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
 }
-.top-avatar .avatar{width:36px;height:36px;transition:transform .18s ease,box-shadow .18s ease}
+.top-avatar .avatar{width:40px;height:40px;transition:transform .18s ease,box-shadow .18s ease}
 .top-avatar .avatar .ui-icon{width:18px!important;height:18px!important}
 .top-avatar .avatar{border-color:color-mix(in srgb,var(--accent) 70%,transparent);background:color-mix(in srgb,var(--accent2) 22%,var(--surface))}
 .top-avatar:active .avatar{transform:scale(.92)}
