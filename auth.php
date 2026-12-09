@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/lib/bootstrap.php';
 require __DIR__ . '/lib/user_auth.php';
+require_once __DIR__ . '/lib/rate_limit.php';
 
 // Listener sign-in API. The page signs in with Firebase (Google), then posts the
 // Firebase ID token here; the server verifies it and starts a per-device session.
@@ -24,6 +25,10 @@ if ($isPost) {
 }
 
 if ($action === 'redeem' && !$isPost) {
+  try {
+    $limitState = rivune_rate_limit($pdo, 'auth-redeem', 12, 600);
+    if (!$limitState['allowed']) rivune_rate_limit_reject($limitState, 'Too many sign-in attempts. Please wait before trying again.');
+  } catch (Throwable $e) { http_response_code(503); exit('Sign-in is temporarily unavailable. Try again shortly.'); }
   // Runs inside the app's WebView: trade the one-time code for this device's session, then open the app.
   header('Content-Type: text/html; charset=utf-8');
   header('Referrer-Policy: no-referrer');
@@ -41,6 +46,12 @@ if ($action === 'redeem' && !$isPost) {
 }
 
 try {
+  if ($isPost && in_array($action, ['login','handoff','profile','logout'], true)) {
+    $limits = ['login'=>[10,600], 'handoff'=>[10,600], 'profile'=>[30,600], 'logout'=>[20,600]];
+    [$maximum,$window] = $limits[$action];
+    $limitState = rivune_rate_limit($pdo, 'auth-' . $action, $maximum, $window);
+    if (!$limitState['allowed']) rivune_rate_limit_reject($limitState, 'Too many sign-in requests. Please wait before trying again.');
+  }
   if ($action === 'me' && !$isPost) {
     $user = rivune_current_user($pdo);
     auth_reply([
