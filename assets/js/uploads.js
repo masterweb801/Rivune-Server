@@ -7,7 +7,7 @@
   const $ = id => document.getElementById(id);
   const pick = $('upload-pick'), rights = $('upload-rights'), quota = $('upload-quota');
   const statusList = $('upload-status'), list = $('upload-list'), empty = $('upload-empty');
-  const state = { count: 0, max: 20, maxBytes: 15 * 1024 * 1024, busy: false };
+  const state = { count: 0, max: 20, maxBytes: 15 * 1024 * 1024, busy: false, tracks: null };
   // Match the admin upload success chime and unlock Web Audio during the user's
   // tap, before the native file picker and asynchronous upload begin.
   let uploadAudioContext = null;
@@ -117,8 +117,10 @@
       const response = await fetch('upload.php?action=mine', { credentials: 'same-origin', headers, cache: 'no-store' });
       const data = await response.json();
       if (!data.ok) { renderTracks([]); return; }
-      state.count = data.count; state.max = data.max_tracks; state.maxBytes = data.max_file_bytes;
-      renderTracks(data.tracks); renderQuota();
+      const freshTracks=Array.isArray(data.tracks)?data.tracks:[];
+      const quotaChanged=state.count!==data.count||state.max!==data.max_tracks||state.maxBytes!==data.max_file_bytes;
+      if(JSON.stringify(state.tracks)!==JSON.stringify(freshTracks)){state.tracks=freshTracks;renderTracks(freshTracks);}
+      if(quotaChanged){state.count=data.count;state.max=data.max_tracks;state.maxBytes=data.max_file_bytes;renderQuota();}
     } catch (error) { /* offline: keep what is shown */ }
   }
 
