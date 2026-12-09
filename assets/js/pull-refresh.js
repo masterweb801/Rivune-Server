@@ -84,16 +84,14 @@
 
   function scrollTop(){return window.pageYOffset||document.documentElement.scrollTop||0;}
   function headerBottom(){
-    var header=document.querySelector('.scroll-header');
-    if(!header||document.body.classList.contains('nav-hidden'))return 0;
-    return Math.max(0,Math.round(header.getBoundingClientRect().bottom));
+    var header=document.getElementById('app-top');
+    return header?Math.max(0,Math.round(header.getBoundingClientRect().bottom)):0;
   }
   function blocked(target){
     if(!window.RivuneApp||!window.RivuneApp.isNative())return true;
-    if(document.body.classList.contains('player-expanded'))return true;
-    var header=document.querySelector('.scroll-header');
-    if(header&&header.classList.contains('search-open'))return true;
-    if(target&&target.closest&&target.closest('input,select,textarea,#expanded-player,.player,[data-no-pull]'))return true;
+    var body=document.body;
+    if(body.classList.contains('player-expanded')||body.classList.contains('search-open')||(body.dataset.view&&body.dataset.view!=='home'))return true;
+    if(target&&target.closest&&target.closest('input,select,textarea,#expanded-player,.player,.bottom-nav,.bottom-search,[data-no-pull]'))return true;
     return false;
   }
 

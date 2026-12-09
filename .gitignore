@@ -3,3 +3,4 @@ storage/config.php
 storage/music/*
 !storage/music/.gitkeep
 public/artwork/
+storage/cache/

@@ -5,7 +5,7 @@ declare(strict_types=1);
 // Media3's background batch requests).
 $isStatelessPublicRequest = in_array(
   basename($_SERVER['SCRIPT_NAME'] ?? ''),
-  ['stream.php', 'api-shuffle.php', 'api.php', 'artwork.php'],
+  ['stream.php', 'api-shuffle.php', 'api.php', 'artwork.php', 'auth.php', 'upload.php', 'playlists.php', 'favorites.php'],
   true
 );
 if (!$isStatelessPublicRequest && session_status() !== PHP_SESSION_ACTIVE) {

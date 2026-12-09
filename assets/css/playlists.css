@@ -1,0 +1,149 @@
+/* RIVUNE personal playlists */
+#playlist-app{min-width:0}
+.playlist-topline{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:2px 0 16px}
+.playlist-heading{margin:0;font-size:22px;letter-spacing:-.025em}
+.playlist-create{flex:none;min-height:40px;padding:0 15px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.playlist-create:hover{border-color:var(--accent2)}
+.playlist-loading{padding:24px 4px;text-align:center}
+.playlist-grid{display:grid;gap:10px}
+.playlist-card{border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden}
+.playlist-open{width:100%;display:flex;align-items:center;gap:14px;padding:12px;border:0;background:none;color:var(--text);text-align:left;font:inherit;cursor:pointer}
+.playlist-card-art,.playlist-detail-art{flex:none;display:grid;place-items:center;overflow:hidden;background:var(--raised);color:var(--accent2);border-radius:12px;font-size:25px}
+.playlist-card-art{width:58px;height:58px}
+.playlist-card-art img,.playlist-detail-art img,.playlist-track-art img{width:100%;height:100%;object-fit:cover}
+.playlist-card-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+.playlist-card-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.playlist-card-copy span{color:var(--muted);font-size:12px}
+.playlist-chevron{font-size:28px;color:var(--muted);padding:0 5px}
+.playlist-empty{margin-top:12px}
+.playlist-back{display:inline-flex;align-items:center;min-height:34px;padding:0 4px;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:650;cursor:pointer}
+.playlist-detail-head{display:flex;align-items:center;gap:16px;margin:14px 0 18px}
+.playlist-detail-art{width:104px;height:104px;border-radius:17px;font-size:38px}
+.playlist-detail-copy{min-width:0;display:flex;flex-direction:column;gap:5px}
+.playlist-detail-copy .eyebrow{margin:0}
+.playlist-detail-copy h3{margin:0;font-size:22px;line-height:1.15;overflow-wrap:anywhere}
+.playlist-detail-copy>span{font-size:12px;color:var(--muted)}
+.playlist-detail-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px}
+.playlist-detail-tools button{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:42px;padding:0 15px;border-radius:14px;
+  font-size:12px;line-height:1;text-align:center;white-space:nowrap;
+}
+.playlist-delete{
+  border:1px solid color-mix(in srgb,#e45c65 35%,var(--line));
+  background:none;color:#e45c65;font:inherit;font-weight:650;cursor:pointer;
+}
+.playlist-track-list{display:flex;flex-direction:column}
+.playlist-track-row{display:flex;align-items:center;gap:11px;padding:9px 0;border-bottom:1px solid var(--line);min-width:0}
+.playlist-track-art{width:46px;height:46px;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:10px;background:var(--raised);color:var(--accent2)}
+.playlist-track-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.playlist-track-copy strong,.playlist-track-copy span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.playlist-track-copy strong{font-size:13px}
+.playlist-track-copy span{font-size:11px;color:var(--muted)}
+.playlist-track-play,.playlist-track-remove{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:36px;height:36px;min-width:36px;flex:0 0 36px;
+  padding:0;border:1px solid var(--line);border-radius:50%;
+  background:var(--surface);color:var(--text);font:inherit;
+  font-size:16px;line-height:1;text-align:center;cursor:pointer;
+  -webkit-appearance:none;appearance:none;
+}
+.playlist-track-remove{font-size:21px;color:var(--muted)}
+.playlist-dialog{width:min(440px,calc(100% - 28px));max-width:none;max-height:min(80vh,640px);padding:0;border:1px solid var(--line);border-radius:22px;background:var(--surface);color:var(--text);box-shadow:0 24px 90px rgba(0,0,0,.45)}
+.playlist-dialog::backdrop{background:rgba(0,0,0,.62);backdrop-filter:blur(5px)}
+.playlist-dialog-panel{padding:20px}
+.playlist-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.playlist-dialog-heading h3{margin:0;font-size:18px}
+.playlist-icon-button{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:38px;height:38px;padding:0;border:1px solid var(--line);
+  border-radius:50%;background:none;color:var(--muted);
+  font-size:22px;line-height:1;text-align:center;cursor:pointer;
+}
+.playlist-form label{display:flex;flex-direction:column;gap:8px;font-size:13px;font-weight:650}
+.playlist-name-input{width:100%;height:46px;padding:0 13px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--text);font:inherit;font-size:16px;outline:none}
+.playlist-name-input:focus{border-color:var(--accent2)}
+.playlist-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.playlist-modal-actions button{min-height:38px;padding:0 15px;font-size:13px}
+.playlist-picker-list{display:flex;flex-direction:column;gap:6px;max-height:48vh;overflow:auto}
+.playlist-picker-item{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:7px 10px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--text);text-align:left;font:inherit;cursor:pointer}
+.playlist-picker-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:var(--accent-soft);color:var(--accent2)}
+.playlist-picker-item>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:650}
+.playlist-picker-count{font-size:11px;color:var(--muted)}
+.playlist-picker-create{min-height:44px;border:0;background:none;color:var(--accent2);font:inherit;font-size:13px;font-weight:700;text-align:left;cursor:pointer}
+.track{position:relative}
+.track-add-playlist{
+  position:static;transform:none;flex:0 0 34px;
+  width:34px;height:34px;min-width:34px;
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:0;margin:0;border:0;border-radius:50%;
+  color:var(--muted);background:color-mix(in srgb,var(--surface) 88%,transparent);
+  cursor:pointer;opacity:.78;z-index:2;line-height:1;
+  -webkit-appearance:none;appearance:none;
+}
+.track-add-playlist svg{display:block;width:17px;height:17px;flex:none}
+.track-add-playlist:hover,.track-add-playlist:focus-visible{color:var(--accent2);opacity:1;outline:1px solid var(--accent2)}
+
+/* Keep both row actions in the flex layout so Add never covers the playing state. */
+.track{gap:10px}
+.track-play{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;line-height:1;text-align:center}
+.track-play.playing-indicator{min-width:68px;padding-inline:7px}
+.track-play.playing-indicator .playing-bars{flex:none}
+.track-play.playing-indicator small{line-height:1}
+@media(max-width:420px){.playlist-topline{align-items:flex-start}.playlist-create{padding-inline:11px}.playlist-detail-art{width:88px;height:88px}}
+
+@media(max-width:500px){
+  .playlist-detail-tools{gap:8px}
+  .playlist-detail-tools button{min-height:42px;padding-inline:13px;border-radius:14px}
+  .playlist-track-row{gap:9px}
+  .track-add-playlist{flex-basis:32px;width:32px;height:32px;min-width:32px}
+}
+
+/* Local-first playlist state and quiet background sync indicator */
+.playlist-list-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
+.playlist-sync-status{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:10px;white-space:nowrap;opacity:.8}
+.playlist-sync-status::before{content:"";width:6px;height:6px;border-radius:50%;background:#43b581;flex:none}
+.playlist-sync-status.is-syncing::before{background:var(--accent2);animation:playlist-sync-pulse 1s ease-in-out infinite}
+.playlist-pending-label{font-size:10px;color:var(--accent2)}
+.playlist-card.is-pending{opacity:.7}
+.playlist-open:disabled{cursor:default}
+.playlist-detail-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+@keyframes playlist-sync-pulse{50%{opacity:.35;transform:scale(.8)}}
+@media(max-width:480px){
+  .playlist-list-actions{gap:7px;flex-wrap:wrap}
+  .playlist-sync-status{font-size:9px}
+}
+
+/* Compact icon-only playlist actions */
+.playlist-detail-tools .playlist-action-button{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:42px;height:42px;min-width:42px;min-height:42px;
+  padding:0;border:1px solid var(--line);border-radius:13px;
+  background:var(--surface);color:var(--text);cursor:pointer;
+  -webkit-appearance:none;appearance:none;
+}
+.playlist-detail-tools .playlist-action-button svg{
+  display:block;width:19px;height:19px;fill:none;stroke:currentColor;
+  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+}
+.playlist-detail-tools .playlist-action-play svg{fill:currentColor;stroke:none}
+.playlist-detail-tools .playlist-action-button:hover,
+.playlist-detail-tools .playlist-action-button:focus-visible{
+  border-color:var(--accent2);color:var(--accent2);outline:none;
+}
+.playlist-detail-tools .playlist-action-button:disabled{opacity:.4;cursor:default}
+.playlist-detail-tools .playlist-action-delete{color:#e45c65;border-color:color-mix(in srgb,#e45c65 35%,var(--line))}
+.playlist-detail-tools .playlist-action-delete:hover,
+.playlist-detail-tools .playlist-action-delete:focus-visible{color:#e45c65;border-color:#e45c65}
+
+.playlist-track-favorite{
+  width:36px;height:36px;min-width:36px;flex:0 0 36px;
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:0;border:1px solid var(--line);border-radius:50%;
+  background:var(--surface);color:var(--muted);cursor:pointer;
+  -webkit-appearance:none;appearance:none;
+}
+.playlist-track-favorite svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.playlist-track-favorite svg{transform:translateY(1px)}
+.playlist-track-favorite.is-favorite{color:#e45c75}
+.playlist-track-favorite.is-favorite svg{fill:color-mix(in srgb,#e45c75 18%,transparent)}

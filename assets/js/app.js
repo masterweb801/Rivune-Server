@@ -1,127 +1,268 @@
 (() => {
   const audio=document.getElementById('audio'), list=document.getElementById('tracks');
   const search=document.getElementById('search');
-  // Fixed navigation with an on-demand search overlay.
-  const publicTop=document.querySelector('.top');
-  const publicSearch=document.querySelector('.search');
-  publicSearch.hidden=true;
-  const headerOverlay=document.createElement('div');
-  headerOverlay.className='scroll-header';
-  headerOverlay.setAttribute('aria-label','Navigation and music search');
-  const headerSpacer=document.createElement('div');
-  headerSpacer.className='top-spacer';
-  headerSpacer.setAttribute('aria-hidden','true');
-  publicTop.before(headerSpacer);
-  document.body.prepend(headerOverlay);
-  headerOverlay.append(publicTop,publicSearch);
-  const searchToggle=document.getElementById('search-toggle');
+  // App shell: a sticky top bar (brand + account avatar), bottom navigation
+  // (Home / Search / Playlists) and a search bar that expands over the navigation.
+  // Home is the music library; Playlists (favourites + custom playlists) needs a login;
+  // the account/settings view opens from the avatar at the top right.
+  const bottomSearch=document.getElementById('bottom-search');
   const searchClose=document.getElementById('search-close');
+  const navSearch=document.getElementById('nav-search');
+  const navViewButtons=[...document.querySelectorAll('[data-view]')];
+  const settingsView=document.getElementById('settings-view');
+  const libraryView=document.getElementById('library-view');
+  let currentView='home';
+  let currentLibraryTab='favorites';
+  const navigationStack=[{view:'home',tab:'favorites',scrollY:0}];
+  let restoringNavigation=false;
+  const navigationSnapshot=()=>({
+    view:currentView,
+    tab:currentLibraryTab,
+    scrollY:Math.max(0,window.scrollY||window.pageYOffset||0)
+  });
   function clearSearchOnClose(){
     clearTimeout(searchTimer);
-    search.value='';
     searchQuery='';
+    search.value='';
     if(!searchDirty)return;
     searchDirty=false;
     if(searchQuery===''&&activeRequestController&&activeRequestQuery==='')return;
     if(searchQuery===''&&hasFetchedDefaultPage&&lastFetchedQuery==='')return;
     fetchPage({reset:true});
   }
+  // Put the Music library section at the top of the screen (just under the top bar).
+  // While searching the library is given a minimum height (CSS), so this always works,
+  // even when there is only one result.
+  function scrollLibraryIntoView(smooth){
+    const library=document.getElementById('library');
+    if(!library)return;
+    library.scrollIntoView({block:'start',behavior:smooth?'smooth':'auto'});
+  }
+  function isSearchOpen(){return document.body.classList.contains('search-open');}
   function setSearchOpen(open){
+    if(open===isSearchOpen())return;
+    if(open&&currentView!=='home')showView('home'); // results are shown on Home
     if(!open)clearSearchOnClose();
-    headerOverlay.classList.toggle('search-open',open);
-    publicSearch.hidden=!open;
-    searchToggle.setAttribute('aria-expanded',open?'true':'false');
-    searchToggle.setAttribute('aria-label',open?'Close search':'Open search');
+    document.body.classList.toggle('search-open',open);
+    bottomSearch.hidden=!open;
+    bottomSearch.classList.toggle('is-opening',open);
+    navSearch.setAttribute('aria-expanded',open?'true':'false');
+    syncKeyboard();
     if(open){
-      document.body.classList.remove('nav-hidden');
-      // Explicitly focus after the overlay is visible so Android WebView opens
-      // the keyboard and accepts text on the first tap.
-      requestAnimationFrame(()=>{if(headerOverlay.classList.contains('search-open'))search.focus({preventScroll:true});});
+      // Focus once the bar is visible so Android WebView opens the keyboard on the first tap.
+      requestAnimationFrame(()=>{if(isSearchOpen())search.focus({preventScroll:true});});
+      scrollLibraryIntoView(true);
     }else{search.blur();}
   }
-  searchToggle.addEventListener('click',()=>setSearchOpen(!headerOverlay.classList.contains('search-open')));
-  searchClose.addEventListener('click',()=>setSearchOpen(false));
-  search.addEventListener('keydown',event=>{if(event.key==='Escape')setSearchOpen(false);});
-
-  // Keep search inline only when the navbar has enough real space for it.
-  // This is content-based rather than a fixed viewport breakpoint, like YouTube's navbar.
-  let inlineSearchFrame=0;
-  function syncSearchLayout(){
-    if(inlineSearchFrame)cancelAnimationFrame(inlineSearchFrame);
-    inlineSearchFrame=requestAnimationFrame(()=>{
-      inlineSearchFrame=0;
-      const headerWidth=headerOverlay.clientWidth;
-      const wideHeader=window.innerWidth>=1500;
-      const horizontalPadding=Math.max(wideHeader?48:32,(headerWidth-(wideHeader?1440:1320))/2);
-      const availableWidth=headerWidth-horizontalPadding*2;
-      const brandWidth=publicTop.querySelector('.brand')?.getBoundingClientRect().width||0;
-      const actions=publicTop.querySelector('.top-actions');
-      const actionItems=actions?[...actions.children].filter(item=>item!==searchToggle&&!item.hidden):[];
-      const actionGap=actions?parseFloat(getComputedStyle(actions).gap)||0:0;
-      const actionsWidth=actionItems.reduce((total,item)=>total+item.getBoundingClientRect().width,0)+Math.max(0,actionItems.length-1)*actionGap;
-      const searchMinimum=260;
-      const breathingRoom=48;
-      const searchGap=24;
-      const inline=availableWidth >= brandWidth+actionsWidth+searchMinimum+breathingRoom+searchGap;
-      headerOverlay.classList.toggle('search-inline',inline);
-      if(inline){
-        publicSearch.hidden=false;
-        headerOverlay.classList.remove('search-open');
-        searchToggle.hidden=true;
-        searchToggle.setAttribute('aria-expanded','false');
-        searchToggle.setAttribute('aria-label','Search');
-      }else{
-        searchToggle.hidden=false;
-        publicSearch.hidden=!headerOverlay.classList.contains('search-open');
-        searchToggle.setAttribute('aria-expanded',headerOverlay.classList.contains('search-open')?'true':'false');
-        searchToggle.setAttribute('aria-label',headerOverlay.classList.contains('search-open')?'Close search':'Open search');
-      }
+  function showView(view){
+    if(view!=='settings'&&view!=='library')view='home';
+    if(view==='library'&&!auth.user)view='home'; // playlists are for signed-in users only
+    if(view!==currentView&&!restoringNavigation)navigationStack.push(navigationSnapshot());
+    if(view!=='home'&&isSearchOpen())setSearchOpen(false);
+    currentView=view;
+    document.body.dataset.view=view;
+    document.body.classList.toggle('view-settings',view==='settings');
+    document.body.classList.toggle('view-library',view==='library');
+    settingsView.hidden=view!=='settings';
+    if(view==='settings'&&!nativeMode&&typeof auth.preload==='function')auth.preload();
+    libraryView.hidden=view!=='library';
+    navViewButtons.forEach(button=>{
+      const active=button.dataset.view===view;
+      button.classList.toggle('is-active',active);
+      if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
     });
+    window.scrollTo(0,0);
   }
-  if('ResizeObserver' in window){
-    const navbarResizeObserver=new ResizeObserver(syncSearchLayout);
-    navbarResizeObserver.observe(headerOverlay);
-    navbarResizeObserver.observe(publicTop);
-    const brandElement=publicTop.querySelector('.brand');
-    const actionsElement=publicTop.querySelector('.top-actions');
-    if(brandElement)navbarResizeObserver.observe(brandElement);
-    if(actionsElement)navbarResizeObserver.observe(actionsElement);
-  }else{
-    window.addEventListener('resize',syncSearchLayout,{passive:true});
+  // Keep the brand mark as an in-app Home control; never reload the document.
+  const appBrand=document.querySelector('.app-brand');
+  if(appBrand)appBrand.addEventListener('click',event=>{
+    event.preventDefault();
+    if(isSearchOpen())setSearchOpen(false);
+    if(currentView!=='home')showView('home');
+    else window.scrollTo({top:0,behavior:'smooth'});
+  });
+  navSearch.addEventListener('click',()=>setSearchOpen(!isSearchOpen()));
+  searchClose.addEventListener('click',()=>setSearchOpen(false));
+  // Results change the page height as you type; keep the library section where the eye expects it.
+  search.addEventListener('input',()=>{
+    if(!isSearchOpen())return;
+    const library=document.getElementById('library');
+    const bar=document.getElementById('app-top');
+    if(library&&bar&&Math.abs(library.getBoundingClientRect().top-bar.getBoundingClientRect().bottom)>24)scrollLibraryIntoView(false);
+  });
+  // Top bar gains weight once the page scrolls under it.
+  const appTop=document.getElementById('app-top');
+  const syncTopBar=()=>appTop.classList.toggle('is-scrolled',(window.pageYOffset||document.documentElement.scrollTop||0)>6);
+  document.addEventListener('scroll',syncTopBar,{passive:true});
+  syncTopBar();
+  search.addEventListener('keydown',event=>{if(event.key==='Escape')setSearchOpen(false);});
+  // The on-screen keyboard resizes the viewport and the browser scrolls the field into view,
+  // which throws the page off the library. Re-align the library once the keyboard has settled.
+  let realignTimers=[];
+  const realignLibrary=()=>{if(isSearchOpen()&&currentView==='home')scrollLibraryIntoView(false);};
+  const scheduleRealign=()=>{realignTimers.forEach(clearTimeout);realignTimers=[0,120,280,520].map(delay=>setTimeout(realignLibrary,delay));};
+  // iOS Safari leaves fixed elements behind the keyboard; lift the search bar by the covered height.
+  const vv=window.visualViewport;
+  function syncKeyboard(){
+    if(!vv||!isSearchOpen()){document.documentElement.style.removeProperty('--kb');bottomSearch.classList.remove('kb-open');return;}
+    const covered=Math.max(0,Math.round(window.innerHeight-vv.height-vv.offsetTop));
+    document.documentElement.style.setProperty('--kb',covered+'px');
+    bottomSearch.classList.toggle('kb-open',covered>80);
   }
-  syncSearchLayout();
+  if(vv){vv.addEventListener('resize',syncKeyboard);vv.addEventListener('scroll',syncKeyboard);}
+  search.addEventListener('blur',()=>setTimeout(syncKeyboard,50));
+  search.addEventListener('focus',scheduleRealign);
+  if(window.visualViewport)window.visualViewport.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
+  else window.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
+  navViewButtons.forEach(button=>button.addEventListener('click',()=>{
+    if(isSearchOpen())setSearchOpen(false);
+    const target=button.dataset.view;
+    if(target==='home'&&currentView==='home'){window.scrollTo({top:0,behavior:'smooth'});return;}
+    if(target==='library'&&!auth.requireLogin('Log in to use your playlists and favourites.'))return;
+    showView(target);
+    if(target==='library')selectLibraryTab('playlists',false);
+  }));
+  // Library tabs: favourites | playlists | uploads.
+  function selectLibraryTab(name,recordHistory=true){
+    if(!['favorites','playlists','uploads'].includes(name))name='favorites';
+    if(name!==currentLibraryTab&&currentView==='library'&&recordHistory&&!restoringNavigation){
+      navigationStack.push(navigationSnapshot());
+    }
+    currentLibraryTab=name;
+    document.querySelectorAll('.seg[data-lib]').forEach(other=>{
+      const on=other.dataset.lib===name;other.classList.toggle('is-active',on);other.setAttribute('aria-selected',on?'true':'false');
+    });
+    document.querySelectorAll('[data-lib-panel]').forEach(panel=>{panel.hidden=panel.dataset.libPanel!==name;});
+    document.dispatchEvent(new CustomEvent('rivune:library-tab',{detail:name}));
+  }
+  function openLibraryTab(name){
+    if(!auth.user)return;
+    showView('library');
+    selectLibraryTab(name,false);
+  }
+  document.querySelectorAll('.seg[data-lib]').forEach(tab=>tab.addEventListener('click',()=>selectLibraryTab(tab.dataset.lib)));
 
-  let previousPageY=window.pageYOffset||document.documentElement.scrollTop||0;
-  let directionTravel=0;
-  const directionThreshold=6;
-  function handlePublicScroll(){
-    const currentPageY=window.pageYOffset||document.documentElement.scrollTop||document.body.scrollTop||0;
-    const delta=currentPageY-previousPageY;
-    previousPageY=currentPageY;
-    if(headerOverlay.classList.contains('search-open')){document.body.classList.remove('nav-hidden');directionTravel=0;return;}
-    if(document.body.classList.contains('player-expanded')){
-      document.body.classList.remove('nav-hidden');
-      directionTravel=0;
+
+  // Short notices above the dock.
+  let shellToastTimer=0;
+  function shellToast(message){
+    let toast=document.getElementById('shell-toast');
+    if(!toast){
+      toast=document.createElement('div');
+      toast.id='shell-toast';toast.className='shell-toast';toast.setAttribute('role','status');
+      document.body.appendChild(toast);
+    }
+    toast.textContent=message;
+    requestAnimationFrame(()=>toast.classList.add('show'));
+    clearTimeout(shellToastTimer);
+    shellToastTimer=setTimeout(()=>toast.classList.remove('show'),2600);
+  }
+
+  // Account. Firebase is wired in later by assigning RivuneAuth.signIn(provider) /
+  // RivuneAuth.signOut() and calling RivuneAuth.setUser({name,email,photoURL}) (or null).
+  // Providers are Google and Facebook only; there is no email/password flow.
+  const accountAvatar=document.getElementById('account-avatar');
+  const navAvatar=document.getElementById('nav-avatar');
+  const defaultAvatars=[accountAvatar,navAvatar].map(el=>el.innerHTML);
+  function avatarContent(user,size,fallbackHtml){
+    if(user&&user.photoURL){
+      const image=document.createElement('img');
+      image.src=String(user.photoURL);image.alt='';image.referrerPolicy='no-referrer';image.decoding='async';
+      image.addEventListener('error',()=>{image.replaceWith(Object.assign(document.createElement('span'),{innerHTML:fallbackHtml}));},{once:true});
+      return image;
+    }
+    const holder=document.createElement('span');holder.style.display='contents';holder.innerHTML=fallbackHtml;return holder;
+  }
+  function renderAccount(){
+    const user=auth.user;
+    document.getElementById('account-name').textContent=user?(user.name||user.email||'RIVUNE listener'):'Guest';
+    document.getElementById('account-sub').textContent=user
+      ?(user.email||'Signed in')
+      :'You\u2019re listening as a guest. Log in or sign up to upload your own music and unlock more.';
+    document.getElementById('upload-sub').textContent=user
+      ?'Add MP3 files to the library and manage your uploads.'
+      :'Log in to upload your own songs to the library.';
+    document.getElementById('upload-btn').textContent=user?'Manage uploads':'Log in to upload';
+    document.getElementById('auth-actions').hidden=!!user;
+    document.getElementById('signed-in-actions').hidden=!user;
+    accountAvatar.replaceChildren(avatarContent(user,64,defaultAvatars[0]));
+    navAvatar.replaceChildren(avatarContent(user,36,defaultAvatars[1]));
+    renderHomeHead();
+    if(!user&&currentView==='library')showView('home');
+  }
+  // Home header: a greeting for the time of day, and a title that knows who is listening.
+  function renderHomeHead(){
+    const hour=new Date().getHours();
+    const part=hour<5?'Late night':hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';
+    const user=auth.user;
+    const fullName=user&&(user.name||'').trim();
+    document.getElementById('home-greeting').textContent=part;
+    const title=document.getElementById('home-title');
+    if(fullName){
+      title.replaceChildren(document.createTextNode('Welcome back,'),document.createElement('br'),document.createTextNode(fullName));
+    }else{
+      title.textContent='What are we listening to?';
+    }
+  }
+  // About: the copyright year follows the clock.
+  function renderAbout(){
+    const year=document.getElementById('copy-year');
+    if(year)year.textContent=String(new Date().getFullYear());
+  }
+  const auth={
+    user:null,
+    providers:['google'],
+    signIn:null,
+    signOut:null,
+    setUser(user){const next=user&&typeof user==='object'?user:null;const same=JSON.stringify(auth.user)===JSON.stringify(next);auth.user=next;if(!same){renderAccount();document.dispatchEvent(new CustomEvent('rivune:auth-changed',{detail:auth.user}));}},
+    isLoggedIn(){return !!auth.user;},
+    // Gate for features that need an account (e.g. uploading your own MP3 files).
+    // Everyone can browse and listen as a guest; call this before a gated action.
+    // Returns true when signed in; otherwise it opens the sign-in options and returns false.
+    requireLogin(message){
+      if(auth.user)return true;
+      showView('settings');
+      const options=document.getElementById('auth-actions');
+      if(options)options.scrollIntoView({block:'center',behavior:'smooth'});
+      shellToast(message||'Log in to continue.');
+      return false;
+    }
+  };
+  auth.notify=shellToast;
+  window.RivuneAuth=auth;
+  document.getElementById('upload-btn').addEventListener('click',()=>{
+    if(!auth.requireLogin('Log in to upload your own music.'))return;
+    openLibraryTab('uploads');
+  });
+  document.querySelectorAll('.auth-btn[data-provider]').forEach(button=>button.addEventListener('click',()=>{
+    const provider=button.dataset.provider;
+    const label=provider==='facebook'?'Facebook':'Google';
+    if(nativeMode){
+      // Google and Facebook can't run inside a WebView, so the app opens the browser and brings the login back.
+      if(nativeCapabilities.has('externalAuth')){sendNative('openAuth',{provider});shellToast('Opening your browser to log in\u2026');}
+      else shellToast('Update the app to log in from here.');
       return;
     }
-    if(currentPageY<=20){
-      document.body.classList.remove('nav-hidden');
-      directionTravel=0;
-      return;
-    }
-    if(!delta)return;
-    directionTravel= Math.sign(directionTravel)===Math.sign(delta) ? directionTravel+delta : delta;
-    if(directionTravel>=directionThreshold){
-      document.body.classList.add('nav-hidden');
-      directionTravel=0;
-    }else if(directionTravel<=-directionThreshold){
-      document.body.classList.remove('nav-hidden');
-      directionTravel=0;
-    }
-  }
-  document.addEventListener('scroll',handlePublicScroll,{passive:true,capture:true});
+    if(typeof auth.signIn!=='function'){shellToast('Sign-in with '+label+' is coming soon.');return;}
+    if(button.classList.contains('is-busy'))return;
+    button.classList.add('is-busy');
+    Promise.resolve(auth.signIn(provider))
+      .catch(error=>shellToast((error&&error.userMessage)||'Couldn\u2019t sign in with '+label+'. Please try again.'))
+      .then(()=>button.classList.remove('is-busy'));
+  }));
+  document.getElementById('sign-out').addEventListener('click',()=>{
+    Promise.resolve(typeof auth.signOut==='function'?auth.signOut():null).catch(()=>{}).then(()=>auth.setUser(null));
+  });
 
-  let tracks=[], displayTracks=[], queue=[], current=-1, playbackMode='loop-all', shuffled=false, pointerStart=null;
+  // Keep page content clear of the mini player: its height is measured, not guessed.
+  function measureDock(){
+    const player=document.getElementById('player');
+    if(player&&player.offsetHeight)document.documentElement.style.setProperty('--player-h',player.offsetHeight+'px');
+  }
+  if('ResizeObserver' in window){const playerObserver=new ResizeObserver(measureDock);playerObserver.observe(document.getElementById('player'));}
+  else window.addEventListener('resize',measureDock,{passive:true});
+
+  let tracks=[], displayTracks=[], queue=[], current=-1, playbackMode='loop-all', shuffled=false, pointerStart=null, playlistQueue=null;
   // Android bridge (contract "rivune.playback"). The app advertises the highest version it
   // speaks in setNativeMode(); the page uses the lower of the two, so old apps keep working.
   const BRIDGE_VERSION=2;
@@ -248,12 +389,15 @@
     syncNativeTracks(nativeBridgeVersion>=2?queue:[]);
     sendNative('queueChanged',queueSnapshot(reason));
   }
-  let page=1,hasMore=false,loadingPage=false,searchTimer=null,searchQuery='',searchDirty=false,sortMode='popular',libraryTotal=0,fullLibraryLoaded=false,requestSequence=0,activeRequestController=null,activeRequestQuery='',lastFetchedQuery='',hasFetchedDefaultPage=false;
+  let page=1,hasMore=false,loadingPage=false,searchTimer=null,searchQuery='',searchDirty=false,sortMode='popular',libraryTotal=0,fullLibraryLoaded=false,requestSequence=0,activeRequestController=null,activeRequestQuery='',lastFetchedQuery='',hasFetchedDefaultPage=false,displayedQuery=null,displayedSort=null;
   // Virtual library window: keep only nearby track cards in the DOM.
   let virtualBaseTop=null,virtualStartRow=-1,virtualEndRow=-1,virtualColumns=0,virtualFrame=0;
+  // Keep overlapping virtual rows alive while scrolling so their decoded artwork is not reloaded.
+  let virtualRowNodes=new Map();
   // Remote shuffle keeps only small batches of track metadata in the browser.
   let remoteShuffleSeen=new Set(),remoteShuffleRequest=null,remoteShuffleStart=0,remoteShuffleCursor=0,remoteShuffleWrapped=false,remoteShuffleCycleComplete=false;
   const nativeTrackCache=new Map();
+  const sameData=(a,b)=>{try{return JSON.stringify(a)===JSON.stringify(b);}catch(_){return false;}};
 
   const SEARCH_CACHE_STORAGE_KEY='rivune.search-cache.v1';
   const SEARCH_CACHE_TTL=3*24*60*60*1000;
@@ -314,11 +458,39 @@
     play.className='track-play';
     play.append(icon('play',17));
     info.append(title,sub);
-    row.append(art,info,play);
+const add=document.createElement('span');
+    add.className='track-add-playlist';
+    add.setAttribute('role','button');
+    add.setAttribute('tabindex','0');
+    add.setAttribute('aria-label','Add '+String(t.title||'track')+' to a playlist');
+    add.title='Add to playlist';
+    add.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    const addTrack=event=>{event.preventDefault();event.stopPropagation();document.dispatchEvent(new CustomEvent('rivune:add-track',{detail:{track:t}}));};
+    add.addEventListener('click',addTrack);
+    add.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){addTrack(event);}});
+    const favorite=document.createElement('span');
+    favorite.className='track-favorite';
+    favorite.setAttribute('role','button');
+    favorite.setAttribute('tabindex','0');
+    syncTrackFavoriteButton(favorite,t);
+    favorite.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 8.8c0 5.1-8.8 10.2-8.8 10.2S3.2 13.9 3.2 8.8A4.7 4.7 0 0 1 12 6.1a4.7 4.7 0 0 1 8.8 2.7Z"/></svg>';
+    const toggleFavorite=event=>{event.preventDefault();event.stopPropagation();document.dispatchEvent(new CustomEvent('rivune:toggle-favorite',{detail:{track:t}}));};
+    favorite.addEventListener('click',toggleFavorite);
+    favorite.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){toggleFavorite(event);}});
+    row.append(art,info,play,add,favorite);
+
     row.addEventListener('click',()=>playTrack(t));
     return row;
   }
-  function renderVirtualWindow(force=false){
+  function syncTrackFavoriteButton(button,t){
+    const active=!!window.RivuneFavorites?.isFavorite(t.id);
+    button.classList.toggle('is-favorite',active);
+    button.setAttribute('aria-label',(active?'Remove ':'Add ')+String(t.title||'track')+' '+(active?'from':'to')+' favourites');
+    button.setAttribute('aria-pressed',active?'true':'false');
+    button.title=active?'Remove from favourites':'Add to favourites';
+  }
+  document.addEventListener('rivune:favorites-updated',()=>{if(displayTracks.length)renderVirtualWindow(true);});
+    function renderVirtualWindow(force=false){
     const shown=displayTracks;
     if(!shown.length)return;
     if(virtualBaseTop===null)virtualBaseTop=list.getBoundingClientRect().top+window.scrollY;
@@ -338,6 +510,7 @@
     virtualEndRow=endRow;
     virtualColumns=columns;
     const fragment=document.createDocumentFragment();
+    const activeRowNodes=new Map();
     const topHeight=startRow>0?Math.max(0,startRow*rowPitch-rowGap):0;
     if(topHeight>0){
       const spacer=document.createElement('div');
@@ -348,7 +521,14 @@
     }
     const firstIndex=startRow*columns;
     const lastIndex=Math.min(shown.length,endRow*columns);
-    for(let index=firstIndex;index<lastIndex;index++)fragment.append(createTrackRow(shown[index],index));
+    for(let index=firstIndex;index<lastIndex;index++){
+      const track=shown[index],key=String(track.id);
+      let row=virtualRowNodes.get(key);
+      if(!row)row=createTrackRow(track,index);
+      else syncTrackFavoriteButton(row.querySelector('.track-favorite'),track);
+      activeRowNodes.set(key,row);
+      fragment.append(row);
+    }
     const remainingRows=totalRows-endRow;
     const bottomHeight=remainingRows>0?Math.max(0,remainingRows*rowPitch-rowGap):0;
     if(bottomHeight>0){
@@ -358,6 +538,9 @@
       spacer.style.height=bottomHeight+'px';
       fragment.append(spacer);
     }
+    // Drop rows outside the current overscan window, but reuse every overlapping row.
+    // Moving existing nodes through a fragment preserves their loaded image surfaces.
+    virtualRowNodes=activeRowNodes;
     list.replaceChildren(fragment);
     updateActiveTrack();
   }
@@ -389,19 +572,15 @@
     const controller=new AbortController();
     activeRequestController=controller;
     loadingPage=true;$('load-more').hidden=true;
-    if(reset){page=1;hasMore=false;displayTracks=[];virtualBaseTop=null;virtualStartRow=-1;virtualEndRow=-1;virtualColumns=0;if(!searchQuery)tracks=[];skeletonRows(6);}else $('library-status').textContent='Loading more songs…';
+    if(reset){page=1;hasMore=false;const cachedSnapshot=(!nativeMode&&searchQuery)?readSearchCache(searchQuery,sortMode,1):null;if(cachedSnapshot&&Array.isArray(cachedSnapshot.tracks)){const cacheDiffers=!sameData(displayTracks,cachedSnapshot.tracks)||displayedQuery!==searchQuery||displayedSort!==sortMode;if(cacheDiffers){displayTracks=cachedSnapshot.tracks;displayedQuery=searchQuery;displayedSort=sortMode;libraryTotal=Number(cachedSnapshot.pagination?.total??displayTracks.length);hasMore=!!cachedSnapshot.pagination?.has_more;virtualBaseTop=null;virtualStartRow=-1;virtualEndRow=-1;virtualColumns=0;virtualRowNodes.clear();render();}}else if(displayedQuery!==searchQuery||displayedSort!==sortMode||!displayTracks.length){displayTracks=[];virtualBaseTop=null;virtualStartRow=-1;virtualEndRow=-1;virtualColumns=0;virtualRowNodes.clear();if(!searchQuery)tracks=[];skeletonRows(6);}}else $('library-status').textContent='Loading more songs…';
     const requestedQuery=searchQuery;
     activeRequestQuery=requestedQuery;
     try{
-      const cachedData=!nativeMode?readSearchCache(requestedQuery,sortMode,page):null;
-      let data=cachedData;
-      if(!data){
-        const params=new URLSearchParams({page:String(page),limit:'50',q:requestedQuery,sort:sortMode});
-        const response=await fetch('api.php?'+params.toString(),{headers:{Accept:'application/json'},signal:controller.signal,cache:'no-store',credentials:'same-origin'});
-        if(!response.ok)throw new Error('Library request failed (HTTP '+response.status+')');
-        data=await response.json();
-        if(requestedQuery&&!nativeMode)writeSearchCache(requestedQuery,sortMode,page,data);
-      }
+      const params=new URLSearchParams({page:String(page),limit:'50',q:requestedQuery,sort:sortMode});
+      const response=await fetch('api.php?'+params.toString(),{headers:{Accept:'application/json'},signal:controller.signal,cache:'no-store',credentials:'same-origin'});
+      if(!response.ok)throw new Error('Library request failed (HTTP '+response.status+')');
+      const data=await response.json();
+      if(requestedQuery&&!nativeMode)writeSearchCache(requestedQuery,sortMode,page,data);
       if(requestId!==requestSequence)return;
       lastFetchedQuery=requestedQuery;
       if(requestedQuery==='')hasFetchedDefaultPage=true;
@@ -409,7 +588,10 @@
       // Search and reset requests still need to render the matching page in
       // the WebView; the native playback catalogue is managed separately.
       const incoming=Array.isArray(data.tracks)?data.tracks:[];
-      if(reset)displayTracks=incoming;else{const knownDisplay=new Set(displayTracks.map(t=>String(t.id)));displayTracks.push(...incoming.filter(t=>!knownDisplay.has(String(t.id))));}
+      const previousPage=reset?displayTracks:[];
+      const incomingTotal=Number(data.pagination?.total??incoming.length);
+      const viewChanged=!sameData(previousPage,incoming)||displayedQuery!==requestedQuery||displayedSort!==sortMode||libraryTotal!==incomingTotal;
+      if(reset){displayTracks=incoming;displayedQuery=requestedQuery;displayedSort=sortMode;}else{const knownDisplay=new Set(displayTracks.map(t=>String(t.id)));displayTracks.push(...incoming.filter(t=>!knownDisplay.has(String(t.id))));}
       if(!searchQuery){
         if(reset)tracks=incoming;else{const known=new Set(tracks.map(t=>String(t.id)));tracks.push(...incoming.filter(t=>!known.has(String(t.id))));}
         // A shuffle queue is built from shuffle batches only; library pages must not leak into it.
@@ -420,7 +602,7 @@
           if(activeId!==null)current=queue.findIndex(t=>String(t.id)===activeId);
         }
       }
-      libraryTotal=Number(data.pagination?.total??displayTracks.length);hasMore=!!data.pagination?.has_more;page+=1;fullLibraryLoaded=!hasMore&&!searchQuery;render();
+      libraryTotal=Number(data.pagination?.total??displayTracks.length);hasMore=!!data.pagination?.has_more;page+=1;fullLibraryLoaded=!hasMore&&!searchQuery;if(viewChanged||!reset)render();
       $('library-status').textContent=hasMore?'Scroll to load more songs.':(libraryTotal+' songs loaded');$('load-more').hidden=!hasMore;
       if(nativeMode){syncNativeTracks(nativeBridgeVersion>=2?incoming:tracks);publishQueue('library');}
     }catch(error){
@@ -456,7 +638,10 @@
       // The user searched, sorted or scrolled for more while we were waiting: drop this result.
       if(requestedQuery!==searchQuery||requestedSort!==sortMode||loadingPage)return false;
       const incoming=Array.isArray(data.tracks)?data.tracks:[];
-      displayTracks=incoming;
+      const incomingTotal=Number(data.pagination?.total??incoming.length);
+      const changed=!sameData(displayTracks,incoming)||libraryTotal!==incomingTotal||displayedQuery!==requestedQuery||displayedSort!==requestedSort;
+      if(!changed){hasMore=!!data.pagination?.has_more;page=2;fullLibraryLoaded=!hasMore&&!searchQuery;$('library-status').textContent=hasMore?'Scroll to load more songs.':(libraryTotal+' songs loaded');$('load-more').hidden=!hasMore;return true;}
+      displayTracks=incoming;displayedQuery=requestedQuery;displayedSort=requestedSort;
       virtualBaseTop=null;virtualStartRow=-1;virtualEndRow=-1;virtualColumns=0;
       if(!searchQuery){
         tracks=incoming;
@@ -504,9 +689,29 @@
   window.RivuneApp={
     isNative:()=>nativeMode,
     refreshLibrary,
+    openLibraryTab,
     requestNativeRefresh,
     requestSoftReload,
-    canSoftReload:()=>nativeMode&&nativeCapabilities.has('softReload')
+    canSoftReload:()=>nativeMode&&nativeCapabilities.has('softReload'),
+    playTracks:(items,index=0)=>{
+      if(!Array.isArray(items)||!items.length)return false;
+      const safeIndex=Math.max(0,Math.min(items.length-1,Number(index)||0));
+      playlistQueue=items.slice();
+      if(playbackMode==='shuffle')playbackMode='loop-all';
+      shuffled=false;current=-1;
+      playTrack(items[safeIndex],items);
+      return true;
+    },
+    randomTracks:(items)=>{
+      if(!Array.isArray(items)||!items.length)return false;
+      const start=Math.floor(Math.random()*items.length);
+      playlistQueue=items.slice();
+      playbackMode='loop-one';
+      shuffled=false;current=-1;
+      playTrack(items[start],items);
+      cyclePlaybackMode();
+      return true;
+    }
   };
   async function ensureFullLibrary(){
     if(fullLibraryLoaded)return;
@@ -542,6 +747,7 @@
   function updateActiveTrack(){
     const activeId=queue[current]?String(queue[current].id):'';
     const isPlaying=nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused;
+    document.body.classList.toggle('is-playing',isPlaying&&current>=0);
     list.querySelectorAll('.track[data-track-id]').forEach(row=>{
       const isCurrent=row.dataset.trackId===activeId;
       row.classList.toggle('active',isCurrent);
@@ -631,7 +837,11 @@
     setArtwork($('cover'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
     setArtwork($('expanded-art'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
     $('expanded-title').textContent=t?.title||'Nothing playing';$('expanded-artist').textContent=t?.artist||'Choose a track';
-    $('toggle').replaceChildren(icon(playing?'pause':'play',20));$('expanded-toggle').replaceChildren(icon(playing?'pause':'play',22));
+    const npPanel=$('expanded-player');
+    const artKey=t?.artwork_url?String(t.artwork_url):'';
+    if(npPanel.dataset.artKey!==artKey){npPanel.dataset.artKey=artKey;npPanel.style.setProperty('--np-art',artKey?'url("'+artKey.replace(/["\\\n]/g,'')+'")':'none');}
+    npPanel.classList.toggle('is-playing',!!playing);
+    $('toggle').replaceChildren(icon(playing?'pause':'play',20));$('expanded-toggle').replaceChildren(icon(playing?'pause':'play',30));
     const loading=nativeMode?nativePlaybackState?.playbackState==='buffering':isBuffering;
     $('toggle').classList.toggle('is-loading',loading);$('expanded-toggle').classList.toggle('is-loading',loading);
     $('toggle').setAttribute('aria-label',playing?'Pause':'Play');$('expanded-toggle').setAttribute('aria-label',playing?'Pause':'Play');
@@ -784,16 +994,27 @@
       publishQueue();
     }).catch(error=>{console.warn('RIVUNE shuffle batch unavailable:',error);$('library-status').textContent='Could not load the next shuffled songs. Please try again.';});
   }
-  function playTrack(t){
-    // Re-selecting the active track must not reload its stream or reset listening progress.
+  function playTrack(t,customQueue=null){
+    // Check the actual active track before replacing the current queue.
     const activeTrack=queue[current]||null;
-    if(activeTrack&&String(activeTrack.id)===String(t.id)){
+    const reselectingActive=!!(activeTrack&&String(activeTrack.id)===String(t.id));
+    // A custom queue is a bounded collection, such as one playlist.
+    if(Array.isArray(customQueue)&&customQueue.length){
+      playlistQueue=customQueue.slice();
+      queue=playlistQueue.slice();
+      current=queue.findIndex(track=>String(track.id)===String(t.id));
+    }else{
+      playlistQueue=null;
+    }
+    // Re-selecting the active track must not reload its stream or reset listening progress.
+    if(reselectingActive){
       if(nativeMode){
         if(!nativePlaybackState?.isPlaying)sendNative('play');
       }else if(audio.paused&&audio.src){
         isBuffering=true;
         audio.play().then(()=>{isBuffering=false;sync();}).catch(error=>{console.warn('RIVUNE could not resume the active track:',error);sync();});
       }
+      if(nativeMode&&Array.isArray(customQueue)&&customQueue.length)publishQueue('user');
       sync();
       return;
     }
@@ -808,7 +1029,7 @@
       remoteShuffleCycleComplete=false;
       if(!nativeMode)appendRemoteShuffleBatch();
     }else{
-      queue=[...tracks];
+      queue=Array.isArray(customQueue)&&customQueue.length?customQueue.slice():[...tracks];
       if(!queue.some(x=>String(x.id)===String(t.id)))queue.unshift(t);
       current=queue.findIndex(x=>String(x.id)===String(t.id));
     }
@@ -838,6 +1059,22 @@
     }
     if(!queue.length)return;
     resetPlaybackRecovery(null);
+    if(shuffled&&Array.isArray(playlistQueue)&&playlistQueue.length){
+      if(current+1>=queue.length){
+        const active=queue[current]||null;
+        const remaining=playlistQueue.filter(track=>!active||String(track.id)!==String(active.id));
+        for(let i=remaining.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[remaining[i],remaining[j]]=[remaining[j],remaining[i]];}
+        queue=active?[active,...remaining]:remaining;
+        current=active?0:-1;
+        if(queue.length<=1)return;
+        current=1;
+      }else{current++;}
+      resetPlaybackRecovery(queue[current].id);resetListenTracker(queue[current].id,0);isBuffering=true;
+      audio.src=queue[current].stream_url;
+      audio.play().then(()=>{isBuffering=false;sync();}).catch(error=>{console.warn('RIVUNE playlist shuffle next-track playback was rejected:',error);isBuffering=false;sync();});
+      sync();updateTimeline();
+      return;
+    }
     if(shuffled){
       const advance=async()=>{
         if(current+1>=queue.length){
@@ -899,15 +1136,13 @@
     const panel=$('expanded-player');panel.classList.toggle('open',open);
     panel.setAttribute('aria-hidden',open?'false':'true');
     document.body.classList.toggle('player-expanded',open);
-    if(open){
-      document.body.classList.remove('nav-hidden');
-      directionTravel=0;
-    }
+    if(open&&isSearchOpen())setSearchOpen(false);
   }
   async function cyclePlaybackMode(){
     const modes=['loop-all','loop-one','shuffle'];
     const nextMode=modes[(modes.indexOf(playbackMode)+1)%modes.length];
-    if(nativeMode&&shuffled&&nextMode!=='shuffle'&&!fullLibraryLoaded){
+    const playlistScoped=Array.isArray(playlistQueue)&&playlistQueue.length>0;
+    if(nativeMode&&shuffled&&nextMode!=='shuffle'&&!playlistScoped&&!fullLibraryLoaded){
       try{await ensureFullLibrary();}
       catch(error){console.warn('Could not restore the full native library queue:',error);return;}
     }
@@ -915,7 +1150,17 @@
     playbackMode=nextMode;
     shuffled=playbackMode==='shuffle';
     if(playbackMode==='shuffle'){
-      if(nativeMode){
+      if(playlistScoped){
+        const remaining=playlistQueue.filter(track=>!now||String(track.id)!==String(now.id));
+        for(let i=remaining.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[remaining[i],remaining[j]]=[remaining[j],remaining[i]];}
+        queue=now?[now,...remaining]:remaining;
+        current=now?0:(queue.length?0:-1);
+        remoteShuffleSeen=new Set(queue.map(track=>String(track.id)));
+        remoteShuffleStart=now?Number(now.id)||0:0;
+        remoteShuffleCursor=remoteShuffleStart;
+        remoteShuffleWrapped=false;
+        remoteShuffleCycleComplete=false;
+      }else if(nativeMode){
         if(!now){
           queue=[];current=-1;
           sendNative('repeatModeChanged',{mode:'shuffle'});
@@ -942,7 +1187,11 @@
         if(now)appendRemoteShuffleBatch();
         else playRandom();
       }
+    }else if(playlistScoped){
+      queue=playlistQueue.slice();
+      current=now?queue.findIndex(track=>String(track.id)===String(now.id)):-1;
     }else{
+      playlistQueue=null;
       queue=[...tracks];
       if(now&&!queue.some(track=>String(track.id)===String(now.id)))queue.unshift(now);
       current=now?queue.findIndex(track=>String(track.id)===String(now.id)):-1;
@@ -995,7 +1244,7 @@
     const playedPercent=duration>0?Math.max(0,Math.min(100,position/duration*100)):0;
     const bufferedPercent=duration>0?Math.max(playedPercent,Math.min(100,bufferedEnd/duration*100)):0;
     $('expanded-elapsed').textContent=fmt(position);$('expanded-duration').textContent=fmt(duration);
-    const seek=$('expanded-seek');seek.value=String(playedPercent*10);
+    const seek=$('expanded-seek');seek.value=String(playedPercent*10);seek.style.setProperty('--pct',playedPercent+'%');
     seek.style.setProperty('--played',playedPercent+'%');seek.style.setProperty('--buffered',bufferedPercent+'%');
     const miniPlayed=$('mini-progress');if(miniPlayed)miniPlayed.style.width=playedPercent+'%';
     const miniBuffered=$('mini-buffered');if(miniBuffered)miniBuffered.style.width=bufferedPercent+'%';
@@ -1088,10 +1337,33 @@
   }
   // Called by the Android app on Back: close the topmost in-page layer first,
   // and only let the app exit when nothing is open. Returns true if handled.
+  function restoreNavigationState(state){
+    if(!state)return false;
+    restoringNavigation=true;
+    try{
+      if(isSearchOpen())setSearchOpen(false);
+      showView(state.view);
+      if(state.view==='library')selectLibraryTab(state.tab||'favorites',false);
+      requestAnimationFrame(()=>window.scrollTo({top:state.scrollY||0,behavior:'auto'}));
+    }finally{
+      restoringNavigation=false;
+    }
+    return true;
+  }
   function handleBack(){
     try{
+      // Dismiss the topmost native HTML dialog before navigating the page.
+      const dialogs=[...document.querySelectorAll('dialog[open]')];
+      if(dialogs.length){dialogs[dialogs.length-1].close();return true;}
       if(document.body.classList.contains('player-expanded')){setExpanded(false);return true;}
-      if(headerOverlay.classList.contains('search-open')){setSearchOpen(false);return true;}
+      if(isSearchOpen()){setSearchOpen(false);return true;}
+      // Playlist detail is nested inside the Playlists tab, not a separate URL.
+      if(window.RivunePlaylists&&typeof window.RivunePlaylists.handleBack==='function'
+          &&window.RivunePlaylists.handleBack())return true;
+      if(navigationStack.length>1){
+        const previous=navigationStack.pop();
+        return restoreNavigationState(previous);
+      }
     }catch(error){console.debug('RIVUNE back handling failed:',error);}
     return false;
   }
@@ -1109,7 +1381,7 @@
     searchDirty=true;
     searchQuery=search.value.trim();
     clearTimeout(searchTimer);
-    searchTimer=setTimeout(()=>fetchPage({reset:true}),300);
+    searchTimer=setTimeout(()=>fetchPage({reset:true}),350);
   }
   // Android WebView keyboards can report committed text through different
   // event sequences (especially IME composition and the search action).
@@ -1147,7 +1419,7 @@
   $('next').addEventListener('click',next);$('expanded-next').addEventListener('click',next);
   $('prev').addEventListener('click',previous);$('expanded-prev').addEventListener('click',previous);
   $('expanded-shuffle').addEventListener('click',cyclePlaybackMode);$('random-play').addEventListener('click',playRandom);
-  $('expanded-seek').addEventListener('input',e=>seekTo(e.target.value));
+  $('expanded-seek').addEventListener('input',e=>{e.target.style.setProperty('--pct',(e.target.value/10)+'%');seekTo(e.target.value);});
   audio.volume=.8;
   setupMediaSession();
   audio.addEventListener('timeupdate',()=>{updateMediaSessionPosition();const id=queue[current]?.id;if(!audio.paused&&audio.readyState>=3&&!audio.seeking&&!isBuffering){playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);accumulateListening(id,audio.currentTime*1000,true);clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;}updateTimeline();});audio.addEventListener('seeking',()=>{listenTracker.lastPositionMs=audio.currentTime*1000;});audio.addEventListener('seeked',()=>{listenTracker.lastPositionMs=audio.currentTime*1000;});audio.addEventListener('loadedmetadata',updateTimeline);audio.addEventListener('progress',updateTimeline);audio.addEventListener('waiting',()=>{isBuffering=true;sync();updateTimeline();armPlaybackWatchdog();});audio.addEventListener('stalled',()=>{isBuffering=true;sync();updateTimeline();armPlaybackWatchdog();});audio.addEventListener('loadstart',()=>{if(queue[current]){isBuffering=true;sync();}});audio.addEventListener('playing',()=>{isBuffering=false;playbackRecovery.lastStablePosition=Math.max(0,audio.currentTime||0);clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;sync();updateTimeline();});audio.addEventListener('canplay',()=>{clearTimeout(playbackRecovery.watchdog);playbackRecovery.watchdog=null;});audio.addEventListener('error',()=>{if(!nativeMode&&queue[current])recoverInterruptedPlayback('media error');});
@@ -1232,9 +1504,10 @@
   document.addEventListener('touchend',clearPlayerTouch,{capture:true,passive:true});
   document.addEventListener('touchcancel',clearPlayerTouch,{capture:true,passive:true});
   const saved=localStorage.getItem('rivune-theme');if(saved==='light')document.documentElement.dataset.theme='light';
-  const themeButton=$('theme');
-  function syncThemeIcon(){const light=document.documentElement.dataset.theme==='light';themeButton.replaceChildren(icon(light?'sun':'moon',19));themeButton.setAttribute('aria-label',light?'Switch to dark theme':'Switch to light theme');}
-  syncThemeIcon();
-  themeButton.addEventListener('click',()=>{const v=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=v;localStorage.setItem('rivune-theme',v);syncThemeIcon();});
+  const themeSwitch=$('theme');
+  function syncThemeSwitch(){const light=document.documentElement.dataset.theme==='light';themeSwitch.setAttribute('aria-checked',light?'false':'true');}
+  syncThemeSwitch();
+  themeSwitch.addEventListener('click',()=>{const v=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=v;try{localStorage.setItem('rivune-theme',v);}catch(__){}syncThemeSwitch();});
+  renderAccount();renderAbout();measureDock();
   load();updateTimeline();
 })();

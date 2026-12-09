@@ -1,0 +1,188 @@
+/* Listener uploads: pick MP3 files, send them one at a time with progress,
+   and list / remove the songs this listener added. Songs join the public library. */
+(() => {
+  const auth = window.RivuneAuth;
+  const input = document.getElementById('upload-input');
+  if (!auth || !input) return;
+  const $ = id => document.getElementById(id);
+  const pick = $('upload-pick'), rights = $('upload-rights'), quota = $('upload-quota');
+  const statusList = $('upload-status'), list = $('upload-list'), empty = $('upload-empty');
+  const state = { count: 0, max: 20, maxBytes: 15 * 1024 * 1024, busy: false, tracks: null };
+  // Match the admin upload success chime and unlock Web Audio during the user's
+  // tap, before the native file picker and asynchronous upload begin.
+  let uploadAudioContext = null;
+  let uploadSoundReady = Promise.resolve(false);
+  function prepareUploadSound() {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return uploadSoundReady;
+      if (!uploadAudioContext) uploadAudioContext = new AudioContextClass();
+      if (uploadAudioContext.state === 'running') {
+        uploadSoundReady = Promise.resolve(true);
+        return uploadSoundReady;
+      }
+      const resume = uploadAudioContext.resume();
+      const buffer = uploadAudioContext.createBuffer(1, 1, uploadAudioContext.sampleRate);
+      const source = uploadAudioContext.createBufferSource();
+      const silentGain = uploadAudioContext.createGain();
+      silentGain.gain.value = 0;
+      source.buffer = buffer;
+      source.connect(silentGain);
+      silentGain.connect(uploadAudioContext.destination);
+      source.start(0);
+      uploadSoundReady = Promise.resolve(resume)
+        .then(() => uploadAudioContext.state === 'running')
+        .catch(() => false);
+    } catch (error) {
+      uploadSoundReady = Promise.resolve(false);
+    }
+    return uploadSoundReady;
+  }
+  async function playUploadSuccessSound() {
+    try {
+      if (!uploadAudioContext) return;
+      await uploadSoundReady;
+      if (uploadAudioContext.state !== 'running') await uploadAudioContext.resume();
+      if (uploadAudioContext.state !== 'running') return;
+      const now = uploadAudioContext.currentTime;
+      [[659.25, 0], [880, 0.14]].forEach(([frequency, offset]) => {
+        const oscillator = uploadAudioContext.createOscillator();
+        const gain = uploadAudioContext.createGain();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.16, now + offset + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.22);
+        oscillator.connect(gain);
+        gain.connect(uploadAudioContext.destination);
+        oscillator.start(now + offset);
+        oscillator.stop(now + offset + 0.24);
+      });
+    } catch (error) {
+      // Sound is optional; a browser audio restriction must not affect uploads.
+    }
+  }
+  const notify = message => { if (auth.notify) auth.notify(message); };
+  const mb = bytes => (Math.round(bytes / 104857.6) / 10).toString().replace(/\.0$/, '');
+  const headers = { 'X-Requested-With': 'rivune' };
+
+  function renderQuota() {
+    quota.textContent = state.count + ' of ' + state.max + ' songs used · ' + mb(state.maxBytes) + ' MB each';
+    pick.classList.toggle('is-disabled', state.busy || state.count >= state.max);
+  }
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+  function renderTracks(tracks) {
+    list.replaceChildren();
+    empty.hidden = tracks.length > 0;
+    tracks.forEach(track => {
+      const row = el('div', 'upload-row');
+      const art = el('span', 'upload-art');
+      if (track.artwork_url) { const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; img.src = track.artwork_url; art.appendChild(img); }
+      else art.textContent = '♪';
+      const copy = el('span', 'upload-copy');
+      copy.append(el('strong', '', track.title), el('span', '', track.artist));
+      const remove = el('button', 'upload-remove', 'Remove');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', 'Remove ' + track.title);
+      let armed = null;
+      remove.addEventListener('click', async () => {
+        if (!armed) {
+          remove.textContent = 'Tap to confirm'; remove.classList.add('is-armed');
+          armed = setTimeout(() => { armed = null; remove.textContent = 'Remove'; remove.classList.remove('is-armed'); }, 3000);
+          return;
+        }
+        clearTimeout(armed); remove.disabled = true; remove.textContent = 'Removing…';
+        try {
+          const response = await fetch('upload.php?action=delete', { method: 'POST', credentials: 'same-origin', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: track.id }) });
+          const data = await response.json();
+          if (!data.ok) throw new Error(data.error || 'Couldn’t remove that song.');
+          notify('Song removed.');
+          await loadMine();
+          refreshLibrary();
+        } catch (error) { notify(error.message || 'Couldn’t remove that song.'); remove.disabled = false; remove.textContent = 'Remove'; }
+      });
+      row.append(art, copy, remove);
+      list.appendChild(row);
+    });
+  }
+  function refreshLibrary() { if (window.RivuneApp && window.RivuneApp.refreshLibrary) window.RivuneApp.refreshLibrary().catch(() => {}); }
+
+  async function loadMine() {
+    try {
+      const response = await fetch('upload.php?action=mine', { credentials: 'same-origin', headers, cache: 'no-store' });
+      const data = await response.json();
+      if (!data.ok) { renderTracks([]); return; }
+      const freshTracks=Array.isArray(data.tracks)?data.tracks:[];
+      const quotaChanged=state.count!==data.count||state.max!==data.max_tracks||state.maxBytes!==data.max_file_bytes;
+      if(JSON.stringify(state.tracks)!==JSON.stringify(freshTracks)){state.tracks=freshTracks;renderTracks(freshTracks);}
+      if(quotaChanged){state.count=data.count;state.max=data.max_tracks;state.maxBytes=data.max_file_bytes;renderQuota();}
+    } catch (error) { /* offline: keep what is shown */ }
+  }
+
+  function sendFile(file, row) {
+    return new Promise(resolve => {
+      const bar = row.querySelector('.upload-bar > i'), note = row.querySelector('.upload-note');
+      const done = (ok, message) => { row.classList.add(ok ? 'is-done' : 'is-failed'); note.textContent = message; bar.style.width = ok ? '100%' : bar.style.width; resolve(ok); };
+      const form = new FormData();
+      form.append('mp3', file); form.append('rights', '1');
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', 'upload.php?action=upload');
+      xhr.setRequestHeader('X-Requested-With', 'rivune');
+      xhr.upload.onprogress = event => { if (event.lengthComputable) { bar.style.width = Math.round(event.loaded / event.total * 100) + '%'; } };
+      xhr.upload.onload = () => { note.textContent = 'Processing…'; };
+      xhr.onerror = () => done(false, 'No connection. Try again.');
+      xhr.ontimeout = () => done(false, 'Took too long. Try again.');
+      xhr.onload = () => {
+        let data = null;
+        try { data = JSON.parse(xhr.responseText); } catch (error) {}
+        if (data && data.ok) done(true, 'Added to the library');
+        else done(false, (data && data.error) || 'Couldn’t upload this song.');
+      };
+      xhr.timeout = 180000;
+      xhr.send(form);
+    });
+  }
+
+  async function handleFiles(files) {
+    if (state.busy || !files.length) return;
+    state.busy = true; renderQuota();
+    let added = 0, room = state.max - state.count;
+    for (const file of files) {
+      const row = el('li', 'upload-item');
+      row.append(el('span', 'upload-name', file.name), el('span', 'upload-note', 'Waiting…'));
+      const bar = el('span', 'upload-bar'); bar.appendChild(document.createElement('i')); row.appendChild(bar);
+      statusList.appendChild(row);
+      if (!/\.mp3$/i.test(file.name)) { row.classList.add('is-failed'); row.querySelector('.upload-note').textContent = 'Only MP3 files can be uploaded.'; continue; }
+      if (file.size > state.maxBytes) { row.classList.add('is-failed'); row.querySelector('.upload-note').textContent = 'Too big. The limit is ' + mb(state.maxBytes) + ' MB per song.'; continue; }
+      if (room <= 0) { row.classList.add('is-failed'); row.querySelector('.upload-note').textContent = 'You’ve reached your limit of ' + state.max + ' songs.'; continue; }
+      row.querySelector('.upload-note').textContent = 'Uploading…';
+      if (await sendFile(file, row)) { added++; room--; }
+    }
+    state.busy = false;
+    input.value = '';
+    await loadMine();
+    if (added) {
+      await playUploadSuccessSound();
+      notify(added === 1 ? 'Song added to the library.' : added + ' songs added to the library.');
+      refreshLibrary();
+    }
+    // Clear finished rows after a moment so the list does not grow forever.
+    setTimeout(() => { statusList.querySelectorAll('.is-done').forEach(item => item.remove()); }, 6000);
+  }
+
+  pick.addEventListener('click', () => {
+    if (!auth.requireLogin('Log in to upload your own music.')) return;
+    if (state.busy) return;
+    if (state.count >= state.max) { notify('You’ve reached your limit of ' + state.max + ' songs. Remove one to add another.'); return; }
+    if (!rights.checked) { notify('Tick the box to confirm you have the right to share this music.'); rights.focus(); return; }
+    prepareUploadSound();
+    input.click();
+  });
+  input.addEventListener('change', () => handleFiles(Array.from(input.files || [])));
+  document.addEventListener('rivune:library-tab', event => { if (event.detail === 'uploads') loadMine(); });
+})();

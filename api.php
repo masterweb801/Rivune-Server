@@ -3,10 +3,13 @@ declare(strict_types=1);
 require __DIR__ . '/lib/bootstrap.php';
 require_once __DIR__ . '/lib/maintenance.php';
 require_once __DIR__ . '/lib/artwork_public.php';
+require_once __DIR__ . '/lib/rate_limit.php';
 rivune_maintenance_enforce($pdo, 'json');
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 try {
+  $limitState = rivune_rate_limit($pdo, 'public-library-api', 240, 600);
+  if (!$limitState['allowed']) rivune_rate_limit_reject($limitState, 'Library requests are temporarily rate-limited. Please wait a moment.');
   $paginated = isset($_GET['limit']) || isset($_GET['page']) || isset($_GET['q']) || isset($_GET['sort']);
   $limit = max(1, min(100, (int)($_GET['limit'] ?? 50)));
   $page = max(1, (int)($_GET['page'] ?? 1));
@@ -23,7 +26,7 @@ try {
   $countStmt = $pdo->prepare('SELECT COUNT(*) FROM tracks t'.$where);
   if ($search !== '') { $term = '%'.$search.'%'; $countStmt->execute([$term,$term,$term]); } else { $countStmt->execute(); }
   $total = (int)$countStmt->fetchColumn();
-  $sql = 'SELECT t.id,t.title,t.artist,t.album,t.original_name,t.created_at,'.$playCountExpr.' AS play_count FROM tracks t'.$playJoin.$where.' ORDER BY '.$order;
+  $sql = 'SELECT t.id,t.title,t.artist,t.album,t.created_at,'.$playCountExpr.' AS play_count FROM tracks t'.$playJoin.$where.' ORDER BY '.$order;
   if ($paginated) $sql .= ' LIMIT '.$limit.' OFFSET '.$offset;
   $stmt = $pdo->prepare($sql);
   if ($search !== '') $stmt->execute([$term,$term,$term]); else $stmt->execute();
