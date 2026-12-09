@@ -83,7 +83,7 @@
       root.append(empty);return;
     }
     const actions=el('div','favorite-tools');
-    const play=iconButton('play','Play favourites');play.addEventListener('click',()=>window.RivuneApp?.playTracks(tracks));
+    const play=iconButton('play','Play favorites');play.addEventListener('click',()=>window.RivuneApp?.playTracks(tracks));
     const random=iconButton('random','Play a random favourite with shuffle');random.addEventListener('click',()=>window.RivuneApp?.randomTracks(tracks));
     actions.append(play,random);root.append(actions);
     const list=el('div','favorite-track-list');
