@@ -882,3 +882,15 @@ body.player-expanded .scroll-header{background:var(--nav-bg)!important;}
 #expanded-seek::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--accent) 0 var(--played),color-mix(in srgb,var(--accent) 38%,var(--line)) var(--played) var(--buffered),var(--line) var(--buffered) 100%);border-radius:999px;}
 #expanded-seek::-moz-range-track{background:linear-gradient(to right,var(--accent) 0 var(--played),color-mix(in srgb,var(--accent) 38%,var(--line)) var(--played) var(--buffered),var(--line) var(--buffered) 100%);border-radius:999px;}
 @media(prefers-reduced-motion:reduce){.mini-controls .play.is-loading::after,.expanded-controls .play.is-loading::after{animation:none;}}
+
+
+/* Playback indicator and dark-theme play-button colour correction. */
+html[data-theme=light] .mini-progress .mini-played{
+  background:#6844c5;
+}
+html[data-theme=light] .mini-progress .mini-buffered{
+  background:color-mix(in srgb,#6844c5 34%,var(--line));
+}
+html:not([data-theme=light]) .mini-controls .play{
+  background:#6844c5;
+}
