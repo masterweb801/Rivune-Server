@@ -222,7 +222,7 @@ html[data-theme=light] .np{background:
 /* No focus rings anywhere. Keyboard focus gets the same quiet "hover" look. */
 *,*::before,*::after{-webkit-tap-highlight-color:transparent}
 *:focus,*:focus-visible{outline:none!important}
-.track-add-playlist:focus-visible,.track-favorite:focus-visible,.np-icon-btn:focus-visible,.np-skip:focus-visible,
+.track-favorite:focus-visible,.np-icon-btn:focus-visible,.np-skip:focus-visible,
 .bs-close:focus-visible,.playlist-icon-button:focus-visible,.seg:focus-visible{box-shadow:var(--glass-edge)!important}
 
 /* Hover: brighten, lift a hair, strengthen the rim (pointer devices only) */
