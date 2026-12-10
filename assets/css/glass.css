@@ -247,6 +247,25 @@ html[data-theme=light] .np{background:
 .bottom-nav .nav-item:focus-visible:not(.is-active){background:var(--glass-hover);color:var(--text)!important}
 .mini-controls .play,.np-play,.bottom-nav .nav-item{transition:transform .2s ease,filter .2s ease,background .2s ease,color .2s ease}
 
+/* Squash feedback when switching app sections and library tabs. */
+@keyframes rivune-nav-squash{
+  0%{transform:scale(.88,.9)}
+  48%{transform:scale(1.055,.94)}
+  72%{transform:scale(.985,1.025)}
+  100%{transform:scale(1,1)}
+}
+@keyframes rivune-nav-icon-squash{
+  0%{transform:scale(.78,.9)}
+  55%{transform:scale(1.16,.88)}
+  100%{transform:scale(1,1)}
+}
+.bottom-nav .nav-item.is-active{animation:rivune-nav-squash .38s cubic-bezier(.2,.8,.25,1) both}
+.bottom-nav .nav-item.is-active .ui-icon{animation:rivune-nav-icon-squash .42s cubic-bezier(.2,.8,.25,1) both}
+.segmented .seg.is-active{transform-origin:center;animation:rivune-nav-squash .38s cubic-bezier(.2,.8,.25,1) both}
+@media(prefers-reduced-motion:reduce){
+  .bottom-nav .nav-item.is-active,.bottom-nav .nav-item.is-active .ui-icon,.segmented .seg.is-active{animation:none!important}
+}
+ 
 /* ── Search: a floating glass capsule where the navigation was ─────────── */
 .bottom-search{
   background:transparent!important;border:0!important;box-shadow:none!important;
