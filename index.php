@@ -32,6 +32,7 @@ foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int
 <link rel="stylesheet" href="assets/css/shell.css?v=<?= (int) @filemtime(__DIR__ . '/assets/css/shell.css') ?>">
 <link rel="stylesheet" href="assets/css/playlists.css?v=<?= (int) @filemtime(__DIR__ . '/assets/css/playlists.css') ?>">
 <link rel="stylesheet" href="assets/css/favorites.css?v=<?= (int) @filemtime(__DIR__ . '/assets/css/favorites.css') ?>">
+<link rel="stylesheet" href="assets/css/navbar.css?v=<?= (int) @filemtime(__DIR__ . '/assets/css/navbar.css') ?>">
 </head><body>
 <header class="app-top" id="app-top"><a class="app-brand" href="./" aria-label="RIVUNE home"><img class="app-brand-mark" src="public/assets/rivune-logo.png" alt="" width="32" height="32"><span class="app-brand-lockup"><span class="app-brand-word">RIVUNE</span><span class="app-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span></a><button class="top-avatar" id="top-avatar" type="button" data-view="settings" aria-label="Account and settings"><span class="avatar" id="nav-avatar"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg></span></button></header>
 <div class="app-top-spacer" aria-hidden="true"></div>

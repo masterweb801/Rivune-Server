@@ -1,0 +1,32 @@
+/* RIVUNE navigation bars only: the top bar (.app-top) and the bottom navigation
+   (.bottom-nav). Quiet surfaces with a hairline edge; gold marks where you are.
+   Nothing outside these two bars is styled here. */
+
+/* ── Top bar ───────────────────────────────────────────────────────────── */
+.app-top{
+  background:color-mix(in srgb,var(--bg) 90%,transparent)!important;
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+  box-shadow:none!important;
+  border-bottom:1px solid color-mix(in srgb,var(--text) 9%,transparent);
+}
+.app-top::after{display:none!important}
+.app-top,.app-top .app-brand,.app-top .app-brand-word{color:var(--text)!important}
+.app-top .app-brand-word{font-weight:700;letter-spacing:.2em}
+.app-top .top-avatar .avatar,
+html .app-top .top-avatar .avatar{color:var(--accent)!important;background:transparent!important}
+
+/* ── Bottom navigation ─────────────────────────────────────────────────── */
+.bottom-nav{
+  background:color-mix(in srgb,var(--surface) 96%,var(--bg))!important;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  border-top:1px solid color-mix(in srgb,var(--text) 9%,transparent)!important;
+}
+.bottom-nav .nav-item{
+  color:color-mix(in srgb,var(--muted) 60%,transparent)!important;
+  font-size:10px!important;font-weight:600!important;letter-spacing:.08em!important;text-transform:uppercase;
+}
+.bottom-nav .nav-item .ui-icon{width:20px;height:20px}
+.bottom-nav .nav-item.is-active,
+html:not([data-theme=light]) .bottom-nav .nav-item.is-active{color:var(--text)!important}
+.bottom-nav .nav-item.is-active::before{width:20px;margin-left:-10px;height:2px;background:var(--accent)}
+.bottom-nav .nav-item:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-4px;border-radius:12px}
