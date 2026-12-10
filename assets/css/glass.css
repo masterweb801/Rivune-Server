@@ -62,7 +62,7 @@ html[data-theme=light] body::before{
   background:linear-gradient(145deg,rgba(168,130,255,.42),rgba(99,102,241,.18) 70%),var(--glass-tint)!important;
 }
 .lucky-icon{background:rgba(255,255,255,.16)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.14)!important}
-.lucky-go{background:rgba(255,255,255,.9)!important;color:#4c32b8!important;box-shadow:0 4px 12px rgba(0,0,0,.18)!important}
+.lucky-go{background:linear-gradient(180deg,#8b6cf0,#6844c5)!important;color:#fff!important;box-shadow:0 6px 14px -4px rgba(104,68,197,.55)!important}
 .lucky-rings{opacity:.5}
 
 /* Track rows: glass appears on hover/active; resting rows are open and clean */
@@ -109,7 +109,7 @@ html[data-theme=light] .seg.is-active{background:linear-gradient(180deg,#fff,rgb
 .mini-progress{left:22px!important;right:22px!important;bottom:5px!important;height:3px!important;border-radius:3px;background:rgba(255,255,255,.14)!important}
 html[data-theme=light] .mini-progress{background:rgba(60,40,110,.14)!important}
 .mini-progress span{border-radius:3px}
-.mini-controls .play{background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.75))!important;color:#2b2150!important;box-shadow:0 4px 12px -2px rgba(0,0,0,.3),inset 0 1px 0 #fff!important;border:0!important}
+.mini-controls .play{background:linear-gradient(180deg,#8b6cf0,#6844c5)!important;color:#fff!important;box-shadow:0 6px 14px -4px rgba(104,68,197,.55)!important;border:0!important}
 html[data-theme=light] .mini-controls .play{background:linear-gradient(180deg,#8b6cf0,#6844c5)!important;color:#fff!important}
 
 /* ── Full-screen player ────────────────────────────────────────────────── */
@@ -180,7 +180,8 @@ html[data-theme=light] .track-add-playlist,html[data-theme=light] .track-favorit
 html[data-theme=light] .track-favorite.is-favorite{color:#d9405f!important}
 html[data-theme=light] .bottom-nav .nav-item{color:#5b5374!important}
 html[data-theme=light] .bottom-nav .nav-item.is-active{color:#1f1740!important}
-html[data-theme=light] .mini-progress span{background:#6844c5!important}
+html[data-theme=light] .mini-progress .mini-played{background:#6844c5!important}
+html[data-theme=light] .mini-progress .mini-buffered{background:color-mix(in srgb,#6844c5 34%,rgba(60,40,110,.14))!important}
 html[data-theme=light] .np-play{background:linear-gradient(180deg,#8b6cf0,#6844c5)!important;color:#fff!important}
 
 /* Sort dropdown: restore the chevron the glass background had covered */
