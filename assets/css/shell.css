@@ -450,3 +450,10 @@ body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expan
 .sign-out-button:focus-visible{outline:2px solid #dc3545;outline-offset:3px}
 .sign-out-button:active{transform:scale(.99)}
 .sign-out-button .ui-icon{flex:none}
+
+
+/* Keep the hero play action in the same purple as the light-theme player. */
+html:not([data-theme=light]) .lucky-go{
+  background:#6844c5;
+  color:#fff;
+}
