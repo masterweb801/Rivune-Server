@@ -2,6 +2,9 @@
 declare(strict_types=1);
 require __DIR__.'/lib/bootstrap.php';
 if (is_file(__DIR__.'/storage/config.php')) { header('Location: admin.php'); exit; }
+// Fresh installs are only allowed while the site owner has created an (empty) storage/ALLOW_INSTALL file,
+// so a missing config.php can never let a stranger claim the site. The file is removed after installing.
+if (!is_file(__DIR__.'/storage/ALLOW_INSTALL')) { http_response_code(403); exit('Installation is locked. Create an empty file named storage/ALLOW_INSTALL (via FTP) to run the installer.'); }
 $error='';
 if ($_SERVER['REQUEST_METHOD']==='POST') {
   csrf_check();
@@ -29,6 +32,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
       $php="<?php\nreturn ".var_export($config,true).";\n";
       if (file_put_contents($dir.'/config.php',$php,LOCK_EX)===false) throw new RuntimeException('Could not save configuration. Check storage folder permissions.');
       @chmod($dir.'/config.php',0600);
+      @unlink($dir.'/ALLOW_INSTALL');
+      if (!is_file($dir.'/.htaccess')) @file_put_contents($dir.'/.htaccess', "<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n");
       header('Location: admin.php?installed=1'); exit;
     } catch (Throwable $e) { $error='Setup failed. Verify the database details and storage folder permissions, then try again.'; }
   }

@@ -35,6 +35,10 @@ function rivune_utf8_truncate(string $value, int $maxBytes): string {
   return preg_match('//u', $cut) ? $cut : '';
 }
 $configFile = dirname(__DIR__) . '/storage/config.php';
+// Deployments exclude storage/, so make sure the private folder is never web-readable.
+if (is_dir(dirname(__DIR__) . '/storage') && !is_file(dirname(__DIR__) . '/storage/.htaccess')) {
+  @file_put_contents(dirname(__DIR__) . '/storage/.htaccess', "<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n");
+}
 if (!is_file($configFile)) {
   if (basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'install.php') { http_response_code(503); exit('RIVUNE is not installed yet. Open /install.php to configure it.'); }
   return;

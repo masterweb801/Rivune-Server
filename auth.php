@@ -25,6 +25,13 @@ if ($isPost) {
 }
 
 if ($action === 'redeem' && !$isPost) {
+  // Only the RIVUNE app's WebView sends this header; a link opened in a normal browser cannot, which stops
+  // login-CSRF (forcing a victim into an attacker's account with a pre-made code + nonce).
+  if (($_SERVER['HTTP_X_RIVUNE_APP'] ?? '') !== '1') {
+    http_response_code(400);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Open this sign-in from the RIVUNE app.');
+  }
   try {
     $limitState = rivune_rate_limit($pdo, 'auth-redeem', 12, 600);
     if (!$limitState['allowed']) rivune_rate_limit_reject($limitState, 'Too many sign-in attempts. Please wait before trying again.');

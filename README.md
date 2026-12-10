@@ -52,3 +52,8 @@ The Git repository ignores `storage/config.php` and uploaded music, so normal Gi
 
 ## Project status
 The `dev` branch is the active PHP website implementation. The obsolete Node.js/LAN discovery server and legacy static frontend have been removed; the public site is served by the root PHP entry point. The `main` branch has not been changed.
+
+## Security notes
+
+- `install.php` is locked. To run a fresh install, first create an empty file `storage/ALLOW_INSTALL` over FTP; the installer removes it when finished.
+- The in-app sign-in redeem step requires the `X-Rivune-App: 1` header sent by the Android app (1.1.1+).

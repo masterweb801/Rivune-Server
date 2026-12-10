@@ -95,6 +95,11 @@ try {
     if (rivune_listener_track_count($pdo, $userId) >= $limits['max_tracks']) {
       upload_reply(['ok' => false, 'error' => 'You’ve reached the limit of ' . $limits['max_tracks'] . ' songs. Remove one to add another.', 'full' => true], 403);
     }
+    if (rivune_listener_global_count($pdo) >= RIVUNE_LISTENER_GLOBAL_MAX_TRACKS) {
+      upload_reply(['ok' => false, 'error' => 'Community uploads are paused because the library is full right now.'], 503);
+    }
+    $ipLimit = rivune_rate_limit($pdo, 'listener-upload-ip', 20, 3600);
+    if (!$ipLimit['allowed']) rivune_rate_limit_reject($ipLimit, 'Too many uploads from this network. Please try again later.');
     if (rivune_listener_recent_uploads($pdo, $userId) >= $limits['max_per_hour']) {
       upload_reply(['ok' => false, 'error' => 'You’ve uploaded a lot in the last hour. Try again a little later.'], 429);
     }
