@@ -24,7 +24,7 @@ try {
   $order = $sort === 'newest' ? 't.id DESC' : ($sort === 'alphabetical' ? 't.title COLLATE utf8mb4_unicode_ci ASC, t.id ASC' : ($hasPlayStats ? 'COALESCE(tp.play_count,0) DESC, t.title COLLATE utf8mb4_unicode_ci ASC, t.id DESC' : 't.title COLLATE utf8mb4_unicode_ci ASC, t.id ASC'));
   $where = $search !== '' ? " WHERE t.title LIKE ? OR t.artist LIKE ? OR t.album LIKE ?" : '';
   $countStmt = $pdo->prepare('SELECT COUNT(*) FROM tracks t'.$where);
-  if ($search !== '') { $term = '%'.$search.'%'; $countStmt->execute([$term,$term,$term]); } else { $countStmt->execute(); }
+  if ($search !== '') { $term = '%'.addcslashes($search, '\\%_').'%'; $countStmt->execute([$term,$term,$term]); } else { $countStmt->execute(); }
   $total = (int)$countStmt->fetchColumn();
   $sql = 'SELECT t.id,t.title,t.artist,t.album,t.created_at,'.$playCountExpr.' AS play_count FROM tracks t'.$playJoin.$where.' ORDER BY '.$order;
   if ($paginated) $sql .= ' LIMIT '.$limit.' OFFSET '.$offset;

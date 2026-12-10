@@ -6,6 +6,8 @@ declare(strict_types=1);
 const RIVUNE_LISTENER_MAX_TRACKS = 20;
 const RIVUNE_LISTENER_MAX_FILE_BYTES = 15 * 1024 * 1024;
 const RIVUNE_LISTENER_MAX_PER_HOUR = 10;
+/** Library-wide ceiling on songs added by listeners, so many accounts cannot fill the hosting disk. */
+const RIVUNE_LISTENER_GLOBAL_MAX_TRACKS = 600;
 
 /** Add the owner column to tracks (additive; existing rows keep NULL = added by the admin). */
 function rivune_uploads_ensure(PDO $pdo): void {
@@ -35,6 +37,10 @@ function rivune_listener_track_count(PDO $pdo, int $userId): int {
   $stmt = $pdo->prepare('SELECT COUNT(*) FROM tracks WHERE owner_user_id = ?');
   $stmt->execute([$userId]);
   return (int)$stmt->fetchColumn();
+}
+
+function rivune_listener_global_count(PDO $pdo): int {
+  return (int)$pdo->query('SELECT COUNT(*) FROM tracks WHERE owner_user_id IS NOT NULL')->fetchColumn();
 }
 
 function rivune_listener_recent_uploads(PDO $pdo, int $userId): int {
