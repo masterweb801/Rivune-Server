@@ -38,12 +38,16 @@
     if(!library)return;
     library.scrollIntoView({block:'start',behavior:smooth?'smooth':'auto'});
   }
-  function animateNavigationArrival(element){
-    if(!element)return;
-    element.classList.remove('nav-arrive');
-    void element.offsetWidth;
-    element.classList.add('nav-arrive');
-    element.addEventListener('animationend',()=>element.classList.remove('nav-arrive'),{once:true});
+  function syncNavigationIndicators(view=currentView,tab=currentLibraryTab){
+    const nav=document.getElementById('bottom-nav');
+    if(nav){
+      const activeIndex=navViewButtons.findIndex(button=>button.dataset.view===view);
+      nav.style.setProperty('--nav-index',String(Math.max(0,activeIndex)));
+    }
+    const tabs=[...document.querySelectorAll('.seg[data-lib]')];
+    const tabIndex=tabs.findIndex(button=>button.dataset.lib===tab);
+    const segmented=document.querySelector('.segmented');
+    if(segmented)segmented.style.setProperty('--segment-index',String(Math.max(0,tabIndex)));
   }
   function isSearchOpen(){return document.body.classList.contains('search-open');}
   function setSearchOpen(open){
@@ -78,7 +82,7 @@
       button.classList.toggle('is-active',active);
       if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
     });
-    if(!isSearchOpen())animateNavigationArrival(navViewButtons.find(button=>button.dataset.view===view));
+    syncNavigationIndicators(view,currentLibraryTab);
     window.scrollTo(0,0);
   }
   // Keep the brand mark as an in-app Home control; never reload the document.
@@ -138,9 +142,10 @@
     }
     currentLibraryTab=name;
     document.querySelectorAll('.seg[data-lib]').forEach(other=>{
-      const on=other.dataset.lib===name;other.classList.toggle('is-active',on);other.setAttribute('aria-selected',on?'true':'false');if(on)animateNavigationArrival(other);
+      const on=other.dataset.lib===name;other.classList.toggle('is-active',on);other.setAttribute('aria-selected',on?'true':'false');
     });
     document.querySelectorAll('[data-lib-panel]').forEach(panel=>{panel.hidden=panel.dataset.libPanel!==name;});
+    syncNavigationIndicators(currentView,name);
     document.dispatchEvent(new CustomEvent('rivune:library-tab',{detail:name}));
   }
   function openLibraryTab(name){
