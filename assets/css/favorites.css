@@ -10,9 +10,19 @@
 .track-favorite svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 /* Optical alignment with the adjacent Add to playlist icon. */
 .track-favorite svg{transform:translateY(1px)}
+/* Hover and focus must never make an unfavorited heart look selected. */
+.track-favorite:not(.is-favorite):hover,
+.track-favorite:not(.is-favorite):focus,
+.track-favorite:not(.is-favorite):active{
+  color:var(--muted);opacity:.82;
+}
+.track-favorite:focus{outline:none;box-shadow:none}
+.track-favorite:focus-visible{outline:1px solid var(--line);outline-offset:2px}
 .track-favorite.is-favorite{color:#e45c75;opacity:1}
 .track-favorite.is-favorite svg{fill:color-mix(in srgb,#e45c75 18%,transparent)}
-.track-favorite:hover,.track-favorite:focus-visible{color:#e45c75;opacity:1;outline:1px solid #e45c75}
+@media(hover:hover) and (pointer:fine){
+  .track-favorite:not(.is-favorite):hover{opacity:1}
+}
 .track{gap:8px}
 .favorite-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 16px}
 .favorite-heading{margin:0;font-size:22px;letter-spacing:-.025em}
