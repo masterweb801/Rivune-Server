@@ -834,11 +834,16 @@ const add=document.createElement('span');
     const t=queue[current],playing=nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused;
     updateMediaSession(t,playing);
     $('now-title').textContent=t?.title||'Nothing playing';$('now-artist').textContent=t?.artist||'Choose a track';
-    setArtwork($('cover'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
-    setArtwork($('expanded-art'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
+    // Native mode/queue updates can briefly report no current index while the
+    // same track is being retained. Keep the last rendered artwork during that
+    // transient state instead of clearing/reloading the sleeve and backdrop.
+    if(t){
+      setArtwork($('cover'),t.artwork_url,(t.title||'Track')+' artwork',true);
+      setArtwork($('expanded-art'),t.artwork_url,(t.title||'Track')+' artwork',true);
+    }
     $('expanded-title').textContent=t?.title||'Nothing playing';$('expanded-artist').textContent=t?.artist||'Choose a track';
     const npPanel=$('expanded-player');
-    const artKey=t?.artwork_url?String(t.artwork_url):'';
+    const artKey=t?(t.artwork_url?String(t.artwork_url):''):(npPanel.dataset.artKey||'');
     if(npPanel.dataset.artKey!==artKey){npPanel.dataset.artKey=artKey;npPanel.style.setProperty('--np-art',artKey?'url("'+artKey.replace(/["\\\n]/g,'')+'")':'none');}
     npPanel.classList.toggle('is-playing',!!playing);
     $('toggle').replaceChildren(icon(playing?'pause':'play',20));$('expanded-toggle').replaceChildren(icon(playing?'pause':'play',30));
