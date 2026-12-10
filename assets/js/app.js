@@ -38,6 +38,23 @@
     if(!library)return;
     library.scrollIntoView({block:'start',behavior:smooth?'smooth':'auto'});
   }
+  function moveLiquidIndicator(container,index){
+    if(!container)return;
+    const next=String(Math.max(0,Math.min(2,Number(index)||0)));
+    if(container.dataset.liquidIndex===next)return;
+    container.dataset.liquidIndex=next;
+    container.style.setProperty('--liquid-index',next);
+    container.classList.remove('is-sliding');
+    void container.offsetWidth;
+    container.classList.add('is-sliding');
+    const finish=event=>{
+      if(event.target!==container&&event.target!==container.querySelector(':scope::after'))return;
+      container.classList.remove('is-sliding');
+    };
+    container.addEventListener('animationend',()=>container.classList.remove('is-sliding'),{once:true});
+  }
+  const bottomNav=document.querySelector('.bottom-nav');
+  const libraryTabs=document.querySelector('.segmented');
   function isSearchOpen(){return document.body.classList.contains('search-open');}
   function setSearchOpen(open){
     if(open===isSearchOpen())return;
@@ -47,6 +64,7 @@
     bottomSearch.hidden=!open;
     bottomSearch.classList.toggle('is-opening',open);
     navSearch.setAttribute('aria-expanded',open?'true':'false');
+    moveLiquidIndicator(bottomNav,open?1:(currentView==='library'?2:0));
     syncKeyboard();
     if(open){
       // Focus once the bar is visible so Android WebView opens the keyboard on the first tap.
@@ -71,6 +89,7 @@
       button.classList.toggle('is-active',active);
       if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
     });
+    moveLiquidIndicator(bottomNav,isSearchOpen()?1:(view==='library'?2:0));
     window.scrollTo(0,0);
   }
   // Keep the brand mark as an in-app Home control; never reload the document.
@@ -129,6 +148,7 @@
       navigationStack.push(navigationSnapshot());
     }
     currentLibraryTab=name;
+    moveLiquidIndicator(libraryTabs,['favorites','playlists','uploads'].indexOf(name));
     document.querySelectorAll('.seg[data-lib]').forEach(other=>{
       const on=other.dataset.lib===name;other.classList.toggle('is-active',on);other.setAttribute('aria-selected',on?'true':'false');
     });
