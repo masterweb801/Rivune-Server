@@ -115,7 +115,9 @@ body{padding-bottom:calc(var(--dock-h) + 24px)!important}
 .nav-item:active .ui-icon,.nav-item:active .avatar{transform:scale(.9)}
 .nav-item.is-active{color:var(--accent2)}
 html:not([data-theme=light]) .nav-item.is-active{color:#b9a2ff}
-.nav-item.is-active::before{display:none}
+ .nav-item.is-active::before{
+  content:"";position:absolute;top:0;left:50%;width:28px;height:3px;margin-left:-14px;border-radius:0 0 3px 3px;background:currentColor;
+}
 .nav-item:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-4px;border-radius:12px}
 
 /* Circular person icon / profile photo */
