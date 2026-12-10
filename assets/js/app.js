@@ -38,37 +38,6 @@
     if(!library)return;
     library.scrollIntoView({block:'start',behavior:smooth?'smooth':'auto'});
   }
-  function animateSlidingIndicator(element,indexProperty,index){
-    if(!element)return;
-    const previous=Number(element.style.getPropertyValue(indexProperty)||0);
-    if(previous===index)return;
-    const fromProperty=indexProperty==='--nav-index'?'--nav-from':'--segment-from';
-    element.style.setProperty(fromProperty,String(previous));
-    element.style.setProperty(indexProperty,String(index));
-    element.classList.remove('is-sliding');
-    void element.offsetWidth;
-    element.classList.add('is-sliding');
-    element.addEventListener('animationend',event=>{
-      if(event.target===element)element.classList.remove('is-sliding');
-    },{once:true});
-  }
-  function syncNavigationIndicators(view=currentView,tab=currentLibraryTab,animate=false){
-    const nav=document.getElementById('bottom-nav');
-    if(nav){
-      const activeButton=isSearchOpen()?navSearch:navViewButtons.find(button=>button.dataset.view===view);
-      const navItems=[...nav.querySelectorAll('.nav-item')];
-      const activeIndex=Math.max(0,navItems.indexOf(activeButton));
-      if(animate)animateSlidingIndicator(nav,'--nav-index',activeIndex);
-      else nav.style.setProperty('--nav-index',String(activeIndex));
-    }
-    const tabs=[...document.querySelectorAll('.seg[data-lib]')];
-    const tabIndex=Math.max(0,tabs.findIndex(button=>button.dataset.lib===tab));
-    const segmented=document.querySelector('.segmented');
-    if(segmented){
-      if(animate)animateSlidingIndicator(segmented,'--segment-index',tabIndex);
-      else segmented.style.setProperty('--segment-index',String(tabIndex));
-    }
-  }
   function isSearchOpen(){return document.body.classList.contains('search-open');}
   function setSearchOpen(open){
     if(open===isSearchOpen())return;
@@ -78,7 +47,6 @@
     bottomSearch.hidden=!open;
     bottomSearch.classList.toggle('is-opening',open);
     navSearch.setAttribute('aria-expanded',open?'true':'false');
-    syncNavigationIndicators(currentView,currentLibraryTab,true);
     syncKeyboard();
     if(open){
       // Focus once the bar is visible so Android WebView opens the keyboard on the first tap.
@@ -103,7 +71,6 @@
       button.classList.toggle('is-active',active);
       if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
     });
-    syncNavigationIndicators(view,currentLibraryTab,true);
     window.scrollTo(0,0);
   }
   // Keep the brand mark as an in-app Home control; never reload the document.
@@ -166,7 +133,6 @@
       const on=other.dataset.lib===name;other.classList.toggle('is-active',on);other.setAttribute('aria-selected',on?'true':'false');
     });
     document.querySelectorAll('[data-lib-panel]').forEach(panel=>{panel.hidden=panel.dataset.libPanel!==name;});
-    syncNavigationIndicators(currentView,name,true);
     document.dispatchEvent(new CustomEvent('rivune:library-tab',{detail:name}));
   }
   function openLibraryTab(name){
@@ -868,16 +834,11 @@ const add=document.createElement('span');
     const t=queue[current],playing=nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused;
     updateMediaSession(t,playing);
     $('now-title').textContent=t?.title||'Nothing playing';$('now-artist').textContent=t?.artist||'Choose a track';
-    // Native mode/queue updates can briefly report no current index while the
-    // same track is being retained. Keep the last rendered artwork during that
-    // transient state instead of clearing/reloading the sleeve and backdrop.
-    if(t){
-      setArtwork($('cover'),t.artwork_url,(t.title||'Track')+' artwork',true);
-      setArtwork($('expanded-art'),t.artwork_url,(t.title||'Track')+' artwork',true);
-    }
+    setArtwork($('cover'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
+    setArtwork($('expanded-art'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
     $('expanded-title').textContent=t?.title||'Nothing playing';$('expanded-artist').textContent=t?.artist||'Choose a track';
     const npPanel=$('expanded-player');
-    const artKey=t?(t.artwork_url?String(t.artwork_url):''):(npPanel.dataset.artKey||'');
+    const artKey=t?.artwork_url?String(t.artwork_url):'';
     if(npPanel.dataset.artKey!==artKey){npPanel.dataset.artKey=artKey;npPanel.style.setProperty('--np-art',artKey?'url("'+artKey.replace(/["\\\n]/g,'')+'")':'none');}
     npPanel.classList.toggle('is-playing',!!playing);
     $('toggle').replaceChildren(icon(playing?'pause':'play',20));$('expanded-toggle').replaceChildren(icon(playing?'pause':'play',30));
