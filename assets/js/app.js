@@ -38,16 +38,34 @@
     if(!library)return;
     library.scrollIntoView({block:'start',behavior:smooth?'smooth':'auto'});
   }
-  function syncNavigationIndicators(view=currentView,tab=currentLibraryTab){
+  function animateSlidingIndicator(element,indexProperty,index){
+    if(!element)return;
+    const previous=Number(element.style.getPropertyValue(indexProperty)||0);
+    if(previous===index)return;
+    const fromProperty=indexProperty==='--nav-index'?'--nav-from':'--segment-from';
+    element.style.setProperty(fromProperty,String(previous));
+    element.style.setProperty(indexProperty,String(index));
+    element.classList.remove('is-sliding');
+    void element.offsetWidth;
+    element.classList.add('is-sliding');
+    element.addEventListener('animationend',event=>{
+      if(event.target===element)element.classList.remove('is-sliding');
+    },{once:true});
+  }
+  function syncNavigationIndicators(view=currentView,tab=currentLibraryTab,animate=false){
     const nav=document.getElementById('bottom-nav');
     if(nav){
-      const activeIndex=navViewButtons.findIndex(button=>button.dataset.view===view);
-      nav.style.setProperty('--nav-index',String(Math.max(0,activeIndex)));
+      const activeIndex=Math.max(0,navViewButtons.findIndex(button=>button.dataset.view===view));
+      if(animate)animateSlidingIndicator(nav,'--nav-index',activeIndex);
+      else nav.style.setProperty('--nav-index',String(activeIndex));
     }
     const tabs=[...document.querySelectorAll('.seg[data-lib]')];
-    const tabIndex=tabs.findIndex(button=>button.dataset.lib===tab);
+    const tabIndex=Math.max(0,tabs.findIndex(button=>button.dataset.lib===tab));
     const segmented=document.querySelector('.segmented');
-    if(segmented)segmented.style.setProperty('--segment-index',String(Math.max(0,tabIndex)));
+    if(segmented){
+      if(animate)animateSlidingIndicator(segmented,'--segment-index',tabIndex);
+      else segmented.style.setProperty('--segment-index',String(tabIndex));
+    }
   }
   function isSearchOpen(){return document.body.classList.contains('search-open');}
   function setSearchOpen(open){
@@ -82,7 +100,7 @@
       button.classList.toggle('is-active',active);
       if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
     });
-    syncNavigationIndicators(view,currentLibraryTab);
+    syncNavigationIndicators(view,currentLibraryTab,true);
     window.scrollTo(0,0);
   }
   // Keep the brand mark as an in-app Home control; never reload the document.
@@ -145,7 +163,7 @@
       const on=other.dataset.lib===name;other.classList.toggle('is-active',on);other.setAttribute('aria-selected',on?'true':'false');
     });
     document.querySelectorAll('[data-lib-panel]').forEach(panel=>{panel.hidden=panel.dataset.libPanel!==name;});
-    syncNavigationIndicators(currentView,name);
+    syncNavigationIndicators(currentView,name,true);
     document.dispatchEvent(new CustomEvent('rivune:library-tab',{detail:name}));
   }
   function openLibraryTab(name){
