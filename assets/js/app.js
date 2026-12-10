@@ -453,9 +453,7 @@
     const title=document.createElement('strong');
     title.textContent=String(t.title||'Untitled');
     const sub=document.createElement('small');
-    const known=[t.artist,t.album].map(v=>String(v||'').trim()).filter(Boolean);
-    sub.textContent=known.length?known.join(' · '):'Artist unknown';
-    if(!known.length)sub.classList.add('is-unknown');
+    sub.textContent=String(t.artist||'Unknown artist')+' · '+String(t.album||'Unknown album');
     const play=document.createElement('span');
     play.className='track-play';
     play.append(icon('play',17));
@@ -835,7 +833,6 @@ const add=document.createElement('span');
   function sync(){
     const t=queue[current],playing=nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused;
     updateMediaSession(t,playing);
-    document.body.classList.toggle('player-idle',!t);
     $('now-title').textContent=t?.title||'Nothing playing';$('now-artist').textContent=t?.artist||'Choose a track';
     // Native mode/queue updates can briefly report no current index while the
     // same track is being retained. Keep the last rendered artwork during that
