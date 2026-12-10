@@ -250,9 +250,9 @@ html[data-theme=light] .np{background:
 /* Sliding active indicators for the main nav and library tabs. */
 .bottom-nav{--nav-index:0}
 .bottom-nav::before{
-  content:"";position:absolute;z-index:1;top:0;left:calc(16.6667% - 14px);
-  width:28px;height:3px;border-radius:0 0 3px 3px;background:var(--accent2);
-  transform:translateX(calc(var(--nav-index) * 33.3333vw));
+  content:"";position:absolute;z-index:1;top:0;left:0;
+  width:33.3333%;height:3px;border-radius:0 0 3px 3px;background:var(--accent2);
+  transform:translateX(calc(var(--nav-index) * 100%));
   transition:transform .34s cubic-bezier(.22,.75,.25,1);
   pointer-events:none;
 }
