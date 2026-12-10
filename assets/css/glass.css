@@ -247,23 +247,34 @@ html[data-theme=light] .np{background:
 .bottom-nav .nav-item:focus-visible:not(.is-active){background:var(--glass-hover);color:var(--text)!important}
 .mini-controls .play,.np-play,.bottom-nav .nav-item{transition:transform .2s ease,filter .2s ease,background .2s ease,color .2s ease}
 
-/* Squash feedback when switching app sections and library tabs. */
-@keyframes rivune-nav-squash{
-  0%{transform:scale(.88,.9)}
-  48%{transform:scale(1.055,.94)}
-  72%{transform:scale(.985,1.025)}
-  100%{transform:scale(1,1)}
+/* Liquid indicator: slides between destinations and stretches like a water droplet. */
+.bottom-nav,.segmented{position:relative;isolation:isolate}
+.bottom-nav::after,.segmented::after{
+  content:"";position:absolute;z-index:0;pointer-events:none;
+  left:8px;top:6px;bottom:6px;width:calc((100% - 16px)/3);
+  border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.08));
+  border:1px solid color-mix(in srgb,var(--text) 9%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 3px 12px -5px rgba(0,0,0,.3);
+  transform:translateX(calc(var(--liquid-index,0)*100%));
+  transition:transform .52s cubic-bezier(.65,-.22,.25,1.22);
 }
-@keyframes rivune-nav-icon-squash{
-  0%{transform:scale(.78,.9)}
-  55%{transform:scale(1.16,.88)}
-  100%{transform:scale(1,1)}
+.segmented::after{left:4px;top:4px;bottom:4px;width:calc((100% - 8px)/3)}
+.bottom-nav.is-sliding::after,.segmented.is-sliding::after{animation:liquid-droplet .52s cubic-bezier(.2,.8,.25,1) both}
+@keyframes liquid-droplet{
+  0%{scale:1 1;border-radius:999px}
+  28%{scale:1.42 .82;border-radius:48% 52% 52% 48%}
+  58%{scale:.88 1.12;border-radius:52% 48% 48% 52%}
+  100%{scale:1 1;border-radius:999px}
 }
-.bottom-nav .nav-item.is-active{animation:rivune-nav-squash .38s cubic-bezier(.2,.8,.25,1) both}
-.bottom-nav .nav-item.is-active .ui-icon{animation:rivune-nav-icon-squash .42s cubic-bezier(.2,.8,.25,1) both}
-.segmented .seg.is-active{transform-origin:center;animation:rivune-nav-squash .38s cubic-bezier(.2,.8,.25,1) both}
+.bottom-nav .nav-item,.segmented .seg{position:relative;z-index:1}
+.bottom-nav .nav-item.is-active::before{display:none}
+.bottom-nav .nav-item.is-active{background:transparent!important}
+.segmented .seg.is-active,html[data-theme=light] .segmented .seg.is-active{
+  background:transparent!important;box-shadow:none!important;color:var(--text)!important
+}
 @media(prefers-reduced-motion:reduce){
-  .bottom-nav .nav-item.is-active,.bottom-nav .nav-item.is-active .ui-icon,.segmented .seg.is-active{animation:none!important}
+  .bottom-nav::after,.segmented::after{transition:none!important}
+  .bottom-nav.is-sliding::after,.segmented.is-sliding::after{animation:none!important}
 }
  
 /* ── Search: a floating glass capsule where the navigation was ─────────── */
