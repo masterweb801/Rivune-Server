@@ -91,8 +91,9 @@
     root.replaceChildren();
     const header=el('div','favorite-topline');
     const title=el('div','');title.append(el('p','eyebrow','YOUR COLLECTION'),el('h3','favorite-heading','Favorites'));
-    const status=el('span','favorite-sync-status',syncCount?'Syncing…':'All changes saved');
-    status.classList.toggle('is-syncing',syncCount>0);
+    const waitingToSync=pendingIds().length>0||localDirtyIds.size>0;
+    const status=el('span','favorite-sync-status',syncCount?'Syncing…':(waitingToSync?'Waiting to sync…':'All changes saved'));
+    status.classList.toggle('is-syncing',syncCount>0||waitingToSync);
     header.append(title,status);root.append(header);
     if(!tracks.length){
       const empty=el('div','empty-state favorite-empty');
@@ -135,6 +136,7 @@
       try{
         await request(action,id);
         if(shouldExist)serverIds.add(id);else serverIds.delete(id);
+        localDirtyIds.delete(id);
         persist();
         syncErrorShown=false;
       }catch(error){
@@ -153,7 +155,7 @@
     const was=ids.has(id);
     if(was){ids.delete(id);tracks=tracks.filter(t=>String(t.id)!==id);}
     else{ids.add(id);tracks=[{...track},...tracks.filter(t=>String(t.id)!==id)];}
-    localDirtyIds.add(id);
+    if(hasServerSnapshot)localDirtyIds.delete(id);else localDirtyIds.add(id);
     // Persist and repaint before any network request or account lookup.
     persist();publish();render();
     const beginSync=()=>{
