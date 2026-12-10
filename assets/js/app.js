@@ -55,7 +55,9 @@
   function syncNavigationIndicators(view=currentView,tab=currentLibraryTab,animate=false){
     const nav=document.getElementById('bottom-nav');
     if(nav){
-      const activeIndex=Math.max(0,navViewButtons.findIndex(button=>button.dataset.view===view));
+      const activeButton=isSearchOpen()?navSearch:navViewButtons.find(button=>button.dataset.view===view);
+      const navItems=[...nav.querySelectorAll('.nav-item')];
+      const activeIndex=Math.max(0,navItems.indexOf(activeButton));
       if(animate)animateSlidingIndicator(nav,'--nav-index',activeIndex);
       else nav.style.setProperty('--nav-index',String(activeIndex));
     }
@@ -76,6 +78,7 @@
     bottomSearch.hidden=!open;
     bottomSearch.classList.toggle('is-opening',open);
     navSearch.setAttribute('aria-expanded',open?'true':'false');
+    syncNavigationIndicators(currentView,currentLibraryTab,true);
     syncKeyboard();
     if(open){
       // Focus once the bar is visible so Android WebView opens the keyboard on the first tap.
