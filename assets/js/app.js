@@ -47,10 +47,6 @@
     container.classList.remove('is-sliding');
     void container.offsetWidth;
     container.classList.add('is-sliding');
-    const finish=event=>{
-      if(event.target!==container&&event.target!==container.querySelector(':scope::after'))return;
-      container.classList.remove('is-sliding');
-    };
     container.addEventListener('animationend',()=>container.classList.remove('is-sliding'),{once:true});
   }
   const bottomNav=document.querySelector('.bottom-nav');
