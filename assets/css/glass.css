@@ -180,9 +180,10 @@ html[data-theme=light] .track-add-playlist,html[data-theme=light] .track-favorit
 html[data-theme=light] .track-favorite.is-favorite{color:#d9405f!important}
 html[data-theme=light] .bottom-nav .nav-item{color:#5b5374!important}
 html[data-theme=light] .bottom-nav .nav-item.is-active{color:#1f1740!important}
-html[data-theme=light] .mini-progress .mini-played{background:#6844c5!important}
-html[data-theme=light] .mini-progress .mini-buffered{background:color-mix(in srgb,#6844c5 34%,rgba(60,40,110,.14))!important}
+html[data-theme=light] .mini-progress .mini-played{background:linear-gradient(90deg,var(--accent2),var(--accent))!important}
+html[data-theme=light] .mini-progress .mini-buffered{background:color-mix(in srgb,var(--accent) 34%,var(--line))!important}
 html[data-theme=light] .np-play{background:linear-gradient(180deg,#8b6cf0,#6844c5)!important;color:#fff!important}
+html:not([data-theme=light]) .np-play{background:linear-gradient(180deg,#8b6cf0,#6844c5)!important;color:#fff!important;box-shadow:0 8px 22px -6px rgba(104,68,197,.55)!important}
 
 /* Sort dropdown: restore the chevron the glass background had covered */
 .sort-control select{
