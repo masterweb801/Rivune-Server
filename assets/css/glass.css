@@ -247,29 +247,43 @@ html[data-theme=light] .np{background:
 .bottom-nav .nav-item:focus-visible:not(.is-active){background:var(--glass-hover);color:var(--text)!important}
 .mini-controls .play,.np-play,.bottom-nav .nav-item{transition:transform .2s ease,filter .2s ease,background .2s ease,color .2s ease}
 
-/* Sliding active indicators for the main nav and library tabs. */
-.bottom-nav{--nav-index:0}
+/* Sliding, elastic active indicators for navigation. */
+.bottom-nav{--nav-index:0;--nav-from:0}
 .bottom-nav::before{
-  content:"";position:absolute;z-index:1;top:0;left:0;
-  width:33.3333%;height:3px;border-radius:0 0 3px 3px;background:var(--accent2);
+  content:"";position:absolute;z-index:2;top:0;
+  left:max(8px,calc((100% - 560px)/2));
+  width:calc((100% - 2 * max(8px,calc((100% - 560px)/2)))/3);
+  height:3px;border-radius:0 0 3px 3px;background:var(--accent2);
   transform:translateX(calc(var(--nav-index) * 100%));
-  transition:transform .34s cubic-bezier(.22,.75,.25,1);
   pointer-events:none;
+}
+.bottom-nav.is-sliding::before{animation:nav-indicator-slide .62s cubic-bezier(.2,.72,.25,1) both}
+@keyframes nav-indicator-slide{
+  0%{transform:translateX(calc(var(--nav-from) * 100%)) scaleX(1)}
+  42%{transform:translateX(calc(var(--nav-index) * 100%)) scaleX(1.42)}
+  68%{transform:translateX(calc(var(--nav-index) * 100%)) scaleX(.94)}
+  100%{transform:translateX(calc(var(--nav-index) * 100%)) scaleX(1)}
 }
 html:not([data-theme=light]) .bottom-nav::before{background:#b9a2ff}
 .bottom-nav .nav-item.is-active::before{display:none}
-.segmented{--segment-index:0;position:relative;isolation:isolate}
+.segmented{--segment-index:0;--segment-from:0;position:relative;isolation:isolate}
 .segmented::before{
-  content:"";position:absolute;z-index:-1;top:4px;bottom:4px;left:4px;
+  content:"";position:absolute;z-index:0;top:4px;bottom:4px;left:4px;
   width:calc((100% - 16px)/3);border-radius:999px;background:var(--accent2);
   transform:translateX(calc(var(--segment-index) * (100% + 4px)));
-  transition:transform .34s cubic-bezier(.22,.75,.25,1);
   pointer-events:none;
 }
-.segmented .seg{position:relative;z-index:0;background:transparent!important}
+.segmented.is-sliding::before{animation:segment-indicator-slide .62s cubic-bezier(.2,.72,.25,1) both}
+@keyframes segment-indicator-slide{
+  0%{transform:translateX(calc(var(--segment-from) * (100% + 4px))) scaleX(1)}
+  42%{transform:translateX(calc(var(--segment-index) * (100% + 4px))) scaleX(1.28)}
+  68%{transform:translateX(calc(var(--segment-index) * (100% + 4px))) scaleX(.96)}
+  100%{transform:translateX(calc(var(--segment-index) * (100% + 4px))) scaleX(1)}
+}
+.segmented .seg{position:relative;z-index:1;background:transparent!important}
 .segmented .seg.is-active{background:transparent!important;color:#fff!important}
 @media(prefers-reduced-motion:reduce){
-  .bottom-nav::before,.segmented::before{transition:none!important}
+  .bottom-nav.is-sliding::before,.segmented.is-sliding::before{animation:none!important}
 }
  
 /* ── Search: a floating glass capsule where the navigation was ─────────── */
