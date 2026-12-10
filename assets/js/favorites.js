@@ -11,7 +11,7 @@
   let loaded = false;
   let hasRendered = false;
   let requestInFlight = false;
-  const pendingToggles = new Set();
+  const toggleVersions = new Map();
   let syncQueue = Promise.resolve();
   let syncCount = 0;
   const el = (tag, cls, value) => {
@@ -110,17 +110,25 @@
     if(!auth.requireLogin('Sign in to save your favorite songs.'))return;
     if(!accountId&&!await resolveAccount()){notify('Please sign in again to save favourites.');return;}
     const id=String(track.id);
-    if(pendingToggles.has(id))return;
-    pendingToggles.add(id);
+    // Every tap updates the local state immediately. Requests remain serialized,
+    // but a second tap is never discarded while the first request is in flight.
+    const version=(toggleVersions.get(id)||0)+1;
+    toggleVersions.set(id,version);
     const was=ids.has(id);
+    const previousTrack=tracks.find(item=>String(item.id)===id)||{...track};
     if(was){ids.delete(id);tracks=tracks.filter(t=>String(t.id)!==id);}
     else{ids.add(id);tracks=[{...track},...tracks.filter(t=>String(t.id)!==id)];}
     persist();publish();render();
     try{await enqueue(()=>request(was?'remove':'add',track.id));}
     catch(error){
-      if(was){ids.add(id);tracks.unshift(track);}else{ids.delete(id);tracks=tracks.filter(t=>String(t.id)!==id);}
-      persist();publish();render();notify(error.message);
-    } finally { pendingToggles.delete(id); }
+      // Roll back only if this is still the latest tap for this track. An older
+      // failed request must not overwrite a newer optimistic choice.
+      if(toggleVersions.get(id)===version){
+        if(was){ids.add(id);tracks=[previousTrack,...tracks.filter(t=>String(t.id)!==id)];}
+        else{ids.delete(id);tracks=tracks.filter(t=>String(t.id)!==id);}
+        persist();publish();render();notify(error.message);
+      }
+    }
   }
   async function load() {
     if(!auth.user){root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));return;}
@@ -142,7 +150,7 @@
   document.addEventListener('rivune:toggle-favorite',event=>{if(event.detail?.track)toggle(event.detail.track);});
   document.addEventListener('rivune:library-tab',event=>{if(event.detail==='favorites'&&auth.user)load();});
   document.addEventListener('rivune:auth-changed',event=>{
-    accountEpoch++;accountRequest=null;accountId=null;tracks=[];ids=new Set();loaded=false;hasRendered=false;requestInFlight=false;pendingToggles.clear();
+    accountEpoch++;accountRequest=null;accountId=null;tracks=[];ids=new Set();loaded=false;hasRendered=false;requestInFlight=false;toggleVersions.clear();
     if(!event.detail){publish();root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));}
     else load();
   });
