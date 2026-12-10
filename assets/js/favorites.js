@@ -8,12 +8,15 @@
   let accountRequest = null;
   let tracks = [];
   let ids = new Set();
+  let serverIds = new Set();
+  let hasServerSnapshot = false;
+  let syncTimer = null;
+  const syncingIds = new Set();
   let loaded = false;
   let hasRendered = false;
   let requestInFlight = false;
-  const toggleVersions = new Map();
-  let syncQueue = Promise.resolve();
   let syncCount = 0;
+  let syncErrorShown = false;
   const el = (tag, cls, value) => {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -22,13 +25,21 @@
   };
   const cacheKey = () => accountId ? CACHE_PREFIX + 'account:' + encodeURIComponent(accountId) : null;
   function persist() {
-    try { const key=cacheKey(); if(key)localStorage.setItem(key,JSON.stringify({version:1,tracks})); } catch (_) {}
+    try { const key=cacheKey(); if(key)localStorage.setItem(key,JSON.stringify({version:2,tracks,serverIds:[...serverIds],hasServerSnapshot})); } catch (_) {}
   }
   function restore() {
     try {
       const key=cacheKey(), value=key?JSON.parse(localStorage.getItem(key)||'null'):null;
-      if(!value||value.version!==1||!Array.isArray(value.tracks))return false;
-      tracks=value.tracks;ids=new Set(tracks.map(t=>String(t.id)));loaded=true;return true;
+      if(!value||!Array.isArray(value.tracks))return false;
+      tracks=value.tracks;
+      ids=new Set(tracks.map(t=>String(t.id)));
+      if(value.version===2&&Array.isArray(value.serverIds)){
+        serverIds=new Set(value.serverIds.map(String));
+        hasServerSnapshot=!!value.hasServerSnapshot;
+      }else{
+        serverIds=new Set();hasServerSnapshot=false;
+      }
+      loaded=true;return true;
     } catch (_) { return false; }
   }
   function publish() {
@@ -101,34 +112,49 @@
     });
     root.append(list);
   }
-  function enqueue(task) {
-    syncCount++;render();
-    const run=syncQueue.then(task);syncQueue=run.catch(()=>{});
-    return run.finally(()=>{syncCount=Math.max(0,syncCount-1);render();});
+  function pendingIds() {
+    const all=new Set([...ids,...serverIds]);
+    return [...all].filter(id=>ids.has(id)!==serverIds.has(id));
+  }
+  function scheduleSync(delay=650) {
+    if(syncTimer)clearTimeout(syncTimer);
+    syncTimer=setTimeout(()=>{syncTimer=null;flushSync();},delay);
+  }
+  async function flushSync() {
+    if(!accountId||!hasServerSnapshot||!auth.user)return;
+    const pending=pendingIds();
+    if(!pending.length){syncErrorShown=false;return;}
+    for(const id of pending){
+      if(syncingIds.has(id))continue;
+      const shouldExist=ids.has(id);
+      const action=shouldExist?'add':'remove';
+      syncingIds.add(id);syncCount++;render();
+      try{
+        await request(action,id);
+        if(shouldExist)serverIds.add(id);else serverIds.delete(id);
+        persist();
+        syncErrorShown=false;
+      }catch(error){
+        if(!syncErrorShown){notify(error.message);syncErrorShown=true;}
+      }finally{
+        syncingIds.delete(id);syncCount=Math.max(0,syncCount-1);render();
+      }
+      // If the desired local state changed while the request was in flight,
+      // the next pass will send only the one operation still needed.
+    }
+    if(pendingIds().length&&!syncErrorShown)scheduleSync(0);
   }
   async function toggle(track) {
     if(!auth.requireLogin('Sign in to save your favorite songs.'))return;
     if(!accountId&&!await resolveAccount()){notify('Please sign in again to save favourites.');return;}
     const id=String(track.id);
-    // Every tap updates the local state immediately. Requests remain serialized,
-    // but a second tap is never discarded while the first request is in flight.
-    const version=(toggleVersions.get(id)||0)+1;
-    toggleVersions.set(id,version);
     const was=ids.has(id);
-    const previousTrack=tracks.find(item=>String(item.id)===id)||{...track};
     if(was){ids.delete(id);tracks=tracks.filter(t=>String(t.id)!==id);}
     else{ids.add(id);tracks=[{...track},...tracks.filter(t=>String(t.id)!==id)];}
     persist();publish();render();
-    try{await enqueue(()=>request(was?'remove':'add',track.id));}
-    catch(error){
-      // Roll back only if this is still the latest tap for this track. An older
-      // failed request must not overwrite a newer optimistic choice.
-      if(toggleVersions.get(id)===version){
-        if(was){ids.add(id);tracks=[previousTrack,...tracks.filter(t=>String(t.id)!==id)];}
-        else{ids.delete(id);tracks=tracks.filter(t=>String(t.id)!==id);}
-        persist();publish();render();notify(error.message);
-      }
-    }
+    // Debouncing collapses rapid taps into the final desired state. If a song
+    // returns to its server state before this runs, no favorites.php call is made.
+    scheduleSync();
   }
   async function load() {
     if(!auth.user){root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));return;}
@@ -142,15 +168,33 @@
       const data=await response.json();
       if(!response.ok||!data.ok)throw new Error(data.error||'Could not load favourites.');
       const fresh=Array.isArray(data.tracks)?data.tracks:[];
-      if(JSON.stringify(tracks)!==JSON.stringify(fresh)){tracks=fresh;ids=new Set(tracks.map(t=>String(t.id)));persist();publish();render();}
+      const localTracks=tracks.slice();
+      const localIds=new Set(ids);
+      const pendingBeforeRefresh=hasServerSnapshot?pendingIds():[];
+      const pendingSet=new Set(pendingBeforeRefresh);
+      serverIds=new Set(fresh.map(t=>String(t.id)));
+      hasServerSnapshot=true;
+      // Server data refreshes everything except locally changed IDs that have
+      // not synced yet. Those optimistic choices remain visible and are queued.
+      const merged=fresh.filter(t=>!pendingSet.has(String(t.id))||localIds.has(String(t.id)));
+      for(const id of pendingBeforeRefresh){
+        if(localIds.has(id)&&!merged.some(t=>String(t.id)===id)){
+          const cached=localTracks.find(t=>String(t.id)===id);
+          if(cached)merged.unshift(cached);
+        }
+      }
+      tracks=merged;
+      ids=new Set(tracks.map(t=>String(t.id)));
+      persist();publish();render();
       loaded=true;
+      if(pendingIds().length)scheduleSync(0);
     }catch(error){if(!loaded)root.replaceChildren(el('p','error',error.message));}
     finally{requestInFlight=false;}
   }
   document.addEventListener('rivune:toggle-favorite',event=>{if(event.detail?.track)toggle(event.detail.track);});
   document.addEventListener('rivune:library-tab',event=>{if(event.detail==='favorites'&&auth.user)load();});
   document.addEventListener('rivune:auth-changed',event=>{
-    accountEpoch++;accountRequest=null;accountId=null;tracks=[];ids=new Set();loaded=false;hasRendered=false;requestInFlight=false;toggleVersions.clear();
+    accountEpoch++;accountRequest=null;accountId=null;tracks=[];ids=new Set();serverIds=new Set();hasServerSnapshot=false;loaded=false;hasRendered=false;requestInFlight=false;if(syncTimer){clearTimeout(syncTimer);syncTimer=null;}syncingIds.clear();syncCount=0;syncErrorShown=false;
     if(!event.detail){publish();root.replaceChildren(el('p','muted','Sign in to save and view favorites.'));}
     else load();
   });
