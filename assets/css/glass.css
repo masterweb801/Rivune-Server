@@ -1,0 +1,147 @@
+/* RIVUNE — liquid glass.
+   One translucent material (blur + saturation, a bright specular rim, a soft
+   inner edge) used for every surface that floats above the background, over a
+   fixed, quiet colour field that gives the glass something to refract.
+   Loaded after navbar.css; it only adds appearance, never layout/behaviour. */
+
+:root{
+  --glass-blur:blur(22px) saturate(1.8);
+  --glass-sheet:linear-gradient(145deg,rgba(255,255,255,.10),rgba(255,255,255,.02) 62%);
+  --glass-edge:inset 0 1px 0 var(--glass-rim-top),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 1px rgba(255,255,255,.04);
+  --glass-lift:0 12px 32px -10px var(--glass-shade);
+  --glass-hover:rgba(255,255,255,.10);
+  --glass-press:rgba(255,255,255,.16);
+}
+html[data-theme=light]{
+  --glass-sheet:linear-gradient(145deg,rgba(255,255,255,.75),rgba(255,255,255,.35) 62%);
+  --glass-edge:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(255,255,255,.5),inset 0 0 0 1px rgba(255,255,255,.4);
+  --glass-hover:rgba(255,255,255,.75);
+  --glass-press:rgba(255,255,255,.95);
+}
+
+/* ── Background: a calm colour field, fixed behind everything ──────────── */
+html{background:var(--bg)}
+body{
+  background:transparent!important;
+  position:relative;
+}
+body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(60% 45% at 10% 8%,rgba(99,102,241,.30),transparent 70%),
+    radial-gradient(55% 40% at 95% 30%,rgba(168,85,247,.26),transparent 70%),
+    radial-gradient(70% 50% at 20% 100%,rgba(14,165,233,.20),transparent 70%),
+    radial-gradient(50% 40% at 90% 100%,rgba(217,70,239,.16),transparent 70%),
+    linear-gradient(180deg,#0e0d1a 0%,#12101f 50%,#0b0b16 100%);
+}
+html[data-theme=light] body::before{
+  background:
+    radial-gradient(60% 45% at 8% 6%,rgba(129,140,248,.45),transparent 70%),
+    radial-gradient(55% 40% at 96% 28%,rgba(216,180,254,.55),transparent 70%),
+    radial-gradient(70% 50% at 18% 100%,rgba(125,211,252,.45),transparent 70%),
+    radial-gradient(50% 40% at 92% 100%,rgba(251,207,232,.50),transparent 70%),
+    linear-gradient(180deg,#f4f2ff 0%,#efeafc 55%,#f6f1fb 100%);
+}
+
+/* ── Shared glass surfaces ─────────────────────────────────────────────── */
+.about-card,.legal-card,.empty-state,.segmented,.new-playlist,.playlist-card,.setting-row,
+.favorite-track-row,.playlist-picker-item,.playlist-dialog-panel,.playlist-picker-create,
+.lucky-card,.bottom-search-field,.sort-control select,.library-skeleton .skeleton-row,.shell-toast{
+  background:var(--glass-sheet),var(--glass-tint)!important;
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-rim)!important;
+  box-shadow:var(--glass-edge),var(--glass-lift)!important;
+}
+.empty-state{border-style:solid!important}
+.about-card,.legal-card,.playlist-card,.new-playlist,.playlist-dialog-panel{border-radius:24px!important}
+.segmented{border-radius:999px!important}
+
+/* Random pick: tinted glass instead of an opaque gradient */
+.lucky-card{
+  color:var(--text)!important;border-radius:26px!important;
+  background:linear-gradient(145deg,rgba(168,130,255,.42),rgba(99,102,241,.18) 70%),var(--glass-tint)!important;
+}
+.lucky-icon{background:rgba(255,255,255,.16)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.14)!important}
+.lucky-go{background:rgba(255,255,255,.9)!important;color:#4c32b8!important;box-shadow:0 4px 12px rgba(0,0,0,.18)!important}
+.lucky-rings{opacity:.5}
+
+/* Track rows: glass appears on hover/active; resting rows are open and clean */
+.tracks>.track{
+  background:transparent!important;border:1px solid transparent!important;border-radius:20px!important;box-shadow:none!important;
+  transform:none!important;transition:background .2s ease,border-color .2s ease,box-shadow .2s ease;
+}
+.tracks>.track:hover,.tracks>.track.active,.tracks>.track:focus-visible{
+  background:var(--glass-sheet),var(--glass-tint)!important;
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border-color:var(--glass-rim)!important;box-shadow:var(--glass-edge),var(--glass-lift)!important;
+}
+.track-art,.cover{border:1px solid var(--glass-rim)!important;box-shadow:0 6px 16px -6px var(--glass-shade)!important}
+
+/* Row actions: small glass buttons */
+.track-add-playlist,.track-favorite,.playlist-track-favorite,.favorite-track-remove,.playlist-track-remove,.playlist-icon-button,
+.favorite-action,.playlist-action-button,.bs-close,.np-icon-btn,.np-skip{
+  background:var(--glass-sheet),var(--glass-tint)!important;
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-rim)!important;box-shadow:var(--glass-edge)!important;
+  transition:background .18s ease,transform .18s ease;
+}
+.track-add-playlist:hover,.track-favorite:hover,.favorite-action:hover,.playlist-action-button:hover,.np-icon-btn:hover,.np-skip:hover{background:var(--glass-hover)!important}
+.track-add-playlist:active,.track-favorite:active,.np-icon-btn:active,.np-skip:active{background:var(--glass-press)!important;transform:scale(.94)}
+
+/* Segmented control: the selected segment is a lit glass lozenge */
+.seg.is-active{
+  background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.10))!important;color:var(--text)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 8px -2px rgba(0,0,0,.25)!important;
+}
+html[data-theme=light] .seg.is-active{background:linear-gradient(180deg,#fff,rgba(255,255,255,.7))!important}
+
+/* ── Mini player: a floating capsule above the navigation capsule ──────── */
+.player{background:transparent!important;border:0!important;box-shadow:none!important;pointer-events:none;padding:0!important}
+.player-inner{
+  pointer-events:auto;
+  width:min(560px,calc(100% - 24px))!important;min-height:64px!important;margin:0 auto;padding:7px 14px 9px 8px!important;
+  background:var(--glass-sheet),var(--glass-tint);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-rim);border-radius:30px;
+  box-shadow:var(--glass-edge),var(--glass-lift);
+  overflow:hidden;
+}
+.mini-progress{left:22px!important;right:22px!important;bottom:5px!important;height:3px!important;border-radius:3px;background:rgba(255,255,255,.14)!important}
+html[data-theme=light] .mini-progress{background:rgba(60,40,110,.14)!important}
+.mini-progress span{border-radius:3px}
+.mini-controls .play{background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.75))!important;color:#2b2150!important;box-shadow:0 4px 12px -2px rgba(0,0,0,.3),inset 0 1px 0 #fff!important;border:0!important}
+html[data-theme=light] .mini-controls .play{background:linear-gradient(180deg,#8b6cf0,#6844c5)!important;color:#fff!important}
+
+/* ── Full-screen player ────────────────────────────────────────────────── */
+.np-panel{
+  background:var(--glass-sheet),var(--glass-tint);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-rim);border-radius:32px;box-shadow:var(--glass-edge),var(--glass-lift);
+}
+.np-art{border:1px solid var(--glass-rim)!important;box-shadow:0 24px 50px -16px rgba(0,0,0,.5)!important}
+.np-play{
+  background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(255,255,255,.76))!important;color:#2b2150!important;
+  box-shadow:0 8px 22px -6px rgba(0,0,0,.4),inset 0 1px 0 #fff!important;border:0!important;
+}
+
+/* ── Dialogs and sheets ────────────────────────────────────────────────── */
+.playlist-dialog::backdrop{background:rgba(8,8,18,.45);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.playlist-name-input,.bottom-search input[type=search]{background:rgba(255,255,255,.06)!important;border:1px solid var(--glass-rim)!important;box-shadow:inset 0 1px 2px rgba(0,0,0,.18)}
+html[data-theme=light] .playlist-name-input{background:rgba(255,255,255,.7)!important}
+
+/* Sort select: glass pill */
+.sort-control select{border-radius:999px!important}
+
+/* Fallback where backdrop-filter is unavailable: solid, still readable */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .about-card,.legal-card,.empty-state,.segmented,.new-playlist,.playlist-card,.setting-row,.favorite-track-row,
+  .playlist-picker-item,.playlist-dialog-panel,.lucky-card,.bottom-search-field,.sort-control select,.shell-toast,
+  .player-inner,.np-panel,.track-add-playlist,.track-favorite{background:var(--surface)!important}
+}
+@media (prefers-reduced-transparency:reduce){
+  .about-card,.legal-card,.empty-state,.segmented,.new-playlist,.playlist-card,.player-inner,.np-panel,.app-top,.bottom-nav{
+    -webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surface)!important}
+}
+
+/* Full-screen player panel needs inner room now that it is a glass sheet */
+.np-panel{padding:20px 20px 18px}
