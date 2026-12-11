@@ -199,7 +199,11 @@
     document.getElementById('home-greeting').textContent=part;
     const title=document.getElementById('home-title');
     if(fullName){
-      title.replaceChildren(document.createTextNode('Welcome back,'),document.createElement('br'),document.createTextNode(fullName));
+      title.replaceChildren(document.createTextNode('Welcome back,'),document.createElement('br'));
+      const name=document.createElement('span');
+      name.className='home-title-name';
+      name.textContent=fullName;
+      title.append(name);
     }else{
       title.textContent='What are we listening to?';
     }
