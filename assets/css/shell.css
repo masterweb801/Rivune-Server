@@ -22,7 +22,7 @@
   background:
     radial-gradient(90px 60px at 34px 100%,color-mix(in srgb,var(--accent2) 42%,transparent),transparent 70%),
     linear-gradient(180deg,color-mix(in srgb,var(--accent2) 20%,var(--surface)) 0%,color-mix(in srgb,var(--accent2) 8%,var(--surface)) 100%);
-  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 9%,transparent),0 10px 28px -14px color-mix(in srgb,var(--accent2) 60%,transparent);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 9%,transparent);
   transition:box-shadow .25s ease;
 }
 /* Gold edge: brightest under the logo, fading to the right. */
@@ -45,7 +45,7 @@ html[data-theme=light] .top-avatar.is-active .avatar{box-shadow:0 0 0 3px rgba(2
 .app-brand-lockup{display:inline-flex;align-items:baseline;gap:8px;min-width:0}
 .app-brand-mark{
   width:36px;height:36px;flex:none;display:block;align-self:center;object-fit:cover;border-radius:8px;
-  box-shadow:0 0 0 .5px color-mix(in srgb,var(--accent) 65%,transparent),0 4px 14px color-mix(in srgb,var(--accent2) 55%,transparent);
+  box-shadow:0 0 0 .5px color-mix(in srgb,var(--accent) 65%,transparent);
 }
 .app-brand-word{
   font-family:var(--font-ui);
@@ -115,7 +115,7 @@ body{padding-bottom:calc(var(--dock-h) + 24px)!important}
 .nav-item:active .ui-icon,.nav-item:active .avatar{transform:scale(.9)}
 .nav-item.is-active{color:var(--accent2)}
 html:not([data-theme=light]) .nav-item.is-active{color:#b9a2ff}
-.nav-item.is-active::before{
+ .nav-item.is-active::before{
   content:"";position:absolute;top:0;left:50%;width:28px;height:3px;margin-left:-14px;border-radius:0 0 3px 3px;background:currentColor;
 }
 .nav-item:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-4px;border-radius:12px}
@@ -219,7 +219,7 @@ body.view-settings #home-view,body.view-settings footer,body.view-library #home-
 /* About + legal */
 .about-card{padding:20px;border-radius:var(--radius-lg,22px);background:var(--surface);border:1px solid var(--line)}
 .about-head{display:flex;align-items:center;gap:14px}
-.about-head img{width:44px;height:44px;border-radius:12px;object-fit:cover;box-shadow:0 4px 16px color-mix(in srgb,var(--accent2) 35%,transparent)}
+.about-head img{width:44px;height:44px;border-radius:12px;object-fit:cover;box-shadow:none}
 .about-head div{display:flex;flex-direction:column;gap:3px}
 .about-head strong{font-size:17px;letter-spacing:.2em}
 .about-head span{color:var(--muted);font-size:13px}
@@ -249,12 +249,12 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
   position:relative;isolation:isolate;overflow:hidden;width:100%;max-width:560px;display:flex;align-items:center;gap:14px;
   padding:16px 16px 16px 16px;text-align:left;border:0;border-radius:24px;color:#fff;cursor:pointer;font:inherit;
   background:radial-gradient(120% 140% at 100% 0%,#c27bff 0%,transparent 55%),linear-gradient(135deg,#5b3bd0 0%,#7b4fe6 60%,#9a5cf0 100%);
-  box-shadow:0 12px 32px color-mix(in srgb,#7955dc 40%,transparent),inset 0 1px 0 rgba(255,255,255,.22);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22);
   -webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform .15s ease,box-shadow .15s ease;
 }
 .lucky-rings{position:absolute;z-index:-1;right:-40px;top:50%;width:200px;height:200px;margin-top:-100px;border-radius:50%;
   background:repeating-radial-gradient(circle,transparent 0 22px,rgba(255,255,255,.09) 22px 23px);pointer-events:none}
-.lucky-card:hover{box-shadow:0 16px 38px color-mix(in srgb,#7955dc 50%,transparent),inset 0 1px 0 rgba(255,255,255,.22)}
+.lucky-card:hover{filter:brightness(1.05)}
 .lucky-card:active{transform:scale(.985)}
 .lucky-card:active .lucky-icon{transform:rotate(-14deg)}
 .lucky-card:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
@@ -305,7 +305,6 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
   position:absolute;inset:-12%;z-index:0;pointer-events:none;
   background:
     var(--np-art,none) center/cover no-repeat,
-    radial-gradient(70% 55% at 50% 22%,color-mix(in srgb,var(--accent2) 55%,transparent),transparent 70%),
     var(--bg);
   filter:blur(46px) saturate(1.5);transform:scale(1.15);opacity:.62;
 }
@@ -336,7 +335,7 @@ html[data-theme=light] .np-backdrop{opacity:.5;filter:blur(46px) saturate(1.25)}
 .np-art{
   width:min(100cqw,100cqh,420px);aspect-ratio:1;display:grid;place-items:center;overflow:hidden;
   border-radius:26px;background:var(--raised);color:var(--accent);
-  box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent),0 30px 60px -18px rgba(0,0,0,.65),0 12px 28px -10px color-mix(in srgb,var(--accent2) 55%,transparent);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent),0 30px 60px -18px rgba(0,0,0,.65);
   transform:scale(1);transition:box-shadow .5s ease;
 }
 .np-art img{width:100%;height:100%;object-fit:cover;display:block}
@@ -374,7 +373,7 @@ html[data-theme=light] .np-backdrop{opacity:.5;filter:blur(46px) saturate(1.25)}
 .np-play{
   position:relative;width:76px;height:76px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:50%;
   background:linear-gradient(145deg,#8a62ee,#6240c8);color:#fff;cursor:pointer;
-  box-shadow:0 14px 30px -8px color-mix(in srgb,#7955dc 80%,transparent),inset 0 1px 0 rgba(255,255,255,.28);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28);
   -webkit-tap-highlight-color:transparent;transition:transform .12s ease;
 }
 .np-play:active{transform:scale(.94)}
@@ -451,3 +450,10 @@ body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expan
 .sign-out-button:focus-visible{outline:2px solid #dc3545;outline-offset:3px}
 .sign-out-button:active{transform:scale(.99)}
 .sign-out-button .ui-icon{flex:none}
+
+
+/* Keep the hero play action in the same purple as the light-theme player. */
+html:not([data-theme=light]) .lucky-go{
+  background:#6844c5;
+  color:#fff;
+}

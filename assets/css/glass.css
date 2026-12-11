@@ -1,0 +1,368 @@
+/* RIVUNE — liquid glass.
+   One translucent material (blur + saturation, a bright specular rim, a soft
+   inner edge) used for every surface that floats above the background, over a
+   fixed, quiet colour field that gives the glass something to refract.
+   Loaded after navbar.css; it only adds appearance, never layout/behaviour. */
+
+:root{
+  --glass-blur:blur(22px) saturate(1.8);
+  --glass-sheet:linear-gradient(145deg,rgba(255,255,255,.10),rgba(255,255,255,.02) 62%);
+  --glass-edge:inset 0 1px 0 var(--glass-rim-top),inset 0 -1px 0 rgba(255,255,255,.05),inset 0 0 0 1px rgba(255,255,255,.04);
+  --glass-lift:0 12px 32px -10px var(--glass-shade);
+  --glass-hover:rgba(255,255,255,.10);
+  --glass-press:rgba(255,255,255,.16);
+}
+html[data-theme=light]{
+  --glass-sheet:linear-gradient(145deg,rgba(255,255,255,.75),rgba(255,255,255,.35) 62%);
+  --glass-edge:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(255,255,255,.5),inset 0 0 0 1px rgba(255,255,255,.4);
+  --glass-hover:rgba(255,255,255,.75);
+  --glass-press:rgba(255,255,255,.95);
+}
+
+/* ── Background: a calm colour field, fixed behind everything ──────────── */
+html{background:var(--bg)}
+body{
+  background:transparent!important;
+  position:relative;
+}
+body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(60% 45% at 10% 8%,rgba(99,102,241,.30),transparent 70%),
+    radial-gradient(55% 40% at 95% 30%,rgba(168,85,247,.26),transparent 70%),
+    radial-gradient(70% 50% at 20% 100%,rgba(14,165,233,.20),transparent 70%),
+    radial-gradient(50% 40% at 90% 100%,rgba(217,70,239,.16),transparent 70%),
+    linear-gradient(180deg,#0e0d1a 0%,#12101f 50%,#0b0b16 100%);
+}
+html[data-theme=light] body::before{
+  background:
+    radial-gradient(65% 45% at 6% 4%,rgba(99,102,241,.38),transparent 72%),
+    radial-gradient(55% 42% at 98% 26%,rgba(192,132,252,.40),transparent 72%),
+    radial-gradient(75% 50% at 14% 100%,rgba(56,189,248,.38),transparent 72%),
+    radial-gradient(55% 40% at 96% 100%,rgba(244,114,182,.28),transparent 72%),
+    linear-gradient(180deg,#e6e8fb 0%,#e4e2f8 50%,#e9e4f6 100%);
+}
+
+/* ── Shared glass surfaces ─────────────────────────────────────────────── */
+.about-card,.legal-card,.empty-state,.segmented,.new-playlist,.playlist-card,.setting-row,
+.favorite-track-row,.playlist-picker-item,.playlist-dialog-panel,.playlist-picker-create,
+.lucky-card,.bottom-search-field,.sort-control select,.library-skeleton .skeleton-row,.shell-toast{
+  background:var(--glass-sheet),var(--glass-tint)!important;
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-rim)!important;
+  box-shadow:var(--glass-edge),var(--glass-lift)!important;
+}
+.empty-state{border-style:solid!important}
+.about-card,.legal-card,.playlist-card,.new-playlist,.playlist-dialog-panel{border-radius:24px!important}
+.segmented{border-radius:999px!important}
+
+/* Random pick: tinted glass instead of an opaque gradient */
+.lucky-card{
+  color:var(--text)!important;border-radius:26px!important;
+  background:linear-gradient(145deg,rgba(168,130,255,.42),rgba(99,102,241,.18) 70%),var(--glass-tint)!important;
+}
+.lucky-icon{background:linear-gradient(145deg,#8b6cf0,#6844c5)!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 16px -6px rgba(104,68,197,.55)!important}
+.lucky-go{background:linear-gradient(180deg,#8b6cf0,#6844c5)!important;color:#fff!important;box-shadow:0 6px 14px -4px rgba(104,68,197,.55)!important}
+.lucky-rings{opacity:.5}
+
+/* Track rows: glass appears on hover/active; resting rows are open and clean */
+.tracks>.track{
+  background:transparent!important;border:1px solid transparent!important;border-radius:20px!important;box-shadow:none!important;
+  transform:none!important;transition:background .2s ease,border-color .2s ease,box-shadow .2s ease;
+}
+.tracks>.track:hover,.tracks>.track.active,.tracks>.track:focus-visible{
+  background:var(--glass-sheet),var(--glass-tint)!important;
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border-color:var(--glass-rim)!important;box-shadow:var(--glass-edge),var(--glass-lift)!important;
+}
+.track-art,.cover{border:1px solid var(--glass-rim)!important;box-shadow:0 6px 16px -6px var(--glass-shade)!important}
+
+/* Row actions: small glass buttons */
+.track-add-playlist,.track-favorite,.playlist-track-favorite,.favorite-track-remove,.playlist-track-remove,.playlist-icon-button,
+.favorite-action,.playlist-action-button,.bs-close,.np-icon-btn,.np-skip{
+  background:var(--glass-sheet),var(--glass-tint)!important;
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-rim)!important;box-shadow:var(--glass-edge)!important;
+  transition:background .18s ease,transform .18s ease;
+}
+.track-add-playlist:hover,.track-favorite:hover,.favorite-action:hover,.playlist-action-button:hover,.np-icon-btn:hover,.np-skip:hover{background:var(--glass-hover)!important}
+.track-add-playlist:active,.track-favorite:active,.np-icon-btn:active,.np-skip:active{background:var(--glass-press)!important;transform:scale(.94)}
+
+/* Segmented control: the selected segment is a lit glass lozenge */
+.seg.is-active{
+  background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,.10))!important;color:var(--text)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 8px -2px rgba(0,0,0,.25)!important;
+}
+html[data-theme=light] .seg.is-active{background:linear-gradient(180deg,#fff,rgba(255,255,255,.7))!important}
+
+/* ── Mini player: a floating capsule above the navigation capsule ──────── */
+.player{background:transparent!important;border:0!important;box-shadow:none!important;pointer-events:none;padding:0!important}
+.player-inner{
+  pointer-events:auto;
+  width:min(560px,calc(100% - 24px))!important;min-height:64px!important;margin:0 auto;padding:7px 14px 9px 8px!important;
+  background:var(--glass-sheet),var(--glass-tint);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-rim);border-radius:30px;
+  box-shadow:var(--glass-edge),var(--glass-lift);
+  overflow:hidden;
+}
+.mini-progress{left:22px!important;right:22px!important;bottom:5px!important;height:3px!important;border-radius:3px;background:rgba(255,255,255,.14)!important}
+html[data-theme=light] .mini-progress{background:rgba(60,40,110,.14)!important}
+.mini-progress span{border-radius:3px}
+.mini-controls .play{background:linear-gradient(180deg,#8b6cf0,#6844c5)!important;color:#fff!important;box-shadow:0 6px 14px -4px rgba(104,68,197,.55)!important;border:0!important}
+html[data-theme=light] .mini-controls .play{background:linear-gradient(180deg,#8b6cf0,#6844c5)!important;color:#fff!important}
+
+/* ── Full-screen player ────────────────────────────────────────────────── */
+.np-panel{
+  background:var(--glass-sheet),var(--glass-tint);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-rim);border-radius:32px;box-shadow:var(--glass-edge),var(--glass-lift);
+}
+.np-art{border:1px solid var(--glass-rim)!important;box-shadow:0 24px 50px -16px rgba(0,0,0,.5)!important}
+.np-play{
+  background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(255,255,255,.76))!important;color:#2b2150!important;
+  box-shadow:0 8px 22px -6px rgba(0,0,0,.4),inset 0 1px 0 #fff!important;border:0!important;
+}
+
+/* ── Dialogs and sheets ────────────────────────────────────────────────── */
+.playlist-dialog::backdrop{background:rgba(8,8,18,.45);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.playlist-name-input,.bottom-search input[type=search]{background:rgba(255,255,255,.06)!important;border:1px solid var(--glass-rim)!important;box-shadow:inset 0 1px 2px rgba(0,0,0,.18)}
+html[data-theme=light] .playlist-name-input{background:rgba(255,255,255,.7)!important}
+
+/* Sort select: glass pill */
+.sort-control select{border-radius:999px!important}
+
+/* Fallback where backdrop-filter is unavailable: solid, still readable */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .about-card,.legal-card,.empty-state,.segmented,.new-playlist,.playlist-card,.setting-row,.favorite-track-row,
+  .playlist-picker-item,.playlist-dialog-panel,.lucky-card,.bottom-search-field,.sort-control select,.shell-toast,
+  .player-inner,.np-panel,.track-add-playlist,.track-favorite{background:var(--surface)!important}
+}
+@media (prefers-reduced-transparency:reduce){
+  .about-card,.legal-card,.empty-state,.segmented,.new-playlist,.playlist-card,.player-inner,.np-panel,.app-top,.bottom-nav{
+    -webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surface)!important}
+}
+
+/* Full-screen player panel needs inner room now that it is a glass sheet */
+.np-panel{padding:20px 20px 18px}
+
+
+/* ── Light mode refinement: more definition, deeper text, crisp edges ──── */
+html[data-theme=light]{
+  --muted:#5b5374;
+  --glass-tint:rgba(255,255,255,.34);
+  --glass-rim:rgba(255,255,255,.95);
+  --glass-shade:rgba(54,38,120,.30);
+  --glass-hover:rgba(255,255,255,.80);
+}
+html[data-theme=light] .app-top,html[data-theme=light] .bottom-nav,html[data-theme=light] .player-inner,
+html[data-theme=light] .about-card,html[data-theme=light] .legal-card,html[data-theme=light] .empty-state,
+html[data-theme=light] .segmented,html[data-theme=light] .new-playlist,html[data-theme=light] .playlist-card,
+html[data-theme=light] .setting-row,html[data-theme=light] .favorite-track-row,html[data-theme=light] .np-panel,
+html[data-theme=light] .playlist-dialog-panel,html[data-theme=light] .sort-control select,html[data-theme=light] .bottom-search-field,
+html[data-theme=light] .shell-toast{
+  background:linear-gradient(150deg,rgba(255,255,255,.78),rgba(255,255,255,.42) 70%)!important;
+  box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(255,255,255,.5),0 0 0 1px rgba(70,52,140,.10),0 14px 34px -12px var(--glass-shade)!important;
+}
+html[data-theme=light] .lucky-card{
+  background:linear-gradient(145deg,rgba(139,108,240,.55),rgba(99,102,241,.30) 70%),rgba(255,255,255,.30)!important;
+  color:#1f1740!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 0 0 1px rgba(70,52,140,.12),0 14px 34px -12px var(--glass-shade)!important;
+}
+html[data-theme=light] .tracks>.track:hover,html[data-theme=light] .tracks>.track.active{
+  background:linear-gradient(150deg,rgba(255,255,255,.85),rgba(255,255,255,.5))!important;
+  box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(70,52,140,.10),0 10px 26px -12px var(--glass-shade)!important;
+}
+html[data-theme=light] .track-art,html[data-theme=light] .cover{background:rgba(255,255,255,.7)!important;border-color:rgba(255,255,255,.95)!important}
+html[data-theme=light] .track-add-playlist,html[data-theme=light] .track-favorite{
+  background:rgba(255,255,255,.7)!important;box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(70,52,140,.10)!important;color:#4a4168!important;
+}
+html[data-theme=light] .track-favorite.is-favorite{color:#d9405f!important}
+html[data-theme=light] .bottom-nav .nav-item{color:#5b5374!important}
+html[data-theme=light] .bottom-nav .nav-item.is-active{color:#1f1740!important}
+html[data-theme=light] .mini-progress .mini-played{background:linear-gradient(90deg,var(--accent2),var(--accent))!important}
+html[data-theme=light] .mini-progress .mini-buffered{background:color-mix(in srgb,var(--accent) 34%,var(--line))!important}
+html[data-theme=light] .np-play{background:linear-gradient(180deg,#8b6cf0,#6844c5)!important;color:#fff!important}
+html:not([data-theme=light]) .np-play{background:linear-gradient(180deg,#8b6cf0,#6844c5)!important;color:#fff!important;box-shadow:0 8px 22px -6px rgba(104,68,197,.55)!important}
+
+/* Sort dropdown: restore the chevron the glass background had covered */
+.sort-control select{
+  -webkit-appearance:none;appearance:none;padding-right:38px!important;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23d9d4ee' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center/16px,
+    var(--glass-sheet),var(--glass-tint)!important;
+}
+html[data-theme=light] .sort-control select{
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234a4168' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center/16px,
+    linear-gradient(150deg,rgba(255,255,255,.78),rgba(255,255,255,.42) 70%)!important;
+}
+
+/* Full-screen player sits on the same colour field as the app */
+.np{background:
+    radial-gradient(60% 45% at 10% 8%,rgba(99,102,241,.30),transparent 70%),
+    radial-gradient(55% 40% at 95% 30%,rgba(168,85,247,.26),transparent 70%),
+    radial-gradient(70% 50% at 20% 100%,rgba(14,165,233,.20),transparent 70%),
+    linear-gradient(180deg,#0e0d1a,#12101f 50%,#0b0b16)!important}
+html[data-theme=light] .np{background:
+    radial-gradient(65% 45% at 6% 4%,rgba(99,102,241,.38),transparent 72%),
+    radial-gradient(55% 42% at 98% 26%,rgba(192,132,252,.40),transparent 72%),
+    radial-gradient(75% 50% at 14% 100%,rgba(56,189,248,.38),transparent 72%),
+    linear-gradient(180deg,#e6e8fb,#e9e4f6)!important}
+
+/* ══ Round 3 ═══════════════════════════════════════════════════════════════
+   Mini-player blur containment, no focus rings (hover-style states instead),
+   richer hover, redesigned search, playlist modals and the light-mode hero. */
+
+/* Mini player: only the capsule blurs, never the full-width strip behind it */
+.player,.player::before,.player::after{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:transparent!important;
+}
+
+/* No focus rings anywhere. Keyboard focus gets the same quiet "hover" look. */
+*,*::before,*::after{-webkit-tap-highlight-color:transparent}
+*:focus,*:focus-visible{outline:none!important}
+.track-favorite:focus-visible,.np-icon-btn:focus-visible,.np-skip:focus-visible,
+.bs-close:focus-visible,.playlist-icon-button:focus-visible,.seg:focus-visible{box-shadow:var(--glass-edge)!important}
+
+/* Hover: brighten, lift a hair, strengthen the rim (pointer devices only) */
+@media (hover:hover){
+  .about-card,.legal-card,.playlist-card,.new-playlist,.setting-row,.favorite-track-row,.lucky-card,.sort-control select,
+  .track-add-playlist,.track-favorite,.np-icon-btn,.np-skip,.bs-close,.playlist-icon-button,.top-avatar .avatar{
+    transition:transform .22s cubic-bezier(.2,.8,.2,1),background .2s ease,box-shadow .2s ease,border-color .2s ease;
+  }
+  .playlist-card:hover,.new-playlist:hover,.favorite-track-row:hover,.lucky-card:hover,.legal-card a:hover{
+    transform:translateY(-1px);border-color:rgba(255,255,255,.34)!important;
+  }
+  .lucky-card:hover{filter:none!important;box-shadow:var(--glass-edge),0 16px 36px -10px var(--glass-shade)!important}
+  .legal-card a:hover,.setting-row:hover{background:var(--glass-hover)}
+  .sort-control select:hover,.top-avatar:hover .avatar{border-color:rgba(255,255,255,.4)!important}
+  .bottom-nav .nav-item:not(.is-active):hover{background:var(--glass-hover);color:var(--text)!important}
+  .track-add-playlist:hover,.track-favorite:hover{transform:scale(1.06)}
+  .mini-controls .control:hover{background:var(--glass-hover)!important;color:var(--text)!important}
+  .mini-controls .play:hover,.np-play:hover{filter:brightness(1.06);transform:scale(1.04)}
+  html[data-theme=light] .playlist-card:hover,html[data-theme=light] .new-playlist:hover,
+  html[data-theme=light] .favorite-track-row:hover,html[data-theme=light] .lucky-card:hover{border-color:#fff!important}
+}
+.bottom-nav .nav-item:focus-visible:not(.is-active){background:var(--glass-hover);color:var(--text)!important}
+.mini-controls .play,.np-play,.bottom-nav .nav-item{transition:transform .2s ease,filter .2s ease,background .2s ease,color .2s ease}
+
+/* ── Search: a floating glass capsule where the navigation was ─────────── */
+.bottom-search{
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  height:calc(62px + env(safe-area-inset-bottom,0px))!important;
+  padding:0 max(12px,calc((100% - 560px)/2)) calc(env(safe-area-inset-bottom,0px) + 8px)!important;
+  gap:10px!important;align-items:flex-end!important;
+}
+.bottom-search.kb-open{height:62px!important;padding-bottom:8px!important}
+.bottom-search-field{
+  height:50px!important;padding:0 18px!important;gap:12px!important;border-radius:999px!important;
+}
+.bottom-search-field:hover{border-color:rgba(255,255,255,.34)!important}
+.bottom-search-field:focus-within{
+  background:linear-gradient(150deg,rgba(255,255,255,.20),rgba(255,255,255,.07)),var(--glass-tint)!important;
+  border-color:rgba(167,139,250,.65)!important;
+}
+html[data-theme=light] .bottom-search-field:focus-within{
+  background:linear-gradient(150deg,#fff,rgba(255,255,255,.7))!important;border-color:rgba(104,68,197,.55)!important;
+}
+.bottom-search .search-icon{color:var(--muted)}
+.bottom-search-field:focus-within .search-icon{color:#a78bfa}
+html[data-theme=light] .bottom-search-field:focus-within .search-icon{color:#6844c5}
+.bottom-search input[type=search]{background:transparent!important;border:0!important;box-shadow:none!important;font-size:16px;letter-spacing:-.005em}
+.bottom-search input[type=search]::placeholder{color:var(--muted);opacity:.85}
+.bs-close{width:50px!important;height:50px!important;border-radius:50%!important;color:var(--text)!important}
+
+/* ── Playlist modals: Add to playlist / Create playlist ───────────────── */
+.playlist-dialog{
+  width:min(420px,calc(100% - 28px));padding:0;border:1px solid var(--glass-rim)!important;border-radius:30px!important;
+  background:var(--glass-sheet),color-mix(in srgb,var(--bg) 62%,transparent)!important;
+  -webkit-backdrop-filter:blur(30px) saturate(1.9);backdrop-filter:blur(30px) saturate(1.9);
+  box-shadow:var(--glass-edge),0 30px 80px -20px rgba(0,0,0,.6)!important;overflow:hidden;
+}
+html[data-theme=light] .playlist-dialog{
+  background:linear-gradient(150deg,rgba(255,255,255,.92),rgba(255,255,255,.68))!important;
+  box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(70,52,140,.10),0 30px 80px -24px rgba(54,38,120,.45)!important;
+}
+.playlist-dialog[open]{animation:glass-pop .26s cubic-bezier(.2,.9,.25,1.1) both}
+@keyframes glass-pop{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+.playlist-dialog::backdrop{background:rgba(8,8,20,.5)!important;-webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2)}
+html[data-theme=light] .playlist-dialog::backdrop{background:rgba(70,55,130,.28)!important}
+.playlist-dialog-panel{
+  padding:22px 20px 20px!important;background:none!important;border:0!important;box-shadow:none!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:0!important;
+}
+.playlist-dialog-heading{margin-bottom:16px!important}
+.playlist-dialog-heading h3{font-size:20px!important;font-weight:750;letter-spacing:-.02em}
+.playlist-icon-button{
+  width:36px!important;height:36px!important;font-size:20px;line-height:1;color:var(--text)!important;
+}
+.playlist-icon-button:hover{background:var(--glass-hover)!important}
+
+/* Add to playlist: calm list of glass rows */
+.playlist-picker-list{gap:8px!important;padding:2px;margin:0 -2px;max-height:46vh;scrollbar-width:none}
+.playlist-picker-list::-webkit-scrollbar{display:none}
+.playlist-picker-item{
+  min-height:56px!important;padding:8px 12px 8px 8px!important;border-radius:18px!important;
+  background:var(--glass-sheet),var(--glass-tint)!important;border:1px solid var(--glass-rim)!important;
+  box-shadow:var(--glass-edge)!important;transition:transform .2s ease,background .2s ease;
+}
+.playlist-picker-item:hover,.playlist-picker-item:focus-visible{background:var(--glass-hover)!important;transform:translateY(-1px)}
+.playlist-picker-item:active{transform:scale(.985)}
+.playlist-picker-icon{
+  width:40px!important;height:40px!important;border-radius:13px!important;font-size:16px;
+  background:linear-gradient(145deg,rgba(167,139,250,.55),rgba(99,102,241,.35))!important;color:#fff!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4);
+}
+html[data-theme=light] .playlist-picker-icon{background:linear-gradient(145deg,#9b82f5,#6844c5)!important}
+.playlist-picker-item>span:nth-child(2){font-size:14.5px!important;font-weight:650}
+.playlist-picker-count{
+  padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.10);font-size:11.5px!important;font-weight:650;color:var(--muted)!important;
+}
+html[data-theme=light] .playlist-picker-count{background:rgba(104,68,197,.10);color:#4f3a8f!important}
+.playlist-picker-create{
+  width:100%;margin-top:10px;min-height:50px!important;border-radius:18px!important;text-align:center!important;
+  border:1.5px dashed color-mix(in srgb,var(--text) 26%,transparent)!important;background:transparent!important;box-shadow:none!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;color:var(--text)!important;font-size:14px!important;font-weight:650;
+  transition:background .2s ease,border-color .2s ease;
+}
+.playlist-picker-create:hover,.playlist-picker-create:focus-visible{background:var(--glass-hover)!important;border-color:#a78bfa!important}
+
+/* Create playlist: a single, generous field */
+.playlist-form label{gap:10px!important;font-size:12px!important;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.playlist-name-input{
+  height:54px!important;padding:0 18px!important;border-radius:18px!important;font-size:17px!important;font-weight:550;letter-spacing:-.01em;
+  text-transform:none;color:var(--text)!important;
+  background:rgba(255,255,255,.07)!important;border:1px solid var(--glass-rim)!important;box-shadow:inset 0 2px 6px rgba(0,0,0,.18)!important;
+  transition:border-color .2s ease,background .2s ease;
+}
+.playlist-name-input::placeholder{color:var(--muted);opacity:.7}
+.playlist-name-input:focus{border-color:#a78bfa!important;background:rgba(255,255,255,.11)!important}
+html[data-theme=light] .playlist-name-input{background:rgba(255,255,255,.75)!important;box-shadow:inset 0 2px 5px rgba(60,40,120,.10)!important}
+html[data-theme=light] .playlist-name-input:focus{border-color:#6844c5!important;background:#fff!important}
+.playlist-modal-actions{gap:10px!important;margin-top:20px!important}
+.playlist-modal-actions button{min-height:46px!important;padding:0 22px!important;border-radius:999px!important;font-size:14px!important;font-weight:700;transition:transform .18s ease,filter .18s ease,background .18s ease}
+.playlist-modal-actions .secondary{background:var(--glass-sheet),var(--glass-tint)!important;border:1px solid var(--glass-rim)!important;color:var(--text)!important;box-shadow:var(--glass-edge)}
+.playlist-modal-actions .primary{background:linear-gradient(180deg,#9b82f5,#6844c5)!important;border:0!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 20px -8px rgba(104,68,197,.8)}
+.playlist-modal-actions .secondary:hover{background:var(--glass-hover)!important}
+.playlist-modal-actions .primary:hover{filter:brightness(1.08)}
+.playlist-modal-actions button:active{transform:scale(.97)}
+.playlist-modal-actions .primary:disabled{opacity:.55}
+
+/* ── Light mode hero: calmer, more intentional ─────────────────────────── */
+html[data-theme=light] .home-greeting{color:#6844c5!important;letter-spacing:.2em}
+html[data-theme=light] .home-title{color:#1c1538}
+html[data-theme=light] .lucky-card{
+  background:linear-gradient(135deg,rgba(255,255,255,.88),rgba(255,255,255,.5) 75%)!important;color:#1c1538!important;
+  box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(70,52,140,.10),0 18px 40px -16px rgba(80,55,170,.45)!important;
+}
+html[data-theme=light] .lucky-rings{opacity:1;background:repeating-radial-gradient(circle,transparent 0 22px,rgba(104,68,197,.10) 22px 23px)}
+html[data-theme=light] .lucky-icon{
+  background:linear-gradient(145deg,#9b82f5,#6844c5)!important;color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 8px 16px -6px rgba(104,68,197,.6)!important;
+}
+html[data-theme=light] .lucky-kicker{color:#6844c5;opacity:1}
+html[data-theme=light] .lucky-copy>span:last-child{color:#5b5374;opacity:1}
+html[data-theme=light] .lucky-go{background:linear-gradient(180deg,#9b82f5,#6844c5)!important;color:#fff!important;box-shadow:0 6px 14px -4px rgba(104,68,197,.7)!important}
+html[data-theme=light] .lucky-go .ui-icon path{fill:#fff}

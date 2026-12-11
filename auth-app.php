@@ -19,7 +19,7 @@ $validNonce = preg_match('/\A[0-9a-f]{32}\z/', $nonce) === 1;
   :root{color-scheme:dark}
   *{box-sizing:border-box}
   body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f3f0ff;
-    background:radial-gradient(80% 50% at 50% 0%,#33256b 0%,transparent 70%),#10101b}
+    background:#10101b}
   main{width:min(380px,100%);text-align:center}
   img{width:72px;height:72px;border-radius:20px;box-shadow:0 0 0 2px rgba(211,175,55,.6),0 14px 40px rgba(121,85,220,.5)}
   h1{margin:22px 0 8px;font-size:24px;letter-spacing:-.01em}
