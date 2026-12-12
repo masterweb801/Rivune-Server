@@ -251,8 +251,8 @@ html[data-theme=light] .np{background:
 .bottom-search{
   background:transparent!important;border:0!important;box-shadow:none!important;
   -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
-  height:calc(62px + env(safe-area-inset-bottom,0px))!important;
-  padding:0 max(12px,calc((100% - 560px)/2)) calc(env(safe-area-inset-bottom,0px) + 8px)!important;
+  height:calc(62px + var(--safe-bottom))!important;
+  padding:0 max(12px,calc((100% - 560px)/2)) calc(var(--safe-bottom) + 8px)!important;
   gap:10px!important;align-items:flex-end!important;
 }
 .bottom-search.kb-open{height:62px!important;padding-bottom:8px!important}

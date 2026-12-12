@@ -35,7 +35,7 @@
     '.ptr-icon svg{position:static;width:20px;height:20px}'+
     '.ptr.spinning .ptr-icon svg{animation:ptr-spin .8s linear infinite}'+
     '@keyframes ptr-spin{to{transform:rotate(360deg)}}'+
-    '.ptr-toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 92px);transform:translate(-50%,-8px);z-index:3;'+
+    '.ptr-toast{position:fixed;left:50%;top:calc(var(--safe-top) + 92px);transform:translate(-50%,-8px);z-index:3;'+
       'padding:9px 16px;border-radius:999px;background:var(--surface,#1b1a2b);color:var(--text,#fff);border:1px solid var(--line,rgba(255,255,255,.14));'+
       'font-size:12px;opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease}'+
     '.ptr-toast.show{opacity:1;transform:translate(-50%,0)}';

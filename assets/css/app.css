@@ -75,10 +75,10 @@ html,body{max-width:100%;overflow-x:clip;}
   .mini-controls .control{flex-basis:32px;width:32px;min-width:32px;max-width:32px;height:32px;min-height:32px;max-height:32px}
 }
 @supports(padding:max(0px)){
-  .player{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+  .player{padding-bottom:max(14px,var(--safe-bottom))}
   .expanded-player{
-    padding-top:max(18px,env(safe-area-inset-top));
-    padding-bottom:max(22px,env(safe-area-inset-bottom));
+    padding-top:max(18px,var(--safe-top));
+    padding-bottom:max(22px,var(--safe-bottom));
   }
 }
 
