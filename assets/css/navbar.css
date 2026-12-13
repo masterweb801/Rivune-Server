@@ -38,7 +38,7 @@ html[data-theme=light]{
 
 /* ── Top bar: floating capsule ─────────────────────────────────────────── */
 .app-top{
-  top:calc(env(safe-area-inset-top,0px) + 8px);
+  top:calc(var(--safe-top) + 8px);
   left:50%;right:auto;transform:translateX(-50%);
   width:min(1120px,calc(100% - 24px));
   height:52px;padding:0 8px 0 10px;
@@ -57,7 +57,7 @@ html[data-theme=light] .app-top .top-avatar .avatar{background:rgba(255,255,255,
 .bottom-nav{
   left:50%;right:auto;transform:translateX(-50%);
   width:min(460px,calc(100% - 24px));
-  bottom:calc(env(safe-area-inset-bottom,0px) + 8px);
+  bottom:calc(var(--safe-bottom) + 8px);
   height:50px;padding:4px;gap:2px;
 }
 .bottom-nav .nav-item{
@@ -82,7 +82,7 @@ html[data-theme=light] .bottom-nav .nav-item.is-active{
 .bottom-nav .nav-item:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-3px}
 
 /* Keep the search bar the size it was before the capsule nav */
-.bottom-search{height:calc(54px + env(safe-area-inset-bottom,0px))}
+.bottom-search{height:calc(54px + var(--safe-bottom))}
 .bottom-search.kb-open{height:50px}
 
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){

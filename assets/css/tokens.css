@@ -104,3 +104,9 @@ html{
 ::-webkit-scrollbar-corner{
   background:var(--bg);
 }
+
+/* Safe-area ownership: browsers/iOS use env(); inside the Android app the
+   native shell already pads the WebView for system bars and cutouts, so the
+   page must not reserve them a second time (see head script in index.php). */
+:root{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}
+html.native-insets{--safe-top:0px;--safe-bottom:0px}

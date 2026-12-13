@@ -6,7 +6,7 @@
   --top-h:66px;
   --nav-h:54px;
   --player-h:92px;
-  --dock-h:calc(var(--nav-h) + var(--player-h) + env(safe-area-inset-bottom,0px));
+  --dock-h:calc(var(--nav-h) + var(--player-h) + var(--safe-bottom));
   --shell-glass:color-mix(in srgb,var(--bg) 58%,transparent);
   --shell-border:color-mix(in srgb,var(--line) 75%,transparent);
 }
@@ -16,8 +16,8 @@
    wordmark are the identity: still when idle, dancing while music plays. ───── */
 .app-top{
   position:fixed;top:0;left:0;right:0;z-index:22;
-  height:calc(var(--top-h) + env(safe-area-inset-top,0px));
-  padding:env(safe-area-inset-top,0px) max(16px,calc((100% - 1120px)/2)) 0;
+  height:calc(var(--top-h) + var(--safe-top));
+  padding:var(--safe-top) max(16px,calc((100% - 1120px)/2)) 0;
   display:flex;align-items:center;justify-content:space-between;gap:8px;
   background:
     radial-gradient(90px 60px at 34px 100%,color-mix(in srgb,var(--accent2) 42%,transparent),transparent 70%),
@@ -73,7 +73,7 @@ body.is-playing .app-eq i:nth-child(4){animation-duration:.9s;animation-delay:-.
   .top-avatar .avatar{width:40px;height:40px}
 }
 .app-brand:focus-visible{outline:2px solid var(--focus-ring);outline-offset:6px;border-radius:10px}
-.app-top-spacer{height:calc(var(--top-h) + env(safe-area-inset-top,0px));flex:none}
+.app-top-spacer{height:calc(var(--top-h) + var(--safe-top));flex:none}
 
 .top-avatar{
   flex:none;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;background:none;
@@ -86,12 +86,12 @@ body.is-playing .app-eq i:nth-child(4){animation-duration:.9s;animation-delay:-.
 .top-avatar.is-active .avatar{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent2) 35%,transparent);background:color-mix(in srgb,var(--accent2) 24%,transparent)}
 .top-avatar:focus-visible{outline:2px solid var(--focus-ring);outline-offset:0;border-radius:50%}
 .app-brand:focus-visible{outline:2px solid var(--focus-ring);outline-offset:6px;border-radius:10px}
-.app-top-spacer{height:calc(var(--top-h) + env(safe-area-inset-top,0px));flex:none}
+.app-top-spacer{height:calc(var(--top-h) + var(--safe-top));flex:none}
 
 /* ── Page room for the dock (mini player + bottom navigation) ──────────── */
 body{padding-bottom:calc(var(--dock-h) + 24px)!important}
 .player{
-  bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,0px))!important;
+  bottom:calc(var(--nav-h) + var(--safe-bottom))!important;
   padding-bottom:8px!important;
   z-index:25!important;
 }
@@ -99,8 +99,8 @@ body{padding-bottom:calc(var(--dock-h) + 24px)!important}
 /* ── Bottom navigation ─────────────────────────────────────────────────── */
 .bottom-nav{
   position:fixed;left:0;right:0;bottom:0;z-index:24;
-  height:calc(var(--nav-h) + env(safe-area-inset-bottom,0px));
-  padding:0 max(8px,calc((100% - 560px)/2)) env(safe-area-inset-bottom,0px);
+  height:calc(var(--nav-h) + var(--safe-bottom));
+  padding:0 max(8px,calc((100% - 560px)/2)) var(--safe-bottom);
   display:grid;grid-template-columns:repeat(3,1fr);align-items:stretch;
   background:color-mix(in srgb,var(--surface) 92%,transparent);
   -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
@@ -133,8 +133,8 @@ html:not([data-theme=light]) .top-avatar .avatar{color:#b9a2ff}
 /* ── Search: expands over the bottom navigation ────────────────────────── */
 .bottom-search{
   position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:27;
-  height:calc(var(--nav-h) + env(safe-area-inset-bottom,0px));
-  padding:0 max(12px,calc((100% - 720px)/2)) env(safe-area-inset-bottom,0px);
+  height:calc(var(--nav-h) + var(--safe-bottom));
+  padding:0 max(12px,calc((100% - 720px)/2)) var(--safe-bottom);
   display:flex;align-items:center;gap:8px;
   background:color-mix(in srgb,var(--surface) 97%,transparent);
   -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
@@ -173,9 +173,9 @@ body.search-open .bottom-nav{visibility:hidden}
 
 /* ── Views: Home (library) and Settings ────────────────────────────────── */
 .settings-view[hidden],.auth-actions[hidden],.signed-in-actions[hidden]{display:none!important}
-body.search-open #library{min-height:calc(100vh - var(--top-h) - env(safe-area-inset-top,0px) - 8px)}
-@supports (height:100dvh){body.search-open #library{min-height:calc(100dvh - var(--top-h) - env(safe-area-inset-top,0px) - 8px)}}
-#library{scroll-margin-top:calc(var(--top-h) + env(safe-area-inset-top,0px) + 8px)}
+body.search-open #library{min-height:calc(100vh - var(--top-h) - var(--safe-top) - 8px)}
+@supports (height:100dvh){body.search-open #library{min-height:calc(100dvh - var(--top-h) - var(--safe-top) - 8px)}}
+#library{scroll-margin-top:calc(var(--top-h) + var(--safe-top) + 8px)}
 body.view-settings #home-view,body.view-settings footer,body.view-library #home-view,body.view-library footer{display:none}
 .library-view[hidden]{display:none!important}
 .settings-view{max-width:680px;margin:0 auto;padding:24px 20px 8px;width:100%}
@@ -303,7 +303,7 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
 .np{
   position:fixed;inset:0;z-index:30;display:none;flex-direction:column;overflow:hidden;
   background:var(--bg);color:var(--text);touch-action:none;
-  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
+  padding:var(--safe-top) 0 var(--safe-bottom);
 }
 .np.open{display:flex;animation:np-rise .34s cubic-bezier(.2,.8,.2,1) both}
 @keyframes np-rise{from{transform:translateY(7%);opacity:0}to{transform:none;opacity:1}}
