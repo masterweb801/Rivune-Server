@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     if ($title==='' || strlen($title)>120) $error='Enter a title (maximum 120 characters).';
     elseif ($message==='' || strlen($message)>1000) $error='Enter a message (maximum 1,000 characters).';
     elseif ($image!=='' && (!filter_var($image,FILTER_VALIDATE_URL) || strtolower((string)parse_url($image,PHP_URL_SCHEME))!=='https')) $error='The image must be a valid HTTPS URL.';
-    elseif ($deepLink!=='' && (strlen($deepLink)>255 || $deepLink[0]!=='/' || str_starts_with($deepLink,'//') || preg_match('/[\r\n]/',$deepLink))) $error='The deep link must be an internal app path beginning with one slash.';
+    elseif ($deepLink!=='' && (strlen($deepLink)>255 || $deepLink[0]!=='/' || strpos($deepLink,'//')===0 || preg_match('/[\r\n]/',$deepLink))) $error='The deep link must be an internal app path beginning with one slash.';
     else {
       try { $result=rivune_fcm_send_announcement($pdo,$title,$message,$image!==''?$image:null,$deepLink!==''?$deepLink:null); $notice='Notification accepted by Firebase for rivune-announcements. History entry #'.$result['id'].'.'; }
       catch (Throwable $e) { $error=$e->getMessage(); }
