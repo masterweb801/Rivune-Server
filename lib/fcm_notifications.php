@@ -54,9 +54,8 @@ function rivune_fcm_send_announcement(PDO $pdo,string $title,string $message,?st
   if (!is_array($service) || empty($service['project_id'])) throw new RuntimeException('Firebase service-account JSON could not be read.');
   $project = (string)$service['project_id']; if (!preg_match('/^[a-z0-9-]+$/',$project)) throw new RuntimeException('Firebase project ID is invalid.');
   $topic = 'rivune-announcements'; $notification = ['title'=>$title,'body'=>$message];
-  if ($imageUrl) $notification['image'] = $imageUrl;
-  $data = ['type'=>'announcement']; if ($deepLink) $data['deep_link'] = $deepLink;
-  $payload = ['message'=>['topic'=>$topic,'notification'=>$notification,'data'=>$data]];
+  $data = ['type'=>'announcement','category'=>'announcement','title'=>$title,'body'=>$message];
+  $payload = ['message'=>['topic'=>$topic,'notification'=>$notification,'data'=>$data,'android'=>['priority'=>'HIGH']]];
   $token = rivune_fcm_access_token($service);
   $ch = curl_init('https://fcm.googleapis.com/v1/projects/'.rawurlencode($project).'/messages:send');
   curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>json_encode($payload,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>25,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$token,'Content-Type: application/json']]);
