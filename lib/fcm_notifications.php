@@ -48,6 +48,14 @@ function rivune_fcm_access_token(array $service): string {
 
 function rivune_fcm_send_announcement(PDO $pdo,string $title,string $message,?string $imageUrl,?string $deepLink): array {
   if (!rivune_fcm_history_ensure($pdo)) throw new RuntimeException('Notification history table is unavailable.');
+  // Serialise sends so two simultaneous requests cannot both pass the cooldown check.
+  $locked = (int)$pdo->query("SELECT GET_LOCK('rivune_announcement_send', 0)")->fetchColumn() === 1;
+  if (!$locked) throw new RuntimeException('Another announcement is being sent. Please wait a moment.');
+  try { return rivune_fcm_send_announcement_locked($pdo,$title,$message,$imageUrl,$deepLink); }
+  finally { try { $pdo->query("SELECT RELEASE_LOCK('rivune_announcement_send')")->closeCursor(); } catch (Throwable $e) {} }
+}
+
+function rivune_fcm_send_announcement_locked(PDO $pdo,string $title,string $message,?string $imageUrl,?string $deepLink): array {
   $recent = (int)$pdo->query("SELECT COUNT(*) FROM admin_notifications WHERE created_at > DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 SECOND)")->fetchColumn();
   if ($recent > 0) throw new RuntimeException('Please wait 30 seconds between announcement sends to prevent accidental duplicate broadcasts.');
   $credentialPath = dirname(__DIR__).'/storage/fcm-service-account.json';
@@ -57,7 +65,7 @@ function rivune_fcm_send_announcement(PDO $pdo,string $title,string $message,?st
   $project = (string)$service['project_id']; if (!preg_match('/^[a-z0-9-]+$/',$project)) throw new RuntimeException('Firebase project ID is invalid.');
   $topic = 'rivune-announcements'; $notification = ['title'=>$title,'body'=>$message];
   $data = ['type'=>'announcement','category'=>'announcement','title'=>$title,'body'=>$message];
-  $payload = ['message'=>['topic'=>$topic,'notification'=>$notification,'data'=>$data,'android'=>['priority'=>'HIGH','notification'=>['channel_id'=>'rivune_announcements_v2']]]];
+  $payload = ['message'=>['topic'=>$topic,'notification'=>$notification,'data'=>$data,'android'=>['priority'=>'HIGH','ttl'=>'604800s','notification'=>['channel_id'=>'rivune_announcements_v2','icon'=>'ic_stat_rivune','color'=>'#6844C5']]]];
   $token = rivune_fcm_access_token($service);
   $ch = curl_init('https://fcm.googleapis.com/v1/projects/'.rawurlencode($project).'/messages:send');
   curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>json_encode($payload,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>25,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$token,'Content-Type: application/json']]);

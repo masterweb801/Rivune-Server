@@ -56,3 +56,16 @@ retroactive for devices that have not run the updated app.
   implement scheduling, image attachments, or deep-link navigation.
 - Do not use this portal to test production broadcasts. Test with a separate
   test topic/project before sending to the real announcements audience.
+
+## Delivery troubleshooting (device side)
+
+An FCM "accepted" status never proves display. If one phone does not receive:
+
+1. Notifications allowed for RIVUNE (Android 13+ permission; the app re-asks once and then links to system settings).
+2. RIVUNE opened at least once since installing a build that subscribes to `rivune-announcements`.
+3. Battery set to Unrestricted / auto-start allowed (Xiaomi, Oppo, Realme, Vivo, Huawei, OnePlus, Samsung). The app suggests this once on those phones.
+4. Not force-stopped; Google Play services present and not background-restricted.
+5. Network does not block FCM (ports 5228-5230); test on mobile data.
+6. Channel "RIVUNE Announcements" not blocked and Do Not Disturb off.
+
+Phones without Google Play services (for example recent Huawei, some custom ROMs) cannot receive FCM pushes at all.
