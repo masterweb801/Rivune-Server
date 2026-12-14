@@ -9,13 +9,10 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
   csrf_check();
   if (($_POST['action']??'')==='send_announcement') {
     $title=trim((string)($_POST['title']??'')); $message=trim((string)($_POST['message']??''));
-    $image=trim((string)($_POST['image_url']??'')); $deepLink=trim((string)($_POST['deep_link']??''));
     if ($title==='' || strlen($title)>120) $error='Enter a title (maximum 120 characters).';
     elseif ($message==='' || strlen($message)>1000) $error='Enter a message (maximum 1,000 characters).';
-    elseif ($image!=='' && (!filter_var($image,FILTER_VALIDATE_URL) || strtolower((string)parse_url($image,PHP_URL_SCHEME))!=='https')) $error='The image must be a valid HTTPS URL.';
-    elseif ($deepLink!=='' && (strlen($deepLink)>255 || $deepLink[0]!=='/' || strpos($deepLink,'//')===0 || preg_match('/[\r\n]/',$deepLink))) $error='The deep link must be an internal app path beginning with one slash.';
     else {
-      try { $result=rivune_fcm_send_announcement($pdo,$title,$message,$image!==''?$image:null,$deepLink!==''?$deepLink:null); $notice='Notification accepted by Firebase for rivune-announcements. History entry #'.$result['id'].'.'; }
+      try { $result=rivune_fcm_send_announcement($pdo,$title,$message,null,null); $notice='Notification accepted by Firebase for rivune-announcements. History entry #'.$result['id'].'.'; }
       catch (Throwable $e) { $error=$e->getMessage(); }
     }
   }
@@ -40,8 +37,6 @@ $adminActivePage='notifications';
 <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>"><input type="hidden" name="action" value="send_announcement">
 <label>Notification title<input name="title" maxlength="120" required placeholder="What's new on RIVUNE?"></label>
 <label>Message<textarea name="message" maxlength="1000" required placeholder="Write your announcement..."></textarea></label>
-<label>Image URL <span class="notification-help">(Optional · HTTPS image URL)</span><input name="image_url" type="url" inputmode="url" placeholder="https://example.com/announcement.jpg"></label>
-<label>App deep link <span class="notification-help">(Optional · internal path, e.g. /?view=library)</span><input name="deep_link" maxlength="255" placeholder="/?view=library"></label>
 <div class="notification-actions"><button class="primary" type="submit" onclick="return confirm('Send this announcement to all devices subscribed to rivune-announcements?');">Send to everyone</button><span class="notification-help">Confirmation is required before sending.</span></div>
 </form></section>
 <section class="admin-storage-panel"><div class="admin-panel-title"><div><h2>Notification history</h2><p class="muted">Latest 25 send attempts.</p></div></div>
