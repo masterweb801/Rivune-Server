@@ -48,6 +48,8 @@ function rivune_fcm_access_token(array $service): string {
 
 function rivune_fcm_send_announcement(PDO $pdo,string $title,string $message,?string $imageUrl,?string $deepLink): array {
   if (!rivune_fcm_history_ensure($pdo)) throw new RuntimeException('Notification history table is unavailable.');
+  $recent = (int)$pdo->query("SELECT COUNT(*) FROM admin_notifications WHERE created_at > DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 SECOND)")->fetchColumn();
+  if ($recent > 0) throw new RuntimeException('Please wait 30 seconds between announcement sends to prevent accidental duplicate broadcasts.');
   $credentialPath = dirname(__DIR__).'/storage/fcm-service-account.json';
   if (!is_file($credentialPath) || is_link($credentialPath)) throw new RuntimeException('Firebase credentials are not installed. Upload the service-account JSON to storage/fcm-service-account.json using FTP or the hosting file manager.');
   $rawService = @file_get_contents($credentialPath); $service = is_string($rawService) ? json_decode($rawService,true) : null;
