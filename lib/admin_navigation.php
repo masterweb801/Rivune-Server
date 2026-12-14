@@ -10,13 +10,14 @@ $adminNavItems = [
   'integrity' => ['File integrity', 'admin-integrity.php'],
   'logs' => ['Activity logs', 'admin-logs.php'],
   'alerts' => ['Alerts', 'admin-alerts.php'],
+  'notifications' => ['Notifications', 'admin-notifications.php'],
   'backups' => ['Backup & Export', 'admin-backups.php'],
   'maintenance' => ['Maintenance', 'admin-maintenance.php'],
   'security' => ['Change password', 'admin-change-password.php'],
 ];
 $adminBrandLabels = [
   'overview'=>'ADMIN STUDIO','song_upload'=>'SONG UPLOAD','song_manage'=>'SONG MANAGEMENT','artwork'=>'ARTWORK MAINTENANCE','analytics'=>'SONG ANALYTICS','integrity'=>'FILE INTEGRITY','logs'=>'ACTIVITY LOGS',
-  'alerts'=>'SYSTEM ALERTS','backups'=>'BACKUP & EXPORT','maintenance'=>'MAINTENANCE CONTROL','security'=>'ACCOUNT SECURITY'
+  'alerts'=>'SYSTEM ALERTS','notifications'=>'NOTIFICATIONS','backups'=>'BACKUP & EXPORT','maintenance'=>'MAINTENANCE CONTROL','security'=>'ACCOUNT SECURITY'
 ];
 ?>
 <?php if (is_admin()): ?>
@@ -28,7 +29,7 @@ $adminBrandLabels = [
       <span class="rivune-nav-group-label">Songs</span>
       <?php foreach (['song_upload','song_manage','artwork','analytics'] as $key): $item=$adminNavItems[$key]; ?><a href="<?= h($item[1]) ?>"<?= $adminActivePage === $key ? ' class="is-active" aria-current="page"' : '' ?>><?= h($item[0]) ?></a><?php endforeach; ?>
       <span class="rivune-nav-group-label">System</span>
-      <?php foreach (['overview','integrity','logs','alerts','backups','maintenance','security'] as $key): $item=$adminNavItems[$key]; ?><a href="<?= h($item[1]) ?>"<?= $adminActivePage === $key ? ' class="is-active" aria-current="page"' : '' ?>><?= h($item[0]) ?></a><?php endforeach; ?>
+      <?php foreach (['overview','integrity','logs','alerts','notifications','backups','maintenance','security'] as $key): $item=$adminNavItems[$key]; ?><a href="<?= h($item[1]) ?>"<?= $adminActivePage === $key ? ' class="is-active" aria-current="page"' : '' ?>><?= h($item[0]) ?></a><?php endforeach; ?>
       <a href="./">← Public site</a>
       <form method="post" action="admin.php" onsubmit="return confirm('Sign out of RIVUNE Admin?');"><input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>"><input type="hidden" name="action" value="logout"><button type="submit" class="rivune-nav-logout">Sign out</button></form>
     </nav>
