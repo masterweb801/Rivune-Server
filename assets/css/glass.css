@@ -377,6 +377,15 @@ html[data-theme=light] .app-eq span{background:#6844c5!important}
 .track-add-playlist:focus-visible,.track-favorite:focus-visible{background:var(--glass-hover)!important;box-shadow:inset 0 0 0 1.5px rgba(155,130,245,.85)!important;transform:scale(1.06)}
 .track-add-playlist:active,.track-favorite:active{background:rgba(155,130,245,.28)!important;box-shadow:inset 0 0 0 1.5px rgba(155,130,245,.6)!important}
 
-/* Now-playing blurred artwork: keep the heavy blur on its own compositor layer so
-   control changes (shuffle/repeat, icon swaps, pressed states) never re-rasterise it. */
-.np-backdrop{will-change:transform;backface-visibility:hidden;-webkit-backface-visibility:hidden;contain:layout paint style;transform:translateZ(0) scale(1.15)!important}
+/* Now-playing blurred artwork. A 46px blur on a full-screen layer is expensive to
+   re-raster on phones, which showed up as the backdrop vanishing for a moment after
+   each control tap. Render the blur at 1/8 size (blur and scale are chosen to match
+   the old look) on its own compositor layer so it is cheap and never re-rastered. */
+.np-backdrop{
+  inset:auto!important;left:-21.3%!important;top:-21.3%!important;
+  width:15.5%!important;height:15.5%!important;
+  transform-origin:0 0!important;transform:translateZ(0) scale(9.2)!important;
+  filter:blur(5.75px) saturate(1.5)!important;
+  will-change:transform;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+}
+html[data-theme=light] .np-backdrop{filter:blur(5.75px) saturate(1.25)!important}
