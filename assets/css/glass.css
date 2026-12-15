@@ -468,3 +468,5 @@ html[data-theme=light] .shared-row.is-current .shared-row-state{color:#6844c5}
 .sleep-sheet-card{width:min(420px,calc(100% - 24px))!important;margin-left:auto!important;margin-right:auto!important}
 .queue-list{position:relative}
 #expanded-player{overflow:hidden!important}
+.queue-more{display:block;width:100%;min-height:44px;margin:4px 0;border:0;border-radius:14px;font:inherit;font-weight:650;color:inherit;cursor:pointer;background:color-mix(in srgb,var(--text) 10%,transparent)}
+.shared-sentinel{height:1px}

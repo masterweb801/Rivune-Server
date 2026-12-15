@@ -464,6 +464,7 @@
   let sharedPage=null;
   function closeSharedPage(){
     if(!sharedPage)return false;
+    if(sharedPage._observer)sharedPage._observer.disconnect();
     sharedPage.remove();sharedPage=null;
     document.body.classList.remove('shared-page-open');
     return true;
@@ -507,26 +508,48 @@
     actions.append(play,random,add);
     hero.append(actions);
     const list=el('div','shared-list');
+    // Long playlists are drawn in chunks so a 1,000-song list never builds 1,000 rows at once.
+    const CHUNK=60;
     const rows=[];
-    tracks.forEach((track,index)=>{
-      const row=el('button','shared-row');row.type='button';row.dataset.trackId=String(track.id);
-      row.setAttribute('aria-label','Play '+(track.title||'song'));
-      const art=el('span','shared-row-art');
-      if(track.artwork_url){const image=el('img');image.src=track.artwork_url;image.alt='';image.loading='lazy';art.append(image);}else art.textContent='♫';
-      const text=el('span','shared-row-copy');text.append(el('strong','',track.title||'Untitled'),el('small','',track.artist||'Unknown artist'));
-      const state=el('span','shared-row-state');state.setAttribute('aria-hidden','true');state.textContent=String(index+1);
-      row.append(state,art,text);
-      row.addEventListener('click',()=>window.RivuneApp?.playTracks(tracks,index));
-      list.append(row);rows.push(row);
-    });
-    const mirror=(id,playing)=>{
-      rows.forEach(row=>{
-        const current=id!==''&&row.dataset.trackId===String(id);
-        row.classList.toggle('is-current',current);
-        row.classList.toggle('is-playing',current&&playing);
-        row.querySelector('.shared-row-state').textContent=current?(playing?'▶':'❚❚'):String(rows.indexOf(row)+1);
-      });
+    let rendered=0;
+    let currentId='',currentPlaying=false;
+    const paintRow=(row,index)=>{
+      const current=currentId!==''&&row.dataset.trackId===String(currentId);
+      row.classList.toggle('is-current',current);
+      row.classList.toggle('is-playing',current&&currentPlaying);
+      row.querySelector('.shared-row-state').textContent=current?(currentPlaying?'▶':'❚❚'):String(index+1);
     };
+    const renderChunk=()=>{
+      const end=Math.min(tracks.length,rendered+CHUNK);
+      const fragment=document.createDocumentFragment();
+      for(let index=rendered;index<end;index++){
+        const track=tracks[index];
+        const row=el('button','shared-row');row.type='button';row.dataset.trackId=String(track.id);
+        row.setAttribute('aria-label','Play '+(track.title||'song'));
+        const art=el('span','shared-row-art');
+        if(track.artwork_url){const image=el('img');image.src=track.artwork_url;image.alt='';image.loading='lazy';art.append(image);}else art.textContent='♫';
+        const text=el('span','shared-row-copy');text.append(el('strong','',track.title||'Untitled'),el('small','',track.artist||'Unknown artist'));
+        const state=el('span','shared-row-state');state.setAttribute('aria-hidden','true');state.textContent=String(index+1);
+        row.append(state,art,text);
+        row.addEventListener('click',()=>window.RivuneApp?.playTracks(tracks,index));
+        paintRow(row,index);fragment.append(row);rows.push(row);
+      }
+      rendered=end;
+      sentinel.remove();
+      list.append(fragment);
+      if(rendered<tracks.length)list.append(sentinel);
+    };
+    const sentinel=el('div','shared-sentinel');sentinel.setAttribute('aria-hidden','true');
+    if('IntersectionObserver' in window){
+      const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)&&rendered<tracks.length)renderChunk();},{root:page,rootMargin:'400px'});
+      observer.observe(sentinel);page._observer=observer;
+    }else{
+      // Very old browsers: fall back to drawing everything.
+      sentinel.addEventListener('rivune-never',()=>{});
+    }
+    renderChunk();
+    if(!('IntersectionObserver' in window))while(rendered<tracks.length)renderChunk();
+    const mirror=(id,playing)=>{currentId=id;currentPlaying=playing;rows.forEach((row,index)=>paintRow(row,index));};
     page._mirror=mirror;
     page.append(top,hero,list);
     document.body.append(page);

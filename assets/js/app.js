@@ -1238,48 +1238,83 @@ const add=document.createElement('span');
   });
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sleep-sheet').hidden)setSleepSheet(false);});
   // ---- Up next (queue viewer) ------------------------------------------------------------
+  // The queue can hold hundreds of songs, so only a small window of rows is ever in the DOM:
+  // a few before the playing song and a chunk after it, with "earlier"/"more" loaded on demand.
   var queueSheetKey='';
-  function renderQueueSheet(force){
-    const queueSheet=document.getElementById('queue-sheet');
-    if(!queueSheet||queueSheet.hidden)return;
-    const key=queue.map(t=>t.id).join(',')+'|'+current+'|'+(shuffled?'1':'0');
-    if(!force&&key===queueSheetKey)return;
-    queueSheetKey=key;
-    const list=$('queue-list'),previousScroll=list.scrollTop;
+  const QUEUE_BEFORE=8,QUEUE_AFTER=40,QUEUE_STEP=40;
+  let queueWinStart=0,queueWinEnd=0,queueRef=null,queueLen=-1;
+  function queueRowNode(t,index){
+    const row=document.createElement('button');row.type='button';row.className='queue-row';row.dataset.index=String(index);
+    const num=document.createElement('span');num.className='queue-num';num.textContent=String(index+1);
+    const meta=document.createElement('span');meta.className='queue-meta';
+    const title=document.createElement('strong');title.textContent=String(t.title||'Untitled');
+    const sub=document.createElement('small');sub.textContent=String(t.artist||'Unknown artist');
+    meta.append(title,sub);row.append(num,meta);return row;
+  }
+  function queueMoreNode(kind,count){
+    const b=document.createElement('button');b.type='button';b.className='queue-more';b.dataset.more=kind;
+    b.textContent=kind==='before'?'Show '+count+' earlier songs':'Show '+count+' more songs';return b;
+  }
+  function paintQueueCurrent(){
+    const list=document.getElementById('queue-list');
+    list.querySelectorAll('.queue-row').forEach(row=>{
+      const index=Number(row.dataset.index),isCurrent=index===current;
+      if(row.classList.contains('is-current')!==isCurrent){
+        row.classList.toggle('is-current',isCurrent);
+        if(isCurrent)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');
+        row.firstChild.textContent=isCurrent?'▶':String(index+1);
+      }
+    });
+    $('queue-subtitle').textContent=queue.length
+      ?(current>=0?'Song '+(current+1)+' of '+queue.length:queue.length+' songs')+(shuffled?' · shuffle on':''):'';
+  }
+  function buildQueueWindow(center){
+    const list=document.getElementById('queue-list');
     const fragment=document.createDocumentFragment();
     if(!queue.length){
       const empty=document.createElement('p');empty.className='queue-empty';empty.textContent='Nothing is queued yet. Pick a song to start.';
-      fragment.append(empty);
+      fragment.append(empty);list.replaceChildren(fragment);paintQueueCurrent();return;
     }
-    queue.slice(0,500).forEach((t,index)=>{
-      const row=document.createElement('button');row.type='button';row.className='queue-row';row.dataset.index=String(index);
-      const isCurrent=index===current;
-      if(isCurrent){row.classList.add('is-current');row.setAttribute('aria-current','true');}
-      const num=document.createElement('span');num.className='queue-num';num.textContent=isCurrent?'▶':String(index+1);
-      const meta=document.createElement('span');meta.className='queue-meta';
-      const title=document.createElement('strong');title.textContent=String(t.title||'Untitled');
-      const sub=document.createElement('small');sub.textContent=String(t.artist||'Unknown artist');
-      meta.append(title,sub);row.append(num,meta);fragment.append(row);
-    });
-    list.replaceChildren(fragment);
-    $('queue-subtitle').textContent=queue.length
-      ?(current>=0?'Song '+(current+1)+' of '+queue.length:queue.length+' songs')+(shuffled?' · shuffle on':'')
-      :'';
-    // Scroll only the list itself. scrollIntoView() also scrolls every ancestor, which pushed the
-    // whole player up and hid its top buttons.
-    if(force){const here=list.querySelector('[aria-current]');if(here)list.scrollTop=Math.max(0,here.offsetTop-(list.clientHeight-here.offsetHeight)/2);}
-    else list.scrollTop=previousScroll;
+    if(queueWinStart>0)fragment.append(queueMoreNode('before',Math.min(QUEUE_STEP,queueWinStart)));
+    for(let i=queueWinStart;i<queueWinEnd;i++)fragment.append(queueRowNode(queue[i],i));
+    if(queueWinEnd<queue.length)fragment.append(queueMoreNode('after',Math.min(QUEUE_STEP,queue.length-queueWinEnd)));
+    list.replaceChildren(fragment);paintQueueCurrent();
+    if(center){const here=list.querySelector('[aria-current]');if(here)list.scrollTop=Math.max(0,here.offsetTop-(list.clientHeight-here.offsetHeight)/2);}
+  }
+  function renderQueueSheet(force){
+    const queueSheet=document.getElementById('queue-sheet');
+    if(!queueSheet||queueSheet.hidden)return;
+    const structureChanged=force||queueRef!==queue||queueLen!==queue.length;
+    if(!structureChanged){paintQueueCurrent();return;}
+    queueRef=queue;queueLen=queue.length;
+    const list=document.getElementById('queue-list'),keepScroll=list.scrollTop;
+    const anchor=current>=0?current:0;
+    queueWinStart=Math.max(0,anchor-QUEUE_BEFORE);
+    queueWinEnd=Math.min(queue.length,Math.max(queueWinStart,anchor)+QUEUE_AFTER);
+    buildQueueWindow(force);
+    if(!force)list.scrollTop=keepScroll;
+  }
+  function growQueueWindow(kind){
+    const list=document.getElementById('queue-list');
+    if(kind==='before'){
+      const newStart=Math.max(0,queueWinStart-QUEUE_STEP),oldHeight=list.scrollHeight,oldTop=list.scrollTop;
+      queueWinStart=newStart;buildQueueWindow(false);
+      list.scrollTop=oldTop+(list.scrollHeight-oldHeight);
+    }else{
+      const keep=list.scrollTop;queueWinEnd=Math.min(queue.length,queueWinEnd+QUEUE_STEP);buildQueueWindow(false);list.scrollTop=keep;
+    }
   }
   function setQueueSheet(open){
     const queueSheet=document.getElementById('queue-sheet');
     if(!queueSheet)return;
     queueSheet.hidden=!open;$('queue-btn').setAttribute('aria-expanded',open?'true':'false');
     resetPlayerScroll();
-    if(open){queueSheetKey='';renderQueueSheet(true);}
+    if(open){renderQueueSheet(true);}
   }
   $('queue-btn').addEventListener('click',()=>setQueueSheet(true));
   $('queue-sheet').addEventListener('click',event=>{
     if(event.target===event.currentTarget||event.target.closest('[data-queue-close]')){setQueueSheet(false);return;}
+    const more=event.target.closest('.queue-more');if(more){growQueueWindow(more.dataset.more);return;}
     const row=event.target.closest('.queue-row');if(!row)return;
     const index=Number(row.dataset.index),track=queue[index];if(!track)return;
     if(index===current){togglePlayback();return;}
