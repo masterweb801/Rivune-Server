@@ -754,6 +754,11 @@ const add=document.createElement('span');
     document.body.classList.toggle('is-playing',isPlaying&&current>=0);
     list.querySelectorAll('.track[data-track-id]').forEach(row=>{
       const isCurrent=row.dataset.trackId===activeId;
+      // Rows whose state did not change are left alone: rebuilding every row's indicator on each
+      // sync (several fire per mode change on Android) caused visible lag and restarted animations.
+      const stateKey=(isCurrent?'1':'0')+(isCurrent&&isPlaying?'1':'0');
+      if(row.dataset.activeKey===stateKey)return;
+      row.dataset.activeKey=stateKey;
       row.classList.toggle('active',isCurrent);
       row.classList.toggle('is-playing',isCurrent&&isPlaying);
       const indicator=row.querySelector('.track-play');
@@ -834,6 +839,7 @@ const add=document.createElement('span');
     };
     for(const [action,handler] of Object.entries(handlers)){try{navigator.mediaSession.setActionHandler(action,handler);}catch(_){}}
   }
+  const syncUiKey={playing:null,mode:null};
   function sync(){
     const t=queue[current],playing=nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused;
     updateMediaSession(t,playing);
@@ -859,13 +865,13 @@ const add=document.createElement('span');
       }
     }
     npPanel.classList.toggle('is-playing',!!playing);
-    $('toggle').replaceChildren(icon(playing?'pause':'play',20));$('expanded-toggle').replaceChildren(icon(playing?'pause':'play',30));
+    if(syncUiKey.playing!==playing){syncUiKey.playing=playing;$('toggle').replaceChildren(icon(playing?'pause':'play',20));$('expanded-toggle').replaceChildren(icon(playing?'pause':'play',30));}
     const loading=nativeMode?nativePlaybackState?.playbackState==='buffering':isBuffering;
     $('toggle').classList.toggle('is-loading',loading);$('expanded-toggle').classList.toggle('is-loading',loading);
     $('toggle').setAttribute('aria-label',playing?'Pause':'Play');$('expanded-toggle').setAttribute('aria-label',playing?'Pause':'Play');
     const modeButton=$('expanded-shuffle');
     const modePresentation={'loop-all':{icon:'repeat',label:'Loop all'},'loop-one':{icon:'repeatOne',label:'Loop one'},'shuffle':{icon:'shuffle',label:'Shuffle'}}[playbackMode];
-    modeButton.replaceChildren(icon(modePresentation.icon,20));
+    if(syncUiKey.mode!==playbackMode){syncUiKey.mode=playbackMode;modeButton.replaceChildren(icon(modePresentation.icon,20));}
     modeButton.setAttribute('aria-label',modePresentation.label);
     modeButton.setAttribute('title',modePresentation.label);
     modeButton.setAttribute('aria-pressed',playbackMode==='shuffle'?'true':'false');
