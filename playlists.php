@@ -38,6 +38,13 @@ function playlist_tables(PDO $pdo): void {
     CONSTRAINT fk_playlist_tracks_playlist FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
     CONSTRAINT fk_playlist_tracks_track FOREIGN KEY (track_id) REFERENCES tracks(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  $pdo->exec("CREATE TABLE IF NOT EXISTS playlist_shares (
+    playlist_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    token CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_playlist_share_token (token),
+    CONSTRAINT fk_playlist_shares_playlist FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
   $ready = true;
 }
 function playlist_name($value): string {
@@ -92,6 +99,9 @@ try {
       $track['artwork_media_url'] = rivune_artwork_media_url((int)$track['id']);
     }
     unset($track);
+    $shareStmt = $pdo->prepare('SELECT token FROM playlist_shares WHERE playlist_id=? LIMIT 1');
+    $shareStmt->execute([$id]);
+    $playlist['share_token'] = $shareStmt->fetchColumn() ?: null;
     playlist_reply(['ok'=>true,'playlist'=>$playlist,'tracks'=>$tracks]);
   }
   if ($method !== 'POST') playlist_reply(['ok'=>false,'error'=>'Unknown request.'], 404);
@@ -110,6 +120,30 @@ try {
     $stmt->execute([$userId,$name]);
     playlist_reply(['ok'=>true,'playlist'=>['id'=>(int)$pdo->lastInsertId(),'name'=>$name,'track_count'=>0]]);
   }
+  if ($action === 'import') {
+    $token = (string)($input['token'] ?? '');
+    if (preg_match('/\A[0-9a-f]{32}\z/', $token) !== 1) playlist_reply(['ok'=>false,'error'=>'This share link is not valid.'], 400);
+    $importLimit = rivune_rate_limit($pdo, 'playlist-import', 10, 3600, 'user:' . $userId);
+    if (!$importLimit['allowed']) rivune_rate_limit_reject($importLimit, 'You are importing playlists too quickly. Please try again later.');
+    $count = $pdo->prepare('SELECT COUNT(*) FROM playlists WHERE user_id=?');
+    $count->execute([$userId]);
+    if ((int)$count->fetchColumn() >= 100) playlist_reply(['ok'=>false,'error'=>'You have reached the limit of 100 playlists.'], 422);
+    $source = $pdo->prepare('SELECT p.id,p.name FROM playlist_shares ps JOIN playlists p ON p.id=ps.playlist_id WHERE ps.token=? LIMIT 1');
+    $source->execute([$token]);
+    $found = $source->fetch();
+    if (!$found) playlist_reply(['ok'=>false,'error'=>'This shared playlist is no longer available.'], 404);
+    $pdo->beginTransaction();
+    try {
+      $pdo->prepare('INSERT INTO playlists (user_id,name) VALUES (?,?)')->execute([$userId, playlist_name($found['name']) ?: 'Shared playlist']);
+      $newId = (int)$pdo->lastInsertId();
+      $pdo->prepare('INSERT INTO playlist_tracks (playlist_id,track_id,position)
+        SELECT ?, track_id, position FROM playlist_tracks WHERE playlist_id=? ORDER BY position, id LIMIT 1000')->execute([$newId,(int)$found['id']]);
+      $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    $tracksCount = $pdo->prepare('SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id=?');
+    $tracksCount->execute([$newId]);
+    playlist_reply(['ok'=>true,'playlist'=>['id'=>$newId,'name'=>(string)$found['name'],'track_count'=>(int)$tracksCount->fetchColumn()]]);
+  }
   if (!$playlistId || $playlistId < 1) playlist_reply(['ok'=>false,'error'=>'Invalid playlist.'], 400);
   $owner = $pdo->prepare('SELECT id FROM playlists WHERE id=? AND user_id=? LIMIT 1');
   $owner->execute([$playlistId,$userId]);
@@ -118,6 +152,20 @@ try {
     $name = playlist_name($input['name'] ?? null);
     if ($name === '') playlist_reply(['ok'=>false,'error'=>'Enter a playlist name (up to 80 characters).'], 422);
     $pdo->prepare('UPDATE playlists SET name=? WHERE id=? AND user_id=?')->execute([$name,$playlistId,$userId]);
+    playlist_reply(['ok'=>true]);
+  }
+  if ($action === 'share') {
+    $existing = $pdo->prepare('SELECT token FROM playlist_shares WHERE playlist_id=? LIMIT 1');
+    $existing->execute([$playlistId]);
+    $token = $existing->fetchColumn();
+    if (!$token) {
+      $token = bin2hex(random_bytes(16));
+      $pdo->prepare('INSERT INTO playlist_shares (playlist_id,token) VALUES (?,?)')->execute([$playlistId,$token]);
+    }
+    playlist_reply(['ok'=>true,'token'=>(string)$token]);
+  }
+  if ($action === 'unshare') {
+    $pdo->prepare('DELETE FROM playlist_shares WHERE playlist_id=?')->execute([$playlistId]);
     playlist_reply(['ok'=>true]);
   }
   if ($action === 'delete') {

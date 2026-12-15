@@ -411,3 +411,6 @@ html[data-theme=light] .sleep-sheet-card{background:#f6f3fd!important;color:#241
 html[data-theme=light] .sleep-options button{color:#241a45}
 html[data-theme=light] .sleep-options button.is-selected{color:#fff}
 .sleep-options button[data-sleep=end]{grid-column:1/-1}
+
+.share-preview-row{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:2px;min-height:0!important;padding-block:10px!important;pointer-events:none}
+.share-preview-row span{font-size:13px;opacity:.7}
