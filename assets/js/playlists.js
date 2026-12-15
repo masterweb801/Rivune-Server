@@ -528,6 +528,8 @@
     });
     const canShare=typeof navigator.share==='function';
     share.addEventListener('click',async()=>{
+      // Inside the Android app: use the phone's own share sheet (needs an app build with 'nativeShare').
+      if(window.RivuneApp?.canNativeShare?.()&&window.RivuneApp.nativeShare(playlist.name,shareText,link))return;
       if(canShare){
         try{await navigator.share({title:playlist.name,text:shareText,url:link});return;}
         catch(e){if(e&&e.name==='AbortError')return;}

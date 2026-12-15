@@ -699,6 +699,9 @@ const add=document.createElement('span');
     requestNativeRefresh,
     requestSoftReload,
     canSoftReload:()=>nativeMode&&nativeCapabilities.has('softReload'),
+    // Opens Android's own share sheet. Only apps new enough to advertise 'nativeShare' support it.
+    canNativeShare:()=>nativeMode&&nativeCapabilities.has('nativeShare'),
+    nativeShare:(title,text,url)=>nativeMode&&nativeCapabilities.has('nativeShare')&&sendNative('share',{title:String(title||''),text:String(text||''),url:String(url||'')}),
     playTracks:(items,index=0)=>{
       if(!Array.isArray(items)||!items.length)return false;
       const safeIndex=Math.max(0,Math.min(items.length-1,Number(index)||0));

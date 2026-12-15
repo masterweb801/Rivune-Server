@@ -160,3 +160,14 @@ system browser and brings a server session back.
 
 The code is useless without the nonce that only the app holds, so a link opened by someone else cannot log
 a different person in.
+
+## 11. Sharing a playlist (`nativeShare`)
+
+WebView has no Web Share API, so the page asks the app to open Android's own share sheet.
+
+- The app announces the `nativeShare` capability in the `setNativeMode` handshake. Older apps do not, and
+  the page then shows its own WhatsApp, Telegram, Facebook and X links instead.
+- The page sends `share` with `{ "title": string, "text": string, "url": string }`
+  (`window.RivuneApp.nativeShare(title, text, url)`). `url` must be on the trusted RIVUNE host; the app
+  ignores anything else, and truncates `title` to 120 and `text` to 300 characters.
+- The app opens an `ACTION_SEND` (`text/plain`) chooser whose text is `text` followed by `url`.
