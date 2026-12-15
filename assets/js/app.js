@@ -1221,9 +1221,12 @@ const add=document.createElement('span');
     else if(sleepTimer.tick){clearInterval(sleepTimer.tick);sleepTimer.tick=0;}
     if(!active&&sleepTimer.endsAt&&!nativeMode&&!sleepTimer.webTimer&&!sleepTimer.webFade)sleepTimer.endsAt=0;
   }
+  // The player is a fixed, non-scrolling screen; make sure nothing ever leaves it scrolled.
+  function resetPlayerScroll(){const np=document.getElementById('expanded-player');if(np&&np.scrollTop)np.scrollTop=0;}
   function setSleepSheet(open){
     const sheet=$('sleep-sheet');if(!sheet)return;
     sheet.hidden=!open;$('sleep-timer-btn').setAttribute('aria-expanded',open?'true':'false');
+    resetPlayerScroll();
     if(open){renderSleep();const first=sheet.querySelector('button');if(first)first.focus({preventScroll:true});}
   }
   renderSleep();
@@ -1262,13 +1265,16 @@ const add=document.createElement('span');
     $('queue-subtitle').textContent=queue.length
       ?(current>=0?'Song '+(current+1)+' of '+queue.length:queue.length+' songs')+(shuffled?' · shuffle on':'')
       :'';
-    if(force){const here=list.querySelector('[aria-current]');if(here)here.scrollIntoView({block:'center'});}
+    // Scroll only the list itself. scrollIntoView() also scrolls every ancestor, which pushed the
+    // whole player up and hid its top buttons.
+    if(force){const here=list.querySelector('[aria-current]');if(here)list.scrollTop=Math.max(0,here.offsetTop-(list.clientHeight-here.offsetHeight)/2);}
     else list.scrollTop=previousScroll;
   }
   function setQueueSheet(open){
     const queueSheet=document.getElementById('queue-sheet');
     if(!queueSheet)return;
     queueSheet.hidden=!open;$('queue-btn').setAttribute('aria-expanded',open?'true':'false');
+    resetPlayerScroll();
     if(open){queueSheetKey='';renderQueueSheet(true);}
   }
   $('queue-btn').addEventListener('click',()=>setQueueSheet(true));
@@ -1287,6 +1293,7 @@ const add=document.createElement('span');
     document.body.classList.toggle('player-expanded',open);
     if(open&&isSearchOpen())setSearchOpen(false);
     if(!open){setQueueSheet(false);setSleepSheet(false);}
+    resetPlayerScroll();
   }
   async function cyclePlaybackMode(){
     const modes=['loop-all','loop-one','shuffle'];

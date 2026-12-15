@@ -463,3 +463,8 @@ html[data-theme=light] .shared-row.is-current .shared-row-state{color:#6844c5}
 .shared-row-copy{display:flex;flex-direction:column;min-width:0}
 .shared-row-copy strong{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shared-row-copy small{font-size:12.5px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Sheet cards: keep a visible margin on every phone width (width + margin used to overflow). */
+.sleep-sheet-card{width:min(420px,calc(100% - 24px))!important;margin-left:auto!important;margin-right:auto!important}
+.queue-list{position:relative}
+#expanded-player{overflow:hidden!important}
