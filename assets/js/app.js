@@ -843,7 +843,21 @@ const add=document.createElement('span');
     $('expanded-title').textContent=t?.title||'Nothing playing';$('expanded-artist').textContent=t?.artist||'Choose a track';
     const npPanel=$('expanded-player');
     const artKey=t?.artwork_url?String(t.artwork_url):'';
-    if(npPanel.dataset.artKey!==artKey){npPanel.dataset.artKey=artKey;npPanel.style.setProperty('--np-art',artKey?'url("'+artKey.replace(/["\\\n]/g,'')+'")':'none');}
+    // The blurred backdrop follows the *track*, not the URL string: a queue rebuild (e.g. changing
+    // shuffle/repeat) can hand back the same song with a differently written artwork URL, and
+    // swapping the CSS image drops the backdrop for a moment while the new one decodes.
+    // A new image is preloaded and only then swapped in, so the old one stays visible meanwhile.
+    const trackKey=t?String(t.id):'';
+    if(npPanel.dataset.artTrack!==trackKey||(artKey&&!npPanel.dataset.artKey)){
+      npPanel.dataset.artTrack=trackKey;
+      if(!artKey){npPanel.dataset.artKey='';npPanel.style.setProperty('--np-art','none');}
+      else if(npPanel.dataset.artKey!==artKey){
+        const safe=artKey.replace(/["\\\n]/g,'');const probe=new Image();
+        const apply=()=>{if(npPanel.dataset.artTrack!==trackKey)return;npPanel.dataset.artKey=artKey;npPanel.style.setProperty('--np-art','url("'+safe+'")');};
+        probe.onload=apply;probe.onerror=apply;probe.src=safe;
+        if(probe.complete)apply();
+      }
+    }
     npPanel.classList.toggle('is-playing',!!playing);
     $('toggle').replaceChildren(icon(playing?'pause':'play',20));$('expanded-toggle').replaceChildren(icon(playing?'pause':'play',30));
     const loading=nativeMode?nativePlaybackState?.playbackState==='buffering':isBuffering;
