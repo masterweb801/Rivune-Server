@@ -103,9 +103,23 @@ foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int
   <header class="np-top">
     <button id="collapse-player" class="np-icon-btn" type="button" aria-label="Close player"><svg class="ui-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     <span class="np-top-title">Now playing</span>
-    <button id="expanded-shuffle" class="np-icon-btn" type="button" aria-label="Loop all" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
+    <div class="np-top-actions"><button id="sleep-timer-btn" class="np-icon-btn" type="button" aria-label="Sleep timer" aria-haspopup="dialog" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="sleep-badge" class="sleep-badge" hidden></span></button><button id="expanded-shuffle" class="np-icon-btn" type="button" aria-label="Loop all" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></button></div>
   </header>
-  <div class="np-body">
+  <div id="sleep-sheet" class="sleep-sheet" hidden>
+  <div class="sleep-sheet-card" role="dialog" aria-modal="true" aria-labelledby="sleep-title">
+    <h3 id="sleep-title">Sleep timer</h3>
+    <p id="sleep-status" class="sleep-status">Music stops after the time you pick.</p>
+    <div class="sleep-options">
+      <button type="button" data-sleep="15">15 min</button>
+      <button type="button" data-sleep="30">30 min</button>
+      <button type="button" data-sleep="45">45 min</button>
+      <button type="button" data-sleep="60">1 hour</button>
+      <button type="button" data-sleep="end">End of track</button>
+      <button type="button" data-sleep="off" class="sleep-off">Turn off</button>
+    </div>
+  </div>
+</div>
+<div class="np-body">
     <div class="np-stage"><div class="np-art" id="expanded-art"><svg class="ui-icon" viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div></div>
     <div class="np-panel">
       <div class="np-track"><strong id="expanded-title">Nothing playing</strong><span id="expanded-artist">Choose a track</span></div>

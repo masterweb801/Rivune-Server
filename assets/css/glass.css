@@ -389,3 +389,25 @@ html[data-theme=light] .app-eq span{background:#6844c5!important}
   will-change:transform;backface-visibility:hidden;-webkit-backface-visibility:hidden;
 }
 html[data-theme=light] .np-backdrop{filter:blur(5.75px) saturate(1.25)!important}
+
+/* Sleep timer */
+.np-top{grid-template-columns:1fr auto 1fr!important}
+.np-top-actions{display:flex;gap:8px;justify-self:end}
+#sleep-timer-btn{position:relative}
+#sleep-timer-btn.is-active{color:#fff!important;background:linear-gradient(180deg,#9b82f5,#6844c5)!important}
+.sleep-badge{position:absolute;right:-4px;bottom:-4px;min-width:20px;padding:1px 5px;border-radius:10px;font-size:10px;font-weight:700;line-height:16px;text-align:center;color:#fff;background:#4c32b8;box-shadow:0 0 0 2px var(--bg,#10101b)}
+.sleep-sheet{position:absolute;inset:0;z-index:5;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,5,12,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.sleep-sheet[hidden]{display:none}
+.sleep-sheet-card{width:min(420px,100%);margin:0 12px calc(16px + var(--safe-bottom));padding:18px;border-radius:26px;color:var(--text);background:var(--glass-sheet,rgba(30,28,48,.92));box-shadow:var(--glass-edge,inset 0 0 0 1px rgba(255,255,255,.14))}
+.sleep-sheet-card h3{margin:0 0 4px;font-size:18px}
+.sleep-status{margin:0 0 14px;font-size:14px;opacity:.75}
+.sleep-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sleep-options button{min-height:48px;border:0;border-radius:16px;font:inherit;font-weight:650;color:var(--text);cursor:pointer;background:color-mix(in srgb,var(--text) 10%,transparent);-webkit-tap-highlight-color:transparent}
+.sleep-options button.is-selected{color:#fff;background:linear-gradient(180deg,#9b82f5,#6844c5)}
+.sleep-options .sleep-off{grid-column:1/-1;color:#ff8a8f}
+.sleep-options button:active{transform:scale(.97)}
+.sleep-sheet-card{background:#1b1a2c!important}
+html[data-theme=light] .sleep-sheet-card{background:#f6f3fd!important;color:#241a45}
+html[data-theme=light] .sleep-options button{color:#241a45}
+html[data-theme=light] .sleep-options button.is-selected{color:#fff}
+.sleep-options button[data-sleep=end]{grid-column:1/-1}

@@ -1156,6 +1156,75 @@ const add=document.createElement('span');
     if(!audio.src&&tracks.length){playTrack(tracks[0]);return;}
     if(audio.paused){isBuffering=true;audio.play().then(()=>{isBuffering=false;sync();}).catch(sync);}else audio.pause();sync();
   }
+  // ---- Sleep timer ----------------------------------------------------------------------
+  // In the Android app the playback service owns the countdown (it keeps working with the screen
+  // off); the page only asks for it and mirrors the state it reports. In a browser the page runs it.
+  const sleepTimer={endsAt:0,endOfTrack:false,webTimer:0,webFade:0,restoreVolume:null,tick:0};
+  const sleepSupported=()=>!nativeMode||nativeCapabilities.has('sleepTimer');
+  function sleepActive(){return sleepTimer.endOfTrack||sleepTimer.endsAt>Date.now();}
+  function clearWebSleep(){
+    clearTimeout(sleepTimer.webTimer);clearInterval(sleepTimer.webFade);sleepTimer.webTimer=0;sleepTimer.webFade=0;
+    if(sleepTimer.restoreVolume!==null){audio.volume=sleepTimer.restoreVolume;sleepTimer.restoreVolume=null;}
+  }
+  function finishWebSleep(){
+    audio.pause();clearWebSleep();sleepTimer.endsAt=0;sleepTimer.endOfTrack=false;renderSleep();
+  }
+  function setSleepTimer(option){
+    clearWebSleep();
+    let mode='off',durationMs=0;
+    if(option==='end'){mode='end';}
+    else if(option&&option!=='off'){mode='duration';durationMs=Math.max(1,Number(option)||0)*60000;}
+    sleepTimer.endOfTrack=mode==='end';
+    sleepTimer.endsAt=mode==='duration'?Date.now()+durationMs:0;
+    if(nativeMode){sendNative('sleepTimer',{mode,durationMs});}
+    else if(mode==='duration'){
+      sleepTimer.webTimer=setTimeout(()=>{
+        sleepTimer.restoreVolume=audio.volume;const start=Date.now(),from=audio.volume;
+        sleepTimer.webFade=setInterval(()=>{
+          const left=Math.max(0,1-(Date.now()-start)/10000);audio.volume=from*left;
+          if(left<=0)finishWebSleep();
+        },250);
+      },Math.max(0,durationMs-10000));
+    }
+    renderSleep();
+  }
+  function setSleepFromNative(info){
+    const endsAt=info&&Number(info.endsAt)>0?Number(info.endsAt):0,eot=!!(info&&info.endOfTrack);
+    if(endsAt===sleepTimer.endsAt&&eot===sleepTimer.endOfTrack)return;
+    sleepTimer.endsAt=endsAt;sleepTimer.endOfTrack=eot;renderSleep();
+  }
+  function sleepRemainingText(){
+    const ms=Math.max(0,sleepTimer.endsAt-Date.now()),total=Math.ceil(ms/1000),m=Math.floor(total/60),sec=total%60;
+    return m+':'+String(sec).padStart(2,'0');
+  }
+  function renderSleep(){
+    const btn=$('sleep-timer-btn');if(!btn)return;
+    btn.hidden=!sleepSupported();
+    const active=sleepActive();
+    btn.classList.toggle('is-active',active);
+    const badge=$('sleep-badge');
+    if(badge){badge.hidden=!active;badge.textContent=sleepTimer.endOfTrack?'End':String(Math.max(1,Math.ceil((sleepTimer.endsAt-Date.now())/60000)))+'m';}
+    btn.setAttribute('aria-label',active?(sleepTimer.endOfTrack?'Sleep timer: end of track':'Sleep timer: '+sleepRemainingText()+' left'):'Sleep timer');
+    const status=$('sleep-status');
+    if(status)status.textContent=!active?'Music stops after the time you pick.':(sleepTimer.endOfTrack?'Music stops when this track ends.':'Music stops in '+sleepRemainingText()+'.');
+    document.querySelectorAll('#sleep-sheet [data-sleep]').forEach(b=>b.classList.toggle('is-selected',active&&sleepTimer.endOfTrack&&b.dataset.sleep==='end'));
+    if(active&&!sleepTimer.endOfTrack){if(!sleepTimer.tick)sleepTimer.tick=setInterval(renderSleep,1000);}
+    else if(sleepTimer.tick){clearInterval(sleepTimer.tick);sleepTimer.tick=0;}
+    if(!active&&sleepTimer.endsAt&&!nativeMode&&!sleepTimer.webTimer&&!sleepTimer.webFade)sleepTimer.endsAt=0;
+  }
+  function setSleepSheet(open){
+    const sheet=$('sleep-sheet');if(!sheet)return;
+    sheet.hidden=!open;$('sleep-timer-btn').setAttribute('aria-expanded',open?'true':'false');
+    if(open){renderSleep();const first=sheet.querySelector('button');if(first)first.focus({preventScroll:true});}
+  }
+  renderSleep();
+  $('sleep-timer-btn').addEventListener('click',()=>setSleepSheet(true));
+  $('sleep-sheet').addEventListener('click',e=>{
+    if(e.target===$('sleep-sheet')){setSleepSheet(false);return;}
+    const b=e.target.closest('[data-sleep]');if(!b)return;
+    setSleepTimer(b.dataset.sleep);setSleepSheet(false);
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sleep-sheet').hidden)setSleepSheet(false);});
   function setExpanded(open){
     const panel=$('expanded-player');panel.classList.toggle('open',open);
     panel.setAttribute('aria-hidden',open?'false':'true');
@@ -1283,6 +1352,7 @@ const add=document.createElement('span');
       nativeBridgeVersion=Number.isFinite(offered)&&offered>=1?Math.min(BRIDGE_VERSION,Math.floor(offered)):1;
       nativeSentIds=new Set();
       nativeCapabilities=new Set(Array.isArray(info&&info.capabilities)?info.capabilities.map(String):[]);
+      renderSleep();
       audio.pause();audio.removeAttribute('src');audio.load();
       nativePlaybackState=nativePlaybackState||{isPlaying:false,positionMs:0,durationMs:0};
       if(nativeBridgeVersion>=2){
@@ -1345,6 +1415,7 @@ const add=document.createElement('span');
       bufferedPositionMs:Math.max(0,Number(state.bufferedPositionMs)||0),
       volume:Math.min(1,Math.max(0,Number(state.volume??0.8)))
     };
+    setSleepFromNative(state.sleepTimer);
     const activeNativeTrackId=queue[current]?.id==null?null:String(queue[current].id);
     if(activeNativeTrackId&&activeNativeTrackId!==previousNativeTrackId)resetListenTracker(activeNativeTrackId,nativePlaybackState.positionMs);
     accumulateListening(activeNativeTrackId,nativePlaybackState.positionMs,nativePlaybackState.isPlaying);
@@ -1379,6 +1450,7 @@ const add=document.createElement('span');
       // Dismiss the topmost native HTML dialog before navigating the page.
       const dialogs=[...document.querySelectorAll('dialog[open]')];
       if(dialogs.length){dialogs[dialogs.length-1].close();return true;}
+      if(!$('sleep-sheet').hidden){setSleepSheet(false);return true;}
       if(document.body.classList.contains('player-expanded')){setExpanded(false);return true;}
       if(isSearchOpen()){setSearchOpen(false);return true;}
       // Playlist detail is nested inside the Playlists tab, not a separate URL.
@@ -1451,6 +1523,7 @@ const add=document.createElement('span');
     if(nativeMode)return;
     if(Number.isFinite(audio.duration)&&audio.duration>0&&audio.currentTime<audio.duration-2.5){recoverInterruptedPlayback('stream ended before duration');return;}
     resetPlaybackRecovery(queue[current]?.id);
+    if(sleepTimer.endOfTrack){sleepTimer.endOfTrack=false;renderSleep();return;}
     if(playbackMode==='loop-one'){
       audio.currentTime=0;
       audio.play().catch(()=>{});
