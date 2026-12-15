@@ -171,3 +171,15 @@ WebView has no Web Share API, so the page asks the app to open Android's own sha
   (`window.RivuneApp.nativeShare(title, text, url)`). `url` must be on the trusted RIVUNE host; the app
   ignores anything else, and truncates `title` to 120 and `text` to 300 characters.
 - The app opens an `ACTION_SEND` (`text/plain`) chooser whose text is `text` followed by `url`.
+
+## 12. Home-screen widget
+
+The Android app has a resizable "now playing" widget (previous, play/pause, next). It is fed by the
+playback service and controls the media session directly, so the website is only involved when nothing
+is queued:
+
+- The widget's play button then opens `https://<site>/?play=shuffle` (or, if the page is already running,
+  the app calls `window.RivuneApp.playRandom()`).
+- On load the page notes `?play=shuffle`, removes it from the address bar and, **only inside the app**,
+  calls `playRandom()` as soon as the native handshake completes. If the handshake does not happen
+  within 10 seconds the request is dropped, so a browser never autoplays.

@@ -276,6 +276,19 @@
   let pageSettled=false;
   const nativeRefreshWaiters=[];
   let nativeMode=false, nativePlaybackState=null, nativeBridgeVersion=1, nativeSentIds=new Set();
+  // The Android widget's play button opens ?play=shuffle when nothing is queued. Only the app honours it,
+  // and only after the native handshake, so the HTML audio player never starts by itself.
+  let autoShuffle=false;
+  try{
+    const launch=new URLSearchParams(window.location.search);
+    if(launch.get('play')==='shuffle'){
+      autoShuffle=!!window.RivuneNative;
+      launch.delete('play');
+      const rest=launch.toString();
+      window.history.replaceState(null,'',window.location.pathname+(rest?'?'+rest:'')+window.location.hash);
+      if(autoShuffle)setTimeout(()=>{autoShuffle=false;},10000);
+    }
+  }catch(_){}
   let isBuffering=false;
   const $=id=>document.getElementById(id);
   const fmt=n=>Number.isFinite(n)&&n>0?Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0'):'0:00';
@@ -695,6 +708,7 @@ const add=document.createElement('span');
     isNative:()=>nativeMode,
     currentTrackState:()=>{const t=queue[current];return t?{id:String(t.id),playing:nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused}:null;},
     refreshLibrary,
+    playRandom,
     openLibraryTab,
     requestNativeRefresh,
     requestSoftReload,
@@ -1466,6 +1480,7 @@ const add=document.createElement('span');
         sendNative('webReady',snapshot());publishQueue('reconnect');
       }
       if(pageSettled&&nativeBridgeVersion>=2)sendNative('pageSettled');
+      if(autoShuffle){autoShuffle=false;setTimeout(playRandom,0);}
     }else{nativeBridgeVersion=1;nativePlaybackState=null;nativeCapabilities=new Set();sync();updateTimeline();}
     return nativeMode;
   }
