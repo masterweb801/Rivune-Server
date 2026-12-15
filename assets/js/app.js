@@ -266,6 +266,7 @@
   if('ResizeObserver' in window){const playerObserver=new ResizeObserver(measureDock);playerObserver.observe(document.getElementById('player'));}
   else window.addEventListener('resize',measureDock,{passive:true});
 
+  var lastTrackEventKey='';
   let tracks=[], displayTracks=[], queue=[], current=-1, playbackMode='loop-all', shuffled=false, pointerStart=null, playlistQueue=null;
   // Android bridge (contract "rivune.playback"). The app advertises the highest version it
   // speaks in setNativeMode(); the page uses the lower of the two, so old apps keep working.
@@ -275,6 +276,19 @@
   let pageSettled=false;
   const nativeRefreshWaiters=[];
   let nativeMode=false, nativePlaybackState=null, nativeBridgeVersion=1, nativeSentIds=new Set();
+  // The Android widget's play button opens ?play=shuffle when nothing is queued. Only the app honours it,
+  // and only after the native handshake, so the HTML audio player never starts by itself.
+  let autoShuffle=false;
+  try{
+    const launch=new URLSearchParams(window.location.search);
+    if(launch.get('play')==='shuffle'){
+      autoShuffle=!!window.RivuneNative;
+      launch.delete('play');
+      const rest=launch.toString();
+      window.history.replaceState(null,'',window.location.pathname+(rest?'?'+rest:'')+window.location.hash);
+      if(autoShuffle)setTimeout(()=>{autoShuffle=false;},10000);
+    }
+  }catch(_){}
   let isBuffering=false;
   const $=id=>document.getElementById(id);
   const fmt=n=>Number.isFinite(n)&&n>0?Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0'):'0:00';
@@ -692,11 +706,16 @@ const add=document.createElement('span');
   }
   window.RivuneApp={
     isNative:()=>nativeMode,
+    currentTrackState:()=>{const t=queue[current];return t?{id:String(t.id),playing:nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused}:null;},
     refreshLibrary,
+    playRandom,
     openLibraryTab,
     requestNativeRefresh,
     requestSoftReload,
     canSoftReload:()=>nativeMode&&nativeCapabilities.has('softReload'),
+    // Opens Android's own share sheet. Only apps new enough to advertise 'nativeShare' support it.
+    canNativeShare:()=>nativeMode&&nativeCapabilities.has('nativeShare'),
+    nativeShare:(title,text,url)=>nativeMode&&nativeCapabilities.has('nativeShare')&&sendNative('share',{title:String(title||''),text:String(text||''),url:String(url||'')}),
     playTracks:(items,index=0)=>{
       if(!Array.isArray(items)||!items.length)return false;
       const safeIndex=Math.max(0,Math.min(items.length-1,Number(index)||0));
@@ -781,6 +800,13 @@ const add=document.createElement('span');
         indicator.append(icon('play',17));
       }
     });
+    // Let other views (shared playlist page, queue sheet) mirror the playing song.
+    const trackKey=activeId+'|'+(isPlaying?'1':'0');
+    if(trackKey!==lastTrackEventKey){
+      lastTrackEventKey=trackKey;
+      document.dispatchEvent(new CustomEvent('rivune:track-changed',{detail:{id:activeId,playing:isPlaying}}));
+    }
+    if(typeof renderQueueSheet==='function')renderQueueSheet(false);
   }
   // Browser Lock Screen / notification metadata and transport controls.
   // Deliberately does not change the audio-session configuration or source-loading flow.
@@ -1156,11 +1182,170 @@ const add=document.createElement('span');
     if(!audio.src&&tracks.length){playTrack(tracks[0]);return;}
     if(audio.paused){isBuffering=true;audio.play().then(()=>{isBuffering=false;sync();}).catch(sync);}else audio.pause();sync();
   }
+  // ---- Sleep timer ----------------------------------------------------------------------
+  // In the Android app the playback service owns the countdown (it keeps working with the screen
+  // off); the page only asks for it and mirrors the state it reports. In a browser the page runs it.
+  const sleepTimer={endsAt:0,endOfTrack:false,webTimer:0,webFade:0,restoreVolume:null,tick:0};
+  const sleepSupported=()=>!nativeMode||nativeCapabilities.has('sleepTimer');
+  function sleepActive(){return sleepTimer.endOfTrack||sleepTimer.endsAt>Date.now();}
+  function clearWebSleep(){
+    clearTimeout(sleepTimer.webTimer);clearInterval(sleepTimer.webFade);sleepTimer.webTimer=0;sleepTimer.webFade=0;
+    if(sleepTimer.restoreVolume!==null){audio.volume=sleepTimer.restoreVolume;sleepTimer.restoreVolume=null;}
+  }
+  function finishWebSleep(){
+    audio.pause();clearWebSleep();sleepTimer.endsAt=0;sleepTimer.endOfTrack=false;renderSleep();
+  }
+  function setSleepTimer(option){
+    clearWebSleep();
+    let mode='off',durationMs=0;
+    if(option==='end'){mode='end';}
+    else if(option&&option!=='off'){mode='duration';durationMs=Math.max(1,Number(option)||0)*60000;}
+    sleepTimer.endOfTrack=mode==='end';
+    sleepTimer.endsAt=mode==='duration'?Date.now()+durationMs:0;
+    if(nativeMode){sendNative('sleepTimer',{mode,durationMs});}
+    else if(mode==='duration'){
+      sleepTimer.webTimer=setTimeout(()=>{
+        sleepTimer.restoreVolume=audio.volume;const start=Date.now(),from=audio.volume;
+        sleepTimer.webFade=setInterval(()=>{
+          const left=Math.max(0,1-(Date.now()-start)/10000);audio.volume=from*left;
+          if(left<=0)finishWebSleep();
+        },250);
+      },Math.max(0,durationMs-10000));
+    }
+    renderSleep();
+  }
+  function setSleepFromNative(info){
+    const endsAt=info&&Number(info.endsAt)>0?Number(info.endsAt):0,eot=!!(info&&info.endOfTrack);
+    if(endsAt===sleepTimer.endsAt&&eot===sleepTimer.endOfTrack)return;
+    sleepTimer.endsAt=endsAt;sleepTimer.endOfTrack=eot;renderSleep();
+  }
+  function sleepRemainingText(){
+    const ms=Math.max(0,sleepTimer.endsAt-Date.now()),total=Math.ceil(ms/1000),m=Math.floor(total/60),sec=total%60;
+    return m+':'+String(sec).padStart(2,'0');
+  }
+  function renderSleep(){
+    const btn=$('sleep-timer-btn');if(!btn)return;
+    btn.hidden=!sleepSupported();
+    const active=sleepActive();
+    btn.classList.toggle('is-active',active);
+    const badge=$('sleep-badge');
+    if(badge){badge.hidden=!active;badge.textContent=sleepTimer.endOfTrack?'End':String(Math.max(1,Math.ceil((sleepTimer.endsAt-Date.now())/60000)))+'m';}
+    btn.setAttribute('aria-label',active?(sleepTimer.endOfTrack?'Sleep timer: end of track':'Sleep timer: '+sleepRemainingText()+' left'):'Sleep timer');
+    const status=$('sleep-status');
+    if(status)status.textContent=!active?'Music stops after the time you pick.':(sleepTimer.endOfTrack?'Music stops when this track ends.':'Music stops in '+sleepRemainingText()+'.');
+    document.querySelectorAll('#sleep-sheet [data-sleep]').forEach(b=>b.classList.toggle('is-selected',active&&sleepTimer.endOfTrack&&b.dataset.sleep==='end'));
+    if(active&&!sleepTimer.endOfTrack){if(!sleepTimer.tick)sleepTimer.tick=setInterval(renderSleep,1000);}
+    else if(sleepTimer.tick){clearInterval(sleepTimer.tick);sleepTimer.tick=0;}
+    if(!active&&sleepTimer.endsAt&&!nativeMode&&!sleepTimer.webTimer&&!sleepTimer.webFade)sleepTimer.endsAt=0;
+  }
+  // The player is a fixed, non-scrolling screen; make sure nothing ever leaves it scrolled.
+  function resetPlayerScroll(){const np=document.getElementById('expanded-player');if(np&&np.scrollTop)np.scrollTop=0;}
+  function setSleepSheet(open){
+    const sheet=$('sleep-sheet');if(!sheet)return;
+    sheet.hidden=!open;$('sleep-timer-btn').setAttribute('aria-expanded',open?'true':'false');
+    resetPlayerScroll();
+    if(open){renderSleep();const first=sheet.querySelector('button');if(first)first.focus({preventScroll:true});}
+  }
+  renderSleep();
+  $('sleep-timer-btn').addEventListener('click',()=>setSleepSheet(true));
+  $('sleep-sheet').addEventListener('click',e=>{
+    if(e.target===$('sleep-sheet')){setSleepSheet(false);return;}
+    const b=e.target.closest('[data-sleep]');if(!b)return;
+    setSleepTimer(b.dataset.sleep);setSleepSheet(false);
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sleep-sheet').hidden)setSleepSheet(false);});
+  // ---- Up next (queue viewer) ------------------------------------------------------------
+  // The queue can hold hundreds of songs, so only a small window of rows is ever in the DOM:
+  // a few before the playing song and a chunk after it, with "earlier"/"more" loaded on demand.
+  var queueSheetKey='';
+  const QUEUE_BEFORE=8,QUEUE_AFTER=40,QUEUE_STEP=40;
+  let queueWinStart=0,queueWinEnd=0,queueRef=null,queueLen=-1;
+  function queueRowNode(t,index){
+    const row=document.createElement('button');row.type='button';row.className='queue-row';row.dataset.index=String(index);
+    const num=document.createElement('span');num.className='queue-num';num.textContent=String(index+1);
+    const meta=document.createElement('span');meta.className='queue-meta';
+    const title=document.createElement('strong');title.textContent=String(t.title||'Untitled');
+    const sub=document.createElement('small');sub.textContent=String(t.artist||'Unknown artist');
+    meta.append(title,sub);row.append(num,meta);return row;
+  }
+  function queueMoreNode(kind,count){
+    const b=document.createElement('button');b.type='button';b.className='queue-more';b.dataset.more=kind;
+    b.textContent=kind==='before'?'Show '+count+' earlier songs':'Show '+count+' more songs';return b;
+  }
+  function paintQueueCurrent(){
+    const list=document.getElementById('queue-list');
+    list.querySelectorAll('.queue-row').forEach(row=>{
+      const index=Number(row.dataset.index),isCurrent=index===current;
+      if(row.classList.contains('is-current')!==isCurrent){
+        row.classList.toggle('is-current',isCurrent);
+        if(isCurrent)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');
+        row.firstChild.textContent=isCurrent?'▶':String(index+1);
+      }
+    });
+    $('queue-subtitle').textContent=queue.length
+      ?(current>=0?'Song '+(current+1)+' of '+queue.length:queue.length+' songs')+(shuffled?' · shuffle on':''):'';
+  }
+  function buildQueueWindow(center){
+    const list=document.getElementById('queue-list');
+    const fragment=document.createDocumentFragment();
+    if(!queue.length){
+      const empty=document.createElement('p');empty.className='queue-empty';empty.textContent='Nothing is queued yet. Pick a song to start.';
+      fragment.append(empty);list.replaceChildren(fragment);paintQueueCurrent();return;
+    }
+    if(queueWinStart>0)fragment.append(queueMoreNode('before',Math.min(QUEUE_STEP,queueWinStart)));
+    for(let i=queueWinStart;i<queueWinEnd;i++)fragment.append(queueRowNode(queue[i],i));
+    if(queueWinEnd<queue.length)fragment.append(queueMoreNode('after',Math.min(QUEUE_STEP,queue.length-queueWinEnd)));
+    list.replaceChildren(fragment);paintQueueCurrent();
+    if(center){const here=list.querySelector('[aria-current]');if(here)list.scrollTop=Math.max(0,here.offsetTop-(list.clientHeight-here.offsetHeight)/2);}
+  }
+  function renderQueueSheet(force){
+    const queueSheet=document.getElementById('queue-sheet');
+    if(!queueSheet||queueSheet.hidden)return;
+    const structureChanged=force||queueRef!==queue||queueLen!==queue.length;
+    if(!structureChanged){paintQueueCurrent();return;}
+    queueRef=queue;queueLen=queue.length;
+    const list=document.getElementById('queue-list'),keepScroll=list.scrollTop;
+    const anchor=current>=0?current:0;
+    queueWinStart=Math.max(0,anchor-QUEUE_BEFORE);
+    queueWinEnd=Math.min(queue.length,Math.max(queueWinStart,anchor)+QUEUE_AFTER);
+    buildQueueWindow(force);
+    if(!force)list.scrollTop=keepScroll;
+  }
+  function growQueueWindow(kind){
+    const list=document.getElementById('queue-list');
+    if(kind==='before'){
+      const newStart=Math.max(0,queueWinStart-QUEUE_STEP),oldHeight=list.scrollHeight,oldTop=list.scrollTop;
+      queueWinStart=newStart;buildQueueWindow(false);
+      list.scrollTop=oldTop+(list.scrollHeight-oldHeight);
+    }else{
+      const keep=list.scrollTop;queueWinEnd=Math.min(queue.length,queueWinEnd+QUEUE_STEP);buildQueueWindow(false);list.scrollTop=keep;
+    }
+  }
+  function setQueueSheet(open){
+    const queueSheet=document.getElementById('queue-sheet');
+    if(!queueSheet)return;
+    queueSheet.hidden=!open;$('queue-btn').setAttribute('aria-expanded',open?'true':'false');
+    resetPlayerScroll();
+    if(open){renderQueueSheet(true);}
+  }
+  $('queue-btn').addEventListener('click',()=>setQueueSheet(true));
+  $('queue-sheet').addEventListener('click',event=>{
+    if(event.target===event.currentTarget||event.target.closest('[data-queue-close]')){setQueueSheet(false);return;}
+    const more=event.target.closest('.queue-more');if(more){growQueueWindow(more.dataset.more);return;}
+    const row=event.target.closest('.queue-row');if(!row)return;
+    const index=Number(row.dataset.index),track=queue[index];if(!track)return;
+    if(index===current){togglePlayback();return;}
+    // Shuffle builds its queue as it goes, so jumping there restarts it from the chosen song.
+    if(shuffled)playTrack(track);else playTrack(track,queue.slice());
+  });
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('queue-sheet').hidden)setQueueSheet(false);});
   function setExpanded(open){
     const panel=$('expanded-player');panel.classList.toggle('open',open);
     panel.setAttribute('aria-hidden',open?'false':'true');
     document.body.classList.toggle('player-expanded',open);
     if(open&&isSearchOpen())setSearchOpen(false);
+    if(!open){setQueueSheet(false);setSleepSheet(false);}
+    resetPlayerScroll();
   }
   async function cyclePlaybackMode(){
     const modes=['loop-all','loop-one','shuffle'];
@@ -1283,6 +1468,7 @@ const add=document.createElement('span');
       nativeBridgeVersion=Number.isFinite(offered)&&offered>=1?Math.min(BRIDGE_VERSION,Math.floor(offered)):1;
       nativeSentIds=new Set();
       nativeCapabilities=new Set(Array.isArray(info&&info.capabilities)?info.capabilities.map(String):[]);
+      renderSleep();
       audio.pause();audio.removeAttribute('src');audio.load();
       nativePlaybackState=nativePlaybackState||{isPlaying:false,positionMs:0,durationMs:0};
       if(nativeBridgeVersion>=2){
@@ -1294,6 +1480,7 @@ const add=document.createElement('span');
         sendNative('webReady',snapshot());publishQueue('reconnect');
       }
       if(pageSettled&&nativeBridgeVersion>=2)sendNative('pageSettled');
+      if(autoShuffle){autoShuffle=false;setTimeout(playRandom,0);}
     }else{nativeBridgeVersion=1;nativePlaybackState=null;nativeCapabilities=new Set();sync();updateTimeline();}
     return nativeMode;
   }
@@ -1345,6 +1532,7 @@ const add=document.createElement('span');
       bufferedPositionMs:Math.max(0,Number(state.bufferedPositionMs)||0),
       volume:Math.min(1,Math.max(0,Number(state.volume??0.8)))
     };
+    setSleepFromNative(state.sleepTimer);
     const activeNativeTrackId=queue[current]?.id==null?null:String(queue[current].id);
     if(activeNativeTrackId&&activeNativeTrackId!==previousNativeTrackId)resetListenTracker(activeNativeTrackId,nativePlaybackState.positionMs);
     accumulateListening(activeNativeTrackId,nativePlaybackState.positionMs,nativePlaybackState.isPlaying);
@@ -1379,6 +1567,8 @@ const add=document.createElement('span');
       // Dismiss the topmost native HTML dialog before navigating the page.
       const dialogs=[...document.querySelectorAll('dialog[open]')];
       if(dialogs.length){dialogs[dialogs.length-1].close();return true;}
+      if(!$('queue-sheet').hidden){setQueueSheet(false);return true;}
+      if(!$('sleep-sheet').hidden){setSleepSheet(false);return true;}
       if(document.body.classList.contains('player-expanded')){setExpanded(false);return true;}
       if(isSearchOpen()){setSearchOpen(false);return true;}
       // Playlist detail is nested inside the Playlists tab, not a separate URL.
@@ -1451,6 +1641,7 @@ const add=document.createElement('span');
     if(nativeMode)return;
     if(Number.isFinite(audio.duration)&&audio.duration>0&&audio.currentTime<audio.duration-2.5){recoverInterruptedPlayback('stream ended before duration');return;}
     resetPlaybackRecovery(queue[current]?.id);
+    if(sleepTimer.endOfTrack){sleepTimer.endOfTrack=false;renderSleep();return;}
     if(playbackMode==='loop-one'){
       audio.currentTime=0;
       audio.play().catch(()=>{});

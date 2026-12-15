@@ -63,7 +63,7 @@ An FCM "accepted" status never proves display. If one phone does not receive:
 
 1. Notifications allowed for RIVUNE (Android 13+ permission; the app re-asks once and then links to system settings).
 2. RIVUNE opened at least once since installing a build that subscribes to `rivune-announcements`.
-3. Battery set to Unrestricted / auto-start allowed (Xiaomi, Oppo, Realme, Vivo, Huawei, OnePlus, Samsung). The app suggests this once on those phones.
+3. Battery set to Unrestricted / auto-start allowed (Xiaomi, Oppo, Realme, Vivo, Huawei, OnePlus, Samsung).
 4. Not force-stopped; Google Play services present and not background-restricted.
 5. Network does not block FCM (ports 5228-5230); test on mobile data.
 6. Channel "RIVUNE Announcements" not blocked and Do Not Disturb off.

@@ -35,7 +35,10 @@
       play: ['M8 5.5v13l10-6.5z'],
       random: ['M5 5h14v14H5z'],
       rename: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z'],
-      delete: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v5', 'M14 11v5']
+      share: ['M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7', 'M16 6l-4-4-4 4', 'M12 2v13'],
+      delete: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v5', 'M14 11v5'],
+      copy: ['M11 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z', 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'],
+      check: ['M5 12.5l4.5 4.5L19 7.5']
     };
     (paths[kind] || []).forEach(d => {
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -201,7 +204,7 @@
     root.replaceChildren();
     renderedListSnapshot=JSON.parse(JSON.stringify(playlists));
     const top = el('div','playlist-topline');
-    const copy = el('div','');
+    const copy = el('div','playlist-topline-copy');
     copy.append(el('p','eyebrow','YOUR COLLECTION'),el('h3','playlist-heading','Your playlists'));
     top.append(copy);
     const actions=el('div','playlist-list-actions');
@@ -265,7 +268,9 @@
       try{await scheduleSync(()=>request('',{action:'delete',playlist_id:playlist.id}));}
       catch(error){playlists=oldPlaylists;if(oldDetail)details[String(playlist.id)]=oldDetail;writeCache();renderPlaylistList();notify(error.message);}
     });
-    tools.append(play,random,rename,remove);root.append(tools);
+    const share=actionButton('share','Share playlist','playlist-action-share');share.disabled=!activeTracks.length;
+    share.addEventListener('click',()=>openShare(playlist));
+    tools.append(play,random,share,rename,remove);root.append(tools);
     if(!activeTracks.length){const empty=el('div','empty-state playlist-empty');empty.append(el('strong','','This playlist is empty'),el('p','','Return to the music library and tap the ＋ button on a song to add it here.'));root.append(empty);return;}
     const list=el('div','playlist-track-list');
     activeTracks.forEach((track,index)=>{
@@ -327,9 +332,56 @@
     renderPlaylistList();
     refreshListInBackground();
   }
+  // Accepts a full share link (…?pl=TOKEN) or a bare 32-character token.
+  function parseShareToken(value) {
+    const text=String(value||'').trim();
+    if(!text)return null;
+    try{
+      const incoming=new URL(text,window.location.href).searchParams.get('pl');
+      if(incoming&&SHARE_RE.test(incoming.toLowerCase()))return incoming.toLowerCase();
+    }catch(_){}
+    const match=text.match(/(?:^|[^0-9a-f])([0-9a-f]{32})(?![0-9a-f])/i);
+    return match?match[1].toLowerCase():null;
+  }
+  // "New playlist" dialog: name a blank playlist, or import one from a share link.
+  function askCreate(onSave,onImport) {
+    const content=el('div','playlist-form');
+    const label=el('label','','Playlist name');
+    const input=el('input','playlist-name-input');
+    input.type='text';input.maxLength=80;input.placeholder='e.g. Late night drive';
+    label.append(input);content.append(label);
+    const divider=el('div','playlist-or-divider');divider.append(el('span','','or'));
+    const importLabel=el('label','','Import from link');
+    const importRow=el('div','playlist-copy-row');
+    const linkInput=el('input','playlist-name-input');
+    linkInput.type='text';linkInput.inputMode='url';linkInput.placeholder='Paste a shared playlist link';
+    linkInput.autocomplete='off';linkInput.autocapitalize='none';linkInput.spellcheck=false;
+    const importButton=el('button','primary playlist-import-button','Import');importButton.type='button';
+    importRow.append(linkInput,importButton);importLabel.append(importRow);
+    content.append(divider,importLabel);
+    const {actions,primary}=modalActions('Create',async()=>{
+      const name=input.value.trim();
+      if(!name){input.focus();return;}
+      primary.disabled=true;importButton.disabled=true;
+      try{await onSave(name);document.getElementById('playlist-dialog')?.close();}
+      catch(error){notify(error.message);primary.disabled=false;importButton.disabled=false;}
+    });
+    const runImport=async()=>{
+      const token=parseShareToken(linkInput.value);
+      if(!token){notify('Paste a valid RIVUNE playlist share link.');linkInput.focus();return;}
+      primary.disabled=true;importButton.disabled=true;importButton.textContent='Importing…';
+      try{await onImport(token);document.getElementById('playlist-dialog')?.close();}
+      catch(error){notify(error.message);primary.disabled=false;importButton.disabled=false;importButton.textContent='Import';}
+    };
+    importButton.addEventListener('click',runImport);
+    input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();primary.click();}});
+    linkInput.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();runImport();}});
+    showModal('New playlist',content,actions);
+    input.focus();
+  }
   async function createPlaylist() {
     if(!auth.requireLogin('Sign in to create playlists.'))return;
-    askName('Create playlist','',async name=>{
+    askCreate(async name=>{
       const tempId='local-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
       const optimistic={id:tempId,name,track_count:0,artwork_url:'',pending:true};
       playlists.unshift(optimistic);writeCache();renderPlaylistList();
@@ -339,6 +391,13 @@
         if(index>=0)playlists[index]={...data.playlist,pending:false,artwork_url:''};
         writeCache();renderPlaylistList();
       }catch(error){playlists=playlists.filter(item=>String(item.id)!==String(tempId));writeCache();renderPlaylistList();throw error;}
+    },async token=>{
+      const data=await scheduleSync(()=>request('',{action:'import',token}));
+      const imported={...data.playlist,artwork_url:''};
+      playlists=playlists.filter(item=>String(item.id)!==String(imported.id));
+      playlists.unshift(imported);writeCache();renderPlaylistList();
+      refreshListInBackground();
+      notify('Added "'+imported.name+'" to your playlists.');
     });
   }
   async function openPlaylist(id) {
@@ -414,10 +473,211 @@
     if(closeDialog)notify('Playlist created and song added.');
     else notify('Added to '+playlist.name+'.');
   }
+  // ---- Sharing and importing -------------------------------------------------------------
+  const SHARE_RE=/^[0-9a-f]{32}$/;
+  const PENDING_SHARE_KEY='rivune-pending-share';
+  const shareUrl=token=>{const url=new URL(window.location.href);url.search='?pl='+token;url.hash='';return url.toString();};
+  async function openShare(playlist){
+    const content=el('div','playlist-form');
+    const note=el('p','muted','Anyone with this link can listen to the playlist and add a copy to their own account. Your account details are not shown.');
+    const input=el('input','playlist-name-input');input.type='text';input.readOnly=true;input.value='Creating link…';
+    input.setAttribute('aria-label','Playlist share link');
+    // The icon button only copies the URL; the Share button below opens social sharing.
+    const copyRow=el('div','playlist-copy-row');
+    const copyIcon=actionButton('copy','Copy link','playlist-copy-button');copyIcon.disabled=true;
+    copyRow.append(input,copyIcon);
+    const social=el('div','playlist-social-row');social.hidden=true;
+    content.append(note,copyRow,social);
+    const actions=el('div','playlist-modal-actions');
+    const stop=el('button','secondary','Stop sharing');stop.type='button';stop.hidden=true;
+    const share=el('button','primary','Share');share.type='button';share.disabled=true;
+    actions.append(stop,share);
+    const dialog=showModal('Share "'+playlist.name+'"',content,actions);
+    let link='';
+    const shareText='Listen to "'+playlist.name+'" on RIVUNE';
+    try{
+      const data=await request('',{action:'share',playlist_id:playlist.id});
+      link=shareUrl(data.token);input.value=link;copyIcon.disabled=false;share.disabled=false;stop.hidden=false;
+    }catch(error){dialog.close();notify(error.message);return;}
+    [
+      ['WhatsApp',u=>'https://wa.me/?text='+encodeURIComponent(shareText+' '+u)],
+      ['Telegram',u=>'https://t.me/share/url?url='+encodeURIComponent(u)+'&text='+encodeURIComponent(shareText)],
+      ['Facebook',u=>'https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(u)],
+      ['X',u=>'https://twitter.com/intent/tweet?text='+encodeURIComponent(shareText)+'&url='+encodeURIComponent(u)]
+    ].forEach(([name,build])=>{
+      const anchor=el('a','playlist-social-link',name);
+      anchor.href=build(link);anchor.target='_blank';anchor.rel='noopener noreferrer';
+      social.append(anchor);
+    });
+    const copyText=async text=>{
+      try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);return true;}}catch(_){}
+      try{input.focus();input.select();input.setSelectionRange(0,text.length);return document.execCommand('copy');}catch(_){return false;}
+    };
+    let copiedTimer=0;
+    const setCopyIcon=kind=>{copyIcon.replaceChildren(actionButton(kind,'','').querySelector('svg'));};
+    copyIcon.addEventListener('click',async()=>{
+      if(!await copyText(link)){input.focus();input.select();notify('Press and hold the link to copy it.');return;}
+      setCopyIcon('check');copyIcon.classList.add('is-copied');
+      copyIcon.setAttribute('aria-label','Link copied');copyIcon.title='Link copied';
+      notify('Link copied.');
+      clearTimeout(copiedTimer);
+      copiedTimer=setTimeout(()=>{
+        setCopyIcon('copy');copyIcon.classList.remove('is-copied');
+        copyIcon.setAttribute('aria-label','Copy link');copyIcon.title='Copy link';
+      },1800);
+    });
+    const canShare=typeof navigator.share==='function';
+    share.addEventListener('click',async()=>{
+      // Inside the Android app: use the phone's own share sheet (needs an app build with 'nativeShare').
+      if(window.RivuneApp?.canNativeShare?.()&&window.RivuneApp.nativeShare(playlist.name,shareText,link))return;
+      if(canShare){
+        try{await navigator.share({title:playlist.name,text:shareText,url:link});return;}
+        catch(e){if(e&&e.name==='AbortError')return;}
+        social.hidden=false;return;
+      }
+      social.hidden=!social.hidden;
+    });
+    stop.addEventListener('click',async()=>{
+      stop.disabled=true;
+      try{await request('',{action:'unshare',playlist_id:playlist.id});dialog.close();notify('Sharing stopped. The old link no longer works.');}
+      catch(error){stop.disabled=false;notify(error.message);}
+    });
+  }
+  async function showSharedPreview(token){
+    let data;
+    try{
+      const response=await fetch('playlist-share.php?t='+encodeURIComponent(token),{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
+      data=await response.json().catch(()=>null);
+      if(!response.ok||!data||!data.ok)throw new Error((data&&data.error)||'This shared playlist is not available.');
+    }catch(error){
+      try{sessionStorage.removeItem(PENDING_SHARE_KEY);}catch(_){}
+      notify(error.message);return;
+    }
+    renderSharedPage(token,data);
+  }
+  let sharedPage=null;
+  function closeSharedPage(){
+    if(!sharedPage)return false;
+    if(sharedPage._observer)sharedPage._observer.disconnect();
+    sharedPage.remove();sharedPage=null;
+    document.body.classList.remove('shared-page-open');
+    return true;
+  }
+  function renderSharedPage(token,data){
+    closeSharedPage();
+    const tracks=data.tracks||[];
+    const page=el('section','shared-page');
+    page.setAttribute('role','dialog');page.setAttribute('aria-label','Shared playlist: '+data.playlist.name);
+    const inner=el('div','shared-inner');
+    // Same building blocks as a personal playlist, so it looks and behaves like one.
+    const top=el('div','playlist-detail-top');
+    const back=el('button','playlist-back','‹  Back');back.type='button';
+    back.addEventListener('click',closeSharedPage);
+    top.append(back,el('span','playlist-sync-status','Shared with you'));
+    const header=el('div','playlist-detail-head');
+    const artwork=el('div','playlist-detail-art');
+    const firstArt=tracks.find(track=>track.artwork_url);
+    if(firstArt){const image=el('img');image.src=firstArt.artwork_url;image.alt='';artwork.append(image);}else artwork.textContent='♫';
+    const info=el('div','playlist-detail-copy');
+    info.append(el('p','eyebrow','SHARED PLAYLIST'),el('h3','',data.playlist.name),el('span','',tracks.length+' '+(tracks.length===1?'song':'songs')));
+    header.append(artwork,info);
+    const tools=el('div','playlist-detail-tools');
+    const play=actionButton('play','Play playlist','playlist-action-play');play.disabled=!tracks.length;
+    play.addEventListener('click',()=>window.RivuneApp?.playTracks(tracks));
+    const random=actionButton('random','Play a random song','playlist-action-random');random.disabled=!tracks.length;
+    random.addEventListener('click',()=>window.RivuneApp?.randomTracks?.(tracks));
+    const add=el('button','playlist-create shared-add',auth.user?'Add to my playlists':'Sign in to add');add.type='button';
+    add.addEventListener('click',async()=>{
+      if(!auth.user){
+        try{sessionStorage.setItem(PENDING_SHARE_KEY,token);}catch(_){}
+        closeSharedPage();
+        if(typeof auth.signIn==='function'){auth.signIn('google').catch(error=>notify(error.message));}
+        return;
+      }
+      add.disabled=true;
+      try{
+        const result=await request('',{action:'import',token});
+        try{sessionStorage.removeItem(PENDING_SHARE_KEY);}catch(_){}
+        add.textContent='Added ✓';
+        listLoaded=false;loadPlaylists();
+        notify('Added "'+result.playlist.name+'" to your playlists.');
+      }catch(error){add.disabled=false;notify(error.message);}
+    });
+    tools.append(play,random,add);
+    const list=el('div','playlist-track-list');
+    // Long playlists are drawn in chunks so a 1,000-song list never builds 1,000 rows at once.
+    const CHUNK=60;
+    const rows=[];
+    let rendered=0,currentId='',currentPlaying=false;
+    const paintRow=(row,index)=>{
+      const current=currentId!==''&&row.dataset.trackId===String(currentId);
+      row.classList.toggle('is-current',current);
+      const button=row.querySelector('.playlist-track-play');
+      button.textContent=current&&currentPlaying?'❚❚':'▶';
+      button.setAttribute('aria-label',(current&&currentPlaying?'Now playing: ':'Play ')+(tracks[index].title||'song'));
+    };
+    const sentinel=el('div','shared-sentinel');sentinel.setAttribute('aria-hidden','true');
+    const renderChunk=()=>{
+      const end=Math.min(tracks.length,rendered+CHUNK);
+      const fragment=document.createDocumentFragment();
+      for(let index=rendered;index<end;index++){
+        const track=tracks[index];
+        const row=el('div','playlist-track-row shared-track-row');row.dataset.trackId=String(track.id);
+        const cover=el('div','playlist-track-art');
+        if(track.artwork_url){const image=el('img');image.src=track.artwork_url;image.alt='';image.loading='lazy';cover.append(image);}else cover.textContent='♫';
+        const text=el('div','playlist-track-copy');text.append(el('strong','',track.title||'Untitled'),el('span','',track.artist||'Unknown artist'));
+        const start=el('button','playlist-track-play','▶');start.type='button';
+        row.append(cover,text,start);
+        row.addEventListener('click',()=>window.RivuneApp?.playTracks(tracks,index));
+        paintRow(row,index);fragment.append(row);rows.push(row);
+      }
+      rendered=end;
+      sentinel.remove();
+      list.append(fragment);
+      if(rendered<tracks.length)list.append(sentinel);
+    };
+    renderChunk();
+    if('IntersectionObserver' in window){
+      const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)&&rendered<tracks.length)renderChunk();},{root:page,rootMargin:'400px'});
+      observer.observe(sentinel);page._observer=observer;
+    }else{
+      while(rendered<tracks.length)renderChunk();
+    }
+    const mirror=(id,playing)=>{currentId=id;currentPlaying=playing;rows.forEach((row,index)=>paintRow(row,index));};
+    page._mirror=mirror;
+    inner.append(top,header,tools,list);
+    page.append(inner);
+    document.body.append(page);
+    document.body.classList.add('shared-page-open');
+    sharedPage=page;
+    const now=window.RivuneApp?.currentTrackState?.();
+    if(now)mirror(now.id,now.playing);
+  }
+  document.addEventListener('rivune:track-changed',event=>{
+    if(sharedPage&&sharedPage._mirror)sharedPage._mirror(event.detail?.id||'',!!event.detail?.playing);
+  });
+  function checkIncomingShare(){
+    let token=null;
+    try{
+      const params=new URLSearchParams(window.location.search);
+      const incoming=params.get('pl');
+      if(incoming){
+        params.delete('pl');
+        const query=params.toString();
+        window.history.replaceState(null,'',window.location.pathname+(query?'?'+query:'')+window.location.hash);
+        if(SHARE_RE.test(incoming)){token=incoming;sessionStorage.setItem(PENDING_SHARE_KEY,incoming);}
+      }else{
+        const saved=sessionStorage.getItem(PENDING_SHARE_KEY);
+        if(saved&&SHARE_RE.test(saved)&&auth.user)token=saved;
+      }
+    }catch(_){}
+    if(token)showSharedPreview(token);
+  }
   // The shell asks this before leaving the Playlists tab or navigating Home.
   // A playlist detail is a nested page and should unwind to the playlist list first.
   window.RivunePlaylists={
     handleBack(){
+      if(closeSharedPage())return true;
       if(activePlaylistId===null)return false;
       activePlaylistId=null;
       viewToken++;
@@ -430,11 +690,12 @@
   document.addEventListener('rivune:auth-changed',event=>{
     viewToken++;accountEpoch++;accountId=null;accountRequest=null;playlists=[];details={};listLoaded=false;activeTracks=[];activePlaylistId=null;
     try { localStorage.removeItem(CACHE_PREFIX + 'signed-in-user'); } catch (_) {}
-    if(event.detail)loadPlaylists();
+    if(event.detail){loadPlaylists();try{const saved=sessionStorage.getItem(PENDING_SHARE_KEY);if(saved&&SHARE_RE.test(saved))showSharedPreview(saved);}catch(_){}}
     else{root.replaceChildren(el('p','muted','Sign in to create and manage your playlists.'));}
   });
   try { localStorage.removeItem(CACHE_PREFIX + 'signed-in-user'); } catch (_) {}
   if(auth.user)loadPlaylists();
   else root.append(el('p','muted','Sign in to create and manage your playlists.'));
   document.addEventListener('rivune:library-tab',event=>{if(event.detail==='playlists'&&auth.user)loadPlaylists();});
+  checkIncomingShare();
 })();

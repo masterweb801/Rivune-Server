@@ -152,3 +152,36 @@
 .playlist-track-favorite svg{transform:translateY(1px)}
 .playlist-track-favorite.is-favorite{color:#e45c75}
 .playlist-track-favorite.is-favorite svg{fill:color-mix(in srgb,#e45c75 18%,transparent)}
+
+/* "Your playlists" heading stays on one line; the action group absorbs any squeeze instead. */
+.playlist-topline-copy{flex:none}
+.playlist-heading{white-space:nowrap}
+.playlist-list-actions{flex:0 1 auto}
+@media(max-width:340px){.playlist-heading{font-size:19px}}
+
+/* New playlist: import from link */
+.playlist-or-divider{display:flex;align-items:center;gap:12px;margin:18px 0;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.playlist-or-divider::before,.playlist-or-divider::after{content:"";flex:1;height:1px;background:var(--line)}
+.playlist-copy-row{display:flex;align-items:stretch;gap:8px}
+.playlist-copy-row .playlist-name-input{flex:1 1 auto;width:auto;min-width:0}
+.playlist-form .playlist-import-button{
+  flex:none;min-height:54px;padding:0 18px;border:0;border-radius:18px;
+  background:linear-gradient(180deg,#9b82f5,#6844c5);color:#fff;
+  font-size:14px;font-weight:700;letter-spacing:0;text-transform:none;cursor:pointer;
+}
+.playlist-form .playlist-import-button:disabled{opacity:.55;cursor:default}
+
+/* Share dialog: copy-only icon button and social links */
+.playlist-copy-button{
+  flex:none;display:inline-flex;align-items:center;justify-content:center;
+  width:54px;height:54px;min-width:54px;padding:0;border-radius:18px;
+  color:var(--text);cursor:pointer;-webkit-appearance:none;appearance:none;
+}
+.playlist-copy-button svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.playlist-copy-button:hover,.playlist-copy-button:focus-visible{color:var(--accent2);outline:none}
+.playlist-copy-button.is-copied{color:#43b581}
+.playlist-copy-button:disabled{opacity:.4;cursor:default}
+.playlist-social-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.playlist-social-row[hidden]{display:none}
+.playlist-social-link{display:inline-flex;align-items:center;min-height:38px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--raised);color:var(--text);font-size:13px;font-weight:700}
+.playlist-social-link:hover{border-color:var(--accent2);color:var(--accent2)}
