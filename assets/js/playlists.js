@@ -474,21 +474,25 @@
     const tracks=data.tracks||[];
     const page=el('section','shared-page');
     page.setAttribute('role','dialog');page.setAttribute('aria-label','Shared playlist: '+data.playlist.name);
-    const top=el('header','shared-top');
-    const back=el('button','shared-back','‹');back.type='button';back.setAttribute('aria-label','Close shared playlist');
+    const inner=el('div','shared-inner');
+    // Same building blocks as a personal playlist, so it looks and behaves like one.
+    const top=el('div','playlist-detail-top');
+    const back=el('button','playlist-back','‹  Back');back.type='button';
     back.addEventListener('click',closeSharedPage);
-    top.append(back,el('span','shared-top-title','Shared with you'));
-    const hero=el('div','shared-hero');
-    const cover=el('div','shared-cover');
+    top.append(back,el('span','playlist-sync-status','Shared with you'));
+    const header=el('div','playlist-detail-head');
+    const artwork=el('div','playlist-detail-art');
     const firstArt=tracks.find(track=>track.artwork_url);
-    if(firstArt){const image=el('img');image.src=firstArt.artwork_url;image.alt='';cover.append(image);}else cover.textContent='♫';
-    hero.append(cover,el('h2','shared-name',data.playlist.name),el('p','shared-count',tracks.length+' '+(tracks.length===1?'song':'songs')));
-    const actions=el('div','shared-actions');
-    const play=el('button','shared-play','Play');play.type='button';play.disabled=!tracks.length;
+    if(firstArt){const image=el('img');image.src=firstArt.artwork_url;image.alt='';artwork.append(image);}else artwork.textContent='♫';
+    const info=el('div','playlist-detail-copy');
+    info.append(el('p','eyebrow','SHARED PLAYLIST'),el('h3','',data.playlist.name),el('span','',tracks.length+' '+(tracks.length===1?'song':'songs')));
+    header.append(artwork,info);
+    const tools=el('div','playlist-detail-tools');
+    const play=actionButton('play','Play playlist','playlist-action-play');play.disabled=!tracks.length;
     play.addEventListener('click',()=>window.RivuneApp?.playTracks(tracks));
-    const random=el('button','shared-secondary','Random');random.type='button';random.disabled=!tracks.length;
-    random.addEventListener('click',()=>{if(window.RivuneApp?.randomTracks)window.RivuneApp.randomTracks(tracks);});
-    const add=el('button','shared-secondary shared-add',auth.user?'Add to my playlists':'Sign in to add');add.type='button';
+    const random=actionButton('random','Play a random song','playlist-action-random');random.disabled=!tracks.length;
+    random.addEventListener('click',()=>window.RivuneApp?.randomTracks?.(tracks));
+    const add=el('button','playlist-create shared-add',auth.user?'Add to my playlists':'Sign in to add');add.type='button';
     add.addEventListener('click',async()=>{
       if(!auth.user){
         try{sessionStorage.setItem(PENDING_SHARE_KEY,token);}catch(_){}
@@ -500,37 +504,36 @@
       try{
         const result=await request('',{action:'import',token});
         try{sessionStorage.removeItem(PENDING_SHARE_KEY);}catch(_){}
-        add.textContent='Added to your playlists';
+        add.textContent='Added ✓';
         listLoaded=false;loadPlaylists();
         notify('Added "'+result.playlist.name+'" to your playlists.');
       }catch(error){add.disabled=false;notify(error.message);}
     });
-    actions.append(play,random,add);
-    hero.append(actions);
-    const list=el('div','shared-list');
+    tools.append(play,random,add);
+    const list=el('div','playlist-track-list');
     // Long playlists are drawn in chunks so a 1,000-song list never builds 1,000 rows at once.
     const CHUNK=60;
     const rows=[];
-    let rendered=0;
-    let currentId='',currentPlaying=false;
+    let rendered=0,currentId='',currentPlaying=false;
     const paintRow=(row,index)=>{
       const current=currentId!==''&&row.dataset.trackId===String(currentId);
       row.classList.toggle('is-current',current);
-      row.classList.toggle('is-playing',current&&currentPlaying);
-      row.querySelector('.shared-row-state').textContent=current?(currentPlaying?'▶':'❚❚'):String(index+1);
+      const button=row.querySelector('.playlist-track-play');
+      button.textContent=current&&currentPlaying?'❚❚':'▶';
+      button.setAttribute('aria-label',(current&&currentPlaying?'Now playing: ':'Play ')+(tracks[index].title||'song'));
     };
+    const sentinel=el('div','shared-sentinel');sentinel.setAttribute('aria-hidden','true');
     const renderChunk=()=>{
       const end=Math.min(tracks.length,rendered+CHUNK);
       const fragment=document.createDocumentFragment();
       for(let index=rendered;index<end;index++){
         const track=tracks[index];
-        const row=el('button','shared-row');row.type='button';row.dataset.trackId=String(track.id);
-        row.setAttribute('aria-label','Play '+(track.title||'song'));
-        const art=el('span','shared-row-art');
-        if(track.artwork_url){const image=el('img');image.src=track.artwork_url;image.alt='';image.loading='lazy';art.append(image);}else art.textContent='♫';
-        const text=el('span','shared-row-copy');text.append(el('strong','',track.title||'Untitled'),el('small','',track.artist||'Unknown artist'));
-        const state=el('span','shared-row-state');state.setAttribute('aria-hidden','true');state.textContent=String(index+1);
-        row.append(state,art,text);
+        const row=el('div','playlist-track-row shared-track-row');row.dataset.trackId=String(track.id);
+        const cover=el('div','playlist-track-art');
+        if(track.artwork_url){const image=el('img');image.src=track.artwork_url;image.alt='';image.loading='lazy';cover.append(image);}else cover.textContent='♫';
+        const text=el('div','playlist-track-copy');text.append(el('strong','',track.title||'Untitled'),el('span','',track.artist||'Unknown artist'));
+        const start=el('button','playlist-track-play','▶');start.type='button';
+        row.append(cover,text,start);
         row.addEventListener('click',()=>window.RivuneApp?.playTracks(tracks,index));
         paintRow(row,index);fragment.append(row);rows.push(row);
       }
@@ -539,25 +542,22 @@
       list.append(fragment);
       if(rendered<tracks.length)list.append(sentinel);
     };
-    const sentinel=el('div','shared-sentinel');sentinel.setAttribute('aria-hidden','true');
+    renderChunk();
     if('IntersectionObserver' in window){
       const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)&&rendered<tracks.length)renderChunk();},{root:page,rootMargin:'400px'});
       observer.observe(sentinel);page._observer=observer;
     }else{
-      // Very old browsers: fall back to drawing everything.
-      sentinel.addEventListener('rivune-never',()=>{});
+      while(rendered<tracks.length)renderChunk();
     }
-    renderChunk();
-    if(!('IntersectionObserver' in window))while(rendered<tracks.length)renderChunk();
     const mirror=(id,playing)=>{currentId=id;currentPlaying=playing;rows.forEach((row,index)=>paintRow(row,index));};
     page._mirror=mirror;
-    page.append(top,hero,list);
+    inner.append(top,header,tools,list);
+    page.append(inner);
     document.body.append(page);
     document.body.classList.add('shared-page-open');
     sharedPage=page;
     const now=window.RivuneApp?.currentTrackState?.();
     if(now)mirror(now.id,now.playing);
-    back.focus({preventScroll:true});
   }
   document.addEventListener('rivune:track-changed',event=>{
     if(sharedPage&&sharedPage._mirror)sharedPage._mirror(event.detail?.id||'',!!event.detail?.playing);
