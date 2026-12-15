@@ -416,7 +416,7 @@ html[data-theme=light] .sleep-options button.is-selected{color:#fff}
 .share-preview-row span{font-size:13px;opacity:.7}
 
 /* Up next (queue viewer) */
-.queue-card{display:flex;flex-direction:column;max-height:72vh;padding-bottom:10px}
+.queue-card{display:flex;flex-direction:column;width:min(420px,calc(100% - 32px));max-height:72vh;margin:0 16px calc(16px + var(--safe-bottom));padding-bottom:10px;box-sizing:border-box}
 .queue-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .queue-close{font-size:22px;line-height:1}
 .queue-list{overflow-y:auto;-webkit-overflow-scrolling:touch;margin:0 -8px;padding:0 8px 6px;scrollbar-width:none}
