@@ -459,21 +459,39 @@
       try{sessionStorage.removeItem(PENDING_SHARE_KEY);}catch(_){}
       notify(error.message);return;
     }
+    renderSharedPage(token,data);
+  }
+  let sharedPage=null;
+  function closeSharedPage(){
+    if(!sharedPage)return false;
+    sharedPage.remove();sharedPage=null;
+    document.body.classList.remove('shared-page-open');
+    return true;
+  }
+  function renderSharedPage(token,data){
+    closeSharedPage();
     const tracks=data.tracks||[];
-    const content=el('div','playlist-form');
-    content.append(el('p','muted',tracks.length+' '+(tracks.length===1?'song':'songs')+' · shared with you'));
-    const list=el('div','playlist-picker-list');
-    tracks.slice(0,6).forEach(track=>{const row=el('div','playlist-picker-item share-preview-row');row.append(el('strong','',track.title||'Untitled'),el('span','',track.artist||'Unknown artist'));list.append(row);});
-    content.append(list);
-    if(tracks.length>6)content.append(el('p','muted','+ '+(tracks.length-6)+' more songs'));
-    const actions=el('div','playlist-modal-actions');
-    const listen=el('button','secondary','Listen');listen.type='button';listen.disabled=!tracks.length;
-    listen.addEventListener('click',()=>{document.getElementById('playlist-dialog')?.close();if(window.RivuneApp?.playTracks)window.RivuneApp.playTracks(tracks);});
-    const add=el('button','primary',auth.user?'Add to my playlists':'Sign in to add');add.type='button';
+    const page=el('section','shared-page');
+    page.setAttribute('role','dialog');page.setAttribute('aria-label','Shared playlist: '+data.playlist.name);
+    const top=el('header','shared-top');
+    const back=el('button','shared-back','‹');back.type='button';back.setAttribute('aria-label','Close shared playlist');
+    back.addEventListener('click',closeSharedPage);
+    top.append(back,el('span','shared-top-title','Shared with you'));
+    const hero=el('div','shared-hero');
+    const cover=el('div','shared-cover');
+    const firstArt=tracks.find(track=>track.artwork_url);
+    if(firstArt){const image=el('img');image.src=firstArt.artwork_url;image.alt='';cover.append(image);}else cover.textContent='♫';
+    hero.append(cover,el('h2','shared-name',data.playlist.name),el('p','shared-count',tracks.length+' '+(tracks.length===1?'song':'songs')));
+    const actions=el('div','shared-actions');
+    const play=el('button','shared-play','Play');play.type='button';play.disabled=!tracks.length;
+    play.addEventListener('click',()=>window.RivuneApp?.playTracks(tracks));
+    const random=el('button','shared-secondary','Random');random.type='button';random.disabled=!tracks.length;
+    random.addEventListener('click',()=>{if(window.RivuneApp?.randomTracks)window.RivuneApp.randomTracks(tracks);});
+    const add=el('button','shared-secondary shared-add',auth.user?'Add to my playlists':'Sign in to add');add.type='button';
     add.addEventListener('click',async()=>{
       if(!auth.user){
         try{sessionStorage.setItem(PENDING_SHARE_KEY,token);}catch(_){}
-        document.getElementById('playlist-dialog')?.close();
+        closeSharedPage();
         if(typeof auth.signIn==='function'){auth.signIn('google').catch(error=>notify(error.message));}
         return;
       }
@@ -481,14 +499,46 @@
       try{
         const result=await request('',{action:'import',token});
         try{sessionStorage.removeItem(PENDING_SHARE_KEY);}catch(_){}
-        document.getElementById('playlist-dialog')?.close();
-        listLoaded=false;await loadPlaylists();
+        add.textContent='Added to your playlists';
+        listLoaded=false;loadPlaylists();
         notify('Added "'+result.playlist.name+'" to your playlists.');
       }catch(error){add.disabled=false;notify(error.message);}
     });
-    actions.append(listen,add);
-    showModal(data.playlist.name,content,actions);
+    actions.append(play,random,add);
+    hero.append(actions);
+    const list=el('div','shared-list');
+    const rows=[];
+    tracks.forEach((track,index)=>{
+      const row=el('button','shared-row');row.type='button';row.dataset.trackId=String(track.id);
+      row.setAttribute('aria-label','Play '+(track.title||'song'));
+      const art=el('span','shared-row-art');
+      if(track.artwork_url){const image=el('img');image.src=track.artwork_url;image.alt='';image.loading='lazy';art.append(image);}else art.textContent='♫';
+      const text=el('span','shared-row-copy');text.append(el('strong','',track.title||'Untitled'),el('small','',track.artist||'Unknown artist'));
+      const state=el('span','shared-row-state');state.setAttribute('aria-hidden','true');state.textContent=String(index+1);
+      row.append(state,art,text);
+      row.addEventListener('click',()=>window.RivuneApp?.playTracks(tracks,index));
+      list.append(row);rows.push(row);
+    });
+    const mirror=(id,playing)=>{
+      rows.forEach(row=>{
+        const current=id!==''&&row.dataset.trackId===String(id);
+        row.classList.toggle('is-current',current);
+        row.classList.toggle('is-playing',current&&playing);
+        row.querySelector('.shared-row-state').textContent=current?(playing?'▶':'❚❚'):String(rows.indexOf(row)+1);
+      });
+    };
+    page._mirror=mirror;
+    page.append(top,hero,list);
+    document.body.append(page);
+    document.body.classList.add('shared-page-open');
+    sharedPage=page;
+    const now=window.RivuneApp?.currentTrackState?.();
+    if(now)mirror(now.id,now.playing);
+    back.focus({preventScroll:true});
   }
+  document.addEventListener('rivune:track-changed',event=>{
+    if(sharedPage&&sharedPage._mirror)sharedPage._mirror(event.detail?.id||'',!!event.detail?.playing);
+  });
   function checkIncomingShare(){
     let token=null;
     try{
@@ -510,6 +560,7 @@
   // A playlist detail is a nested page and should unwind to the playlist list first.
   window.RivunePlaylists={
     handleBack(){
+      if(closeSharedPage())return true;
       if(activePlaylistId===null)return false;
       activePlaylistId=null;
       viewToken++;

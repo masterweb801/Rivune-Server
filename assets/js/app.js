@@ -266,6 +266,7 @@
   if('ResizeObserver' in window){const playerObserver=new ResizeObserver(measureDock);playerObserver.observe(document.getElementById('player'));}
   else window.addEventListener('resize',measureDock,{passive:true});
 
+  var lastTrackEventKey='';
   let tracks=[], displayTracks=[], queue=[], current=-1, playbackMode='loop-all', shuffled=false, pointerStart=null, playlistQueue=null;
   // Android bridge (contract "rivune.playback"). The app advertises the highest version it
   // speaks in setNativeMode(); the page uses the lower of the two, so old apps keep working.
@@ -692,6 +693,7 @@ const add=document.createElement('span');
   }
   window.RivuneApp={
     isNative:()=>nativeMode,
+    currentTrackState:()=>{const t=queue[current];return t?{id:String(t.id),playing:nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused}:null;},
     refreshLibrary,
     openLibraryTab,
     requestNativeRefresh,
@@ -781,6 +783,13 @@ const add=document.createElement('span');
         indicator.append(icon('play',17));
       }
     });
+    // Let other views (shared playlist page, queue sheet) mirror the playing song.
+    const trackKey=activeId+'|'+(isPlaying?'1':'0');
+    if(trackKey!==lastTrackEventKey){
+      lastTrackEventKey=trackKey;
+      document.dispatchEvent(new CustomEvent('rivune:track-changed',{detail:{id:activeId,playing:isPlaying}}));
+    }
+    if(typeof renderQueueSheet==='function')renderQueueSheet(false);
   }
   // Browser Lock Screen / notification metadata and transport controls.
   // Deliberately does not change the audio-session configuration or source-loading flow.
@@ -1225,11 +1234,59 @@ const add=document.createElement('span');
     setSleepTimer(b.dataset.sleep);setSleepSheet(false);
   });
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sleep-sheet').hidden)setSleepSheet(false);});
+  // ---- Up next (queue viewer) ------------------------------------------------------------
+  var queueSheetKey='';
+  function renderQueueSheet(force){
+    const queueSheet=document.getElementById('queue-sheet');
+    if(!queueSheet||queueSheet.hidden)return;
+    const key=queue.map(t=>t.id).join(',')+'|'+current+'|'+(shuffled?'1':'0');
+    if(!force&&key===queueSheetKey)return;
+    queueSheetKey=key;
+    const list=$('queue-list'),previousScroll=list.scrollTop;
+    const fragment=document.createDocumentFragment();
+    if(!queue.length){
+      const empty=document.createElement('p');empty.className='queue-empty';empty.textContent='Nothing is queued yet. Pick a song to start.';
+      fragment.append(empty);
+    }
+    queue.slice(0,500).forEach((t,index)=>{
+      const row=document.createElement('button');row.type='button';row.className='queue-row';row.dataset.index=String(index);
+      const isCurrent=index===current;
+      if(isCurrent){row.classList.add('is-current');row.setAttribute('aria-current','true');}
+      const num=document.createElement('span');num.className='queue-num';num.textContent=isCurrent?'▶':String(index+1);
+      const meta=document.createElement('span');meta.className='queue-meta';
+      const title=document.createElement('strong');title.textContent=String(t.title||'Untitled');
+      const sub=document.createElement('small');sub.textContent=String(t.artist||'Unknown artist');
+      meta.append(title,sub);row.append(num,meta);fragment.append(row);
+    });
+    list.replaceChildren(fragment);
+    $('queue-subtitle').textContent=queue.length
+      ?(current>=0?'Song '+(current+1)+' of '+queue.length:queue.length+' songs')+(shuffled?' · shuffle on':'')
+      :'';
+    if(force){const here=list.querySelector('[aria-current]');if(here)here.scrollIntoView({block:'center'});}
+    else list.scrollTop=previousScroll;
+  }
+  function setQueueSheet(open){
+    const queueSheet=document.getElementById('queue-sheet');
+    if(!queueSheet)return;
+    queueSheet.hidden=!open;$('queue-btn').setAttribute('aria-expanded',open?'true':'false');
+    if(open){queueSheetKey='';renderQueueSheet(true);}
+  }
+  $('queue-btn').addEventListener('click',()=>setQueueSheet(true));
+  $('queue-sheet').addEventListener('click',event=>{
+    if(event.target===event.currentTarget||event.target.closest('[data-queue-close]')){setQueueSheet(false);return;}
+    const row=event.target.closest('.queue-row');if(!row)return;
+    const index=Number(row.dataset.index),track=queue[index];if(!track)return;
+    if(index===current){togglePlayback();return;}
+    // Shuffle builds its queue as it goes, so jumping there restarts it from the chosen song.
+    if(shuffled)playTrack(track);else playTrack(track,queue.slice());
+  });
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('queue-sheet').hidden)setQueueSheet(false);});
   function setExpanded(open){
     const panel=$('expanded-player');panel.classList.toggle('open',open);
     panel.setAttribute('aria-hidden',open?'false':'true');
     document.body.classList.toggle('player-expanded',open);
     if(open&&isSearchOpen())setSearchOpen(false);
+    if(!open){setQueueSheet(false);setSleepSheet(false);}
   }
   async function cyclePlaybackMode(){
     const modes=['loop-all','loop-one','shuffle'];
@@ -1450,6 +1507,7 @@ const add=document.createElement('span');
       // Dismiss the topmost native HTML dialog before navigating the page.
       const dialogs=[...document.querySelectorAll('dialog[open]')];
       if(dialogs.length){dialogs[dialogs.length-1].close();return true;}
+      if(!$('queue-sheet').hidden){setQueueSheet(false);return true;}
       if(!$('sleep-sheet').hidden){setSleepSheet(false);return true;}
       if(document.body.classList.contains('player-expanded')){setExpanded(false);return true;}
       if(isSearchOpen()){setSearchOpen(false);return true;}
