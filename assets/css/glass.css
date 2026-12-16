@@ -459,3 +459,9 @@ body.shared-page-open{overflow:hidden}
 .shared-sentinel{height:1px}
 .queue-more{display:block;width:100%;min-height:44px;margin:4px 0;border:0;border-radius:14px;font:inherit;font-weight:650;color:inherit;cursor:pointer;background:color-mix(in srgb,var(--text) 10%,transparent)}
 .shared-sentinel{height:1px}
+
+/* Player controls: mode | prev | play | next | queue, mirrored around play */
+.np-controls{gap:clamp(6px,2.4vw,16px)!important}
+.np-controls .np-icon-btn{flex:none;width:44px;height:44px}
+.np-controls .np-skip{width:48px;height:48px}
+@media(max-width:360px){.np-controls .np-icon-btn{width:40px;height:40px}.np-controls .np-skip{width:42px;height:42px}.np-controls .np-play{width:58px;height:58px}}
