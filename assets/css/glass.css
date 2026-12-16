@@ -465,3 +465,35 @@ body.shared-page-open{overflow:hidden}
 .np-controls .np-icon-btn{flex:none;width:44px;height:44px}
 .np-controls .np-skip{width:48px;height:48px}
 @media(max-width:360px){.np-controls .np-icon-btn{width:40px;height:40px}.np-controls .np-skip{width:42px;height:42px}.np-controls .np-play{width:58px;height:58px}}
+
+/* ── Lite mode (weak phones) ───────────────────────────────────────────────
+   Added to <html> by the inline script in index.php: automatically on low-RAM / old Android
+   devices, or by hand with localStorage "rivune-perf" = "lite" (and "full" to opt out).
+   Same layout and colours; only the GPU-heavy effects go: backdrop blur, soft shadows,
+   endless animations, the multi-gradient background and smooth-scroll easing. */
+html.perf-lite,html.perf-lite *,html.perf-lite *::before,html.perf-lite *::after{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html.perf-lite ::backdrop{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.perf-lite{scroll-behavior:auto}
+html.perf-lite body::before{background:linear-gradient(180deg,#12101f,#0b0b16)!important}
+html.perf-lite[data-theme=light] body::before{background:linear-gradient(180deg,#e8e7fa,#e9e4f6)!important}
+html.perf-lite .about-card,html.perf-lite .legal-card,html.perf-lite .empty-state,html.perf-lite .segmented,
+html.perf-lite .new-playlist,html.perf-lite .playlist-card,html.perf-lite .setting-row,html.perf-lite .favorite-track-row,
+html.perf-lite .playlist-picker-item,html.perf-lite .playlist-dialog-panel,html.perf-lite .playlist-picker-create,
+html.perf-lite .lucky-card,html.perf-lite .bottom-search-field,html.perf-lite .sort-control select,
+html.perf-lite .library-skeleton .skeleton-row,html.perf-lite .shell-toast,html.perf-lite .player-inner,
+html.perf-lite .np-panel,html.perf-lite .app-top,html.perf-lite .bottom-nav{
+  background:var(--surface)!important;box-shadow:none!important;
+}
+html.perf-lite .playlist-dialog{background:var(--surface)!important;box-shadow:none!important}
+html.perf-lite .playlist-dialog::backdrop{background:rgba(0,0,0,.6)!important}
+html.perf-lite .sleep-sheet{background:rgba(0,0,0,.6)}
+html.perf-lite .track,html.perf-lite .track *{box-shadow:none!important;text-shadow:none!important;transition:none!important}
+html.perf-lite .skeleton-row>span,html.perf-lite .skeleton-row i,html.perf-lite .skeleton-row b,
+html.perf-lite .playing-bars i,html.perf-lite body.is-playing .app-eq i{animation:none!important}
+html.perf-lite .playing-bars i{height:10px}
+/* Backdrop behind the full player: keep the artwork tint, drop the live blur filter. */
+html.perf-lite .np-backdrop{filter:none!important;opacity:.35}
+/* Rows paint independently, so scrolling does not re-raster neighbours. */
+html.perf-lite .track,html.perf-lite .playlist-card,html.perf-lite .favorite-track-row{contain:layout paint style}
