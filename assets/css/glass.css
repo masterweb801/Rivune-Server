@@ -459,3 +459,50 @@ body.shared-page-open{overflow:hidden}
 .shared-sentinel{height:1px}
 .queue-more{display:block;width:100%;min-height:44px;margin:4px 0;border:0;border-radius:14px;font:inherit;font-weight:650;color:inherit;cursor:pointer;background:color-mix(in srgb,var(--text) 10%,transparent)}
 .shared-sentinel{height:1px}
+
+/* Player controls: mode | prev | play | next | queue, mirrored around play */
+.np-controls{gap:clamp(6px,2.4vw,16px)!important}
+.np-controls .np-icon-btn{flex:none;width:44px;height:44px}
+.np-controls .np-skip{width:48px;height:48px}
+@media(max-width:360px){.np-controls .np-icon-btn{width:40px;height:40px}.np-controls .np-skip{width:42px;height:42px}.np-controls .np-play{width:58px;height:58px}}
+
+/* ── Lite mode (weak phones) ───────────────────────────────────────────────
+   Added to <html> by the inline script in index.php: automatically on low-RAM / old Android
+   devices, or by hand with localStorage "rivune-perf" = "lite" (and "full" to opt out).
+   Same layout, colours and background; only the GPU-heavy effects go: backdrop blur (the one
+   that redraws on every scrolled frame), soft shadows on rows, the loading shimmer, smooth-scroll easing. The playing equalizer stays animated. */
+html.perf-lite,html.perf-lite *,html.perf-lite *::before,html.perf-lite *::after{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html.perf-lite ::backdrop{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.perf-lite{scroll-behavior:auto}
+html.perf-lite .about-card,html.perf-lite .legal-card,html.perf-lite .empty-state,html.perf-lite .segmented,
+html.perf-lite .new-playlist,html.perf-lite .playlist-card,html.perf-lite .setting-row,html.perf-lite .favorite-track-row,
+html.perf-lite .playlist-picker-item,html.perf-lite .playlist-dialog-panel,html.perf-lite .playlist-picker-create,
+html.perf-lite .lucky-card,html.perf-lite .bottom-search-field,html.perf-lite .sort-control select,
+html.perf-lite .library-skeleton .skeleton-row,html.perf-lite .shell-toast,html.perf-lite .player-inner,
+html.perf-lite .np-panel,html.perf-lite .app-top,html.perf-lite .bottom-nav{
+  background:var(--surface)!important;box-shadow:none!important;
+}
+html.perf-lite .playlist-dialog{background:var(--surface)!important;box-shadow:none!important}
+html.perf-lite .playlist-dialog::backdrop{background:rgba(0,0,0,.6)!important}
+html.perf-lite .sleep-sheet{background:rgba(0,0,0,.6)}
+html.perf-lite .track,html.perf-lite .track *{box-shadow:none!important;text-shadow:none!important;transition:none!important}
+html.perf-lite .skeleton-row>span,html.perf-lite .skeleton-row i,html.perf-lite .skeleton-row b{animation:none!important}
+/* The playing equalizer (top bar and active row) keeps animating: it is the app's signature. */
+/* Rows paint independently, so scrolling does not re-raster neighbours. */
+html.perf-lite .track,html.perf-lite .playlist-card,html.perf-lite .favorite-track-row{contain:layout paint style}
+
+/* ── Scroll performance ────────────────────────────────────────────────────
+   Every list row used to carry two backdrop-filter buttons (+ cards in playlists/favourites).
+   A backdrop filter re-blurs whatever is behind it on every scrolled frame, so ~25 rows meant
+   ~50 live blurs and a janky scroll. Inside a list the backdrop is flat colour, so dropping the
+   blur is visually identical; the few large floating surfaces (top bar, nav, mini player) keep it. */
+.track-add-playlist,.track-favorite,.playlist-track-favorite,.favorite-track-remove,.playlist-track-remove,
+.playlist-icon-button,.favorite-action,.playlist-action-button,
+.playlist-card,.favorite-track-row,.playlist-picker-item,.setting-row,.new-playlist,.library-skeleton .skeleton-row,
+.lucky-card,.sort-control select,.segmented,.empty-state,.about-card,.legal-card{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+/* Rows have a fixed size: let the browser paint and lay each one out on its own. */
+.tracks>.track,.playlist-track-row,.favorite-track-row{contain:layout paint style}
