@@ -45,6 +45,17 @@ function playlist_tables(PDO $pdo): void {
     UNIQUE KEY uniq_playlist_share_token (token),
     CONSTRAINT fk_playlist_shares_playlist FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  // Someone who added a shared playlist follows the owner's playlist: no copy is made, the owner's
+  // list is always what they see. Deleting the playlist or the user removes the rows.
+  $pdo->exec("CREATE TABLE IF NOT EXISTS playlist_followers (
+    user_id BIGINT UNSIGNED NOT NULL,
+    playlist_id BIGINT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, playlist_id),
+    INDEX idx_followers_playlist (playlist_id),
+    CONSTRAINT fk_followers_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_followers_playlist FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
   $ready = true;
 }
 function playlist_name($value): string {
@@ -63,13 +74,30 @@ try {
   $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
   $action = (string)($_GET['action'] ?? '');
   if ($method === 'GET' && $action === 'list') {
-    $stmt = $pdo->prepare("SELECT p.id,p.name,p.created_at,p.updated_at,COUNT(pt.id) AS track_count,
+    $listSql = "SELECT p.id,p.name,p.created_at,p.updated_at,COUNT(pt.id) AS track_count,
       (SELECT t.title FROM playlist_tracks ptx JOIN tracks t ON t.id=ptx.track_id WHERE ptx.playlist_id=p.id ORDER BY ptx.position,ptx.id LIMIT 1) AS first_title,
-      (SELECT ptx.track_id FROM playlist_tracks ptx WHERE ptx.playlist_id=p.id ORDER BY ptx.position,ptx.id LIMIT 1) AS first_track_id
+      (SELECT ptx.track_id FROM playlist_tracks ptx WHERE ptx.playlist_id=p.id ORDER BY ptx.position,ptx.id LIMIT 1) AS first_track_id";
+    $stmt = $pdo->prepare($listSql . "
       FROM playlists p LEFT JOIN playlist_tracks pt ON pt.playlist_id=p.id
       WHERE p.user_id=? GROUP BY p.id ORDER BY p.updated_at DESC,p.id DESC");
     $stmt->execute([$userId]);
     $rows = $stmt->fetchAll();
+    // Playlists other people shared with this user: read-only, always the owner's current list.
+    $followed = $pdo->prepare($listSql . ",u.display_name AS owner_name
+      FROM playlist_followers pf JOIN playlists p ON p.id=pf.playlist_id JOIN users u ON u.id=p.user_id
+      LEFT JOIN playlist_tracks pt ON pt.playlist_id=p.id
+      WHERE pf.user_id=? GROUP BY p.id,u.display_name");
+    $followed->execute([$userId]);
+    $sharedRows = $followed->fetchAll();
+    foreach ($rows as &$row) $row['shared'] = false;
+    unset($row);
+    foreach ($sharedRows as &$row) {
+      $row['shared'] = true;
+      $row['owner_name'] = trim((string)($row['owner_name'] ?? '')) ?: 'Someone';
+    }
+    unset($row);
+    $rows = array_merge($rows, $sharedRows);
+    usort($rows, static fn($a, $b) => strcmp((string)$b['updated_at'], (string)$a['updated_at']) ?: ((int)$b['id'] <=> (int)$a['id']));
     foreach ($rows as &$row) {
       $row['id'] = (int)$row['id'];
       $row['track_count'] = (int)$row['track_count'];
@@ -85,7 +113,19 @@ try {
     $find = $pdo->prepare('SELECT id,name,created_at,updated_at FROM playlists WHERE id=? AND user_id=? LIMIT 1');
     $find->execute([$id,$userId]);
     $playlist = $find->fetch();
-    if (!$playlist) playlist_reply(['ok'=>false,'error'=>'Playlist not found.'], 404);
+    $isShared = false;
+    if (!$playlist) {
+      // Not the owner: allowed only if this user added the owner's shared playlist.
+      $find = $pdo->prepare('SELECT p.id,p.name,p.created_at,p.updated_at,u.display_name AS owner_name
+        FROM playlist_followers pf JOIN playlists p ON p.id=pf.playlist_id JOIN users u ON u.id=p.user_id
+        WHERE pf.user_id=? AND p.id=? LIMIT 1');
+      $find->execute([$userId,$id]);
+      $playlist = $find->fetch();
+      if (!$playlist) playlist_reply(['ok'=>false,'error'=>'Playlist not found.'], 404);
+      $isShared = true;
+      $playlist['owner_name'] = trim((string)($playlist['owner_name'] ?? '')) ?: 'Someone';
+    }
+    $playlist['shared'] = $isShared;
     $stmt = $pdo->prepare("SELECT t.id,t.title,t.artist,t.album,t.created_at,pt.position
       FROM playlist_tracks pt JOIN tracks t ON t.id=pt.track_id
       WHERE pt.playlist_id=? ORDER BY pt.position ASC,pt.id ASC");
@@ -99,9 +139,12 @@ try {
       $track['artwork_media_url'] = rivune_artwork_media_url((int)$track['id']);
     }
     unset($track);
-    $shareStmt = $pdo->prepare('SELECT token FROM playlist_shares WHERE playlist_id=? LIMIT 1');
-    $shareStmt->execute([$id]);
-    $playlist['share_token'] = $shareStmt->fetchColumn() ?: null;
+    $playlist['share_token'] = null;
+    if (!$isShared) {
+      $shareStmt = $pdo->prepare('SELECT token FROM playlist_shares WHERE playlist_id=? LIMIT 1');
+      $shareStmt->execute([$id]);
+      $playlist['share_token'] = $shareStmt->fetchColumn() ?: null;
+    }
     playlist_reply(['ok'=>true,'playlist'=>$playlist,'tracks'=>$tracks]);
   }
   if ($method !== 'POST') playlist_reply(['ok'=>false,'error'=>'Unknown request.'], 404);
@@ -120,34 +163,43 @@ try {
     $stmt->execute([$userId,$name]);
     playlist_reply(['ok'=>true,'playlist'=>['id'=>(int)$pdo->lastInsertId(),'name'=>$name,'track_count'=>0]]);
   }
-  if ($action === 'import') {
+  if ($action === 'follow' || $action === 'import') { // "import" kept for older cached pages
     $token = (string)($input['token'] ?? '');
     if (preg_match('/\A[0-9a-f]{32}\z/', $token) !== 1) playlist_reply(['ok'=>false,'error'=>'This share link is not valid.'], 400);
-    $importLimit = rivune_rate_limit($pdo, 'playlist-import', 10, 3600, 'user:' . $userId);
-    if (!$importLimit['allowed']) rivune_rate_limit_reject($importLimit, 'You are importing playlists too quickly. Please try again later.');
-    $count = $pdo->prepare('SELECT COUNT(*) FROM playlists WHERE user_id=?');
-    $count->execute([$userId]);
-    if ((int)$count->fetchColumn() >= 100) playlist_reply(['ok'=>false,'error'=>'You have reached the limit of 100 playlists.'], 422);
-    $source = $pdo->prepare('SELECT p.id,p.name FROM playlist_shares ps JOIN playlists p ON p.id=ps.playlist_id WHERE ps.token=? LIMIT 1');
+    $importLimit = rivune_rate_limit($pdo, 'playlist-import', 30, 3600, 'user:' . $userId);
+    if (!$importLimit['allowed']) rivune_rate_limit_reject($importLimit, 'You are adding playlists too quickly. Please try again later.');
+    $source = $pdo->prepare('SELECT p.id,p.name,p.user_id FROM playlist_shares ps JOIN playlists p ON p.id=ps.playlist_id WHERE ps.token=? LIMIT 1');
     $source->execute([$token]);
     $found = $source->fetch();
     if (!$found) playlist_reply(['ok'=>false,'error'=>'This shared playlist is no longer available.'], 404);
-    $pdo->beginTransaction();
-    try {
-      $pdo->prepare('INSERT INTO playlists (user_id,name) VALUES (?,?)')->execute([$userId, playlist_name($found['name']) ?: 'Shared playlist']);
-      $newId = (int)$pdo->lastInsertId();
-      $pdo->prepare('INSERT INTO playlist_tracks (playlist_id,track_id,position)
-        SELECT ?, track_id, position FROM playlist_tracks WHERE playlist_id=? ORDER BY position, id LIMIT 1000')->execute([$newId,(int)$found['id']]);
-      $pdo->commit();
-    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    if ((int)$found['user_id'] === $userId) playlist_reply(['ok'=>false,'error'=>'This is your own playlist.'], 422);
+    $count = $pdo->prepare('SELECT COUNT(*) FROM playlist_followers WHERE user_id=?');
+    $count->execute([$userId]);
+    $already = $pdo->prepare('SELECT 1 FROM playlist_followers WHERE user_id=? AND playlist_id=? LIMIT 1');
+    $already->execute([$userId,(int)$found['id']]);
+    $alreadyAdded = (bool)$already->fetchColumn();
+    if (!$alreadyAdded && (int)$count->fetchColumn() >= 100) playlist_reply(['ok'=>false,'error'=>'You have reached the limit of 100 shared playlists.'], 422);
+    if (!$alreadyAdded) $pdo->prepare('INSERT IGNORE INTO playlist_followers (user_id,playlist_id) VALUES (?,?)')->execute([$userId,(int)$found['id']]);
     $tracksCount = $pdo->prepare('SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id=?');
-    $tracksCount->execute([$newId]);
-    playlist_reply(['ok'=>true,'playlist'=>['id'=>$newId,'name'=>(string)$found['name'],'track_count'=>(int)$tracksCount->fetchColumn()]]);
+    $tracksCount->execute([(int)$found['id']]);
+    playlist_reply(['ok'=>true,'already'=>$alreadyAdded,'playlist'=>['id'=>(int)$found['id'],'name'=>(string)$found['name'],'track_count'=>(int)$tracksCount->fetchColumn(),'shared'=>true]]);
   }
   if (!$playlistId || $playlistId < 1) playlist_reply(['ok'=>false,'error'=>'Invalid playlist.'], 400);
   $owner = $pdo->prepare('SELECT id FROM playlists WHERE id=? AND user_id=? LIMIT 1');
   $owner->execute([$playlistId,$userId]);
-  if (!$owner->fetchColumn()) playlist_reply(['ok'=>false,'error'=>'Playlist not found.'], 404);
+  if (!$owner->fetchColumn()) {
+    // A playlist someone else shared: the only change a follower can make is to remove it from their own list.
+    $follow = $pdo->prepare('SELECT 1 FROM playlist_followers WHERE user_id=? AND playlist_id=? LIMIT 1');
+    $follow->execute([$userId,$playlistId]);
+    if ($follow->fetchColumn()) {
+      if ($action === 'delete' || $action === 'unfollow') {
+        $pdo->prepare('DELETE FROM playlist_followers WHERE user_id=? AND playlist_id=?')->execute([$userId,$playlistId]);
+        playlist_reply(['ok'=>true]);
+      }
+      playlist_reply(['ok'=>false,'error'=>'This playlist belongs to someone else, so only its owner can change it.'], 403);
+    }
+    playlist_reply(['ok'=>false,'error'=>'Playlist not found.'], 404);
+  }
   if ($action === 'rename') {
     $name = playlist_name($input['name'] ?? null);
     if ($name === '') playlist_reply(['ok'=>false,'error'=>'Enter a playlist name (up to 80 characters).'], 422);
@@ -165,7 +217,13 @@ try {
     playlist_reply(['ok'=>true,'token'=>(string)$token]);
   }
   if ($action === 'unshare') {
-    $pdo->prepare('DELETE FROM playlist_shares WHERE playlist_id=?')->execute([$playlistId]);
+    // Stopping sharing also ends access for everyone who had added the playlist.
+    $pdo->beginTransaction();
+    try {
+      $pdo->prepare('DELETE FROM playlist_shares WHERE playlist_id=?')->execute([$playlistId]);
+      $pdo->prepare('DELETE FROM playlist_followers WHERE playlist_id=?')->execute([$playlistId]);
+      $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
     playlist_reply(['ok'=>true]);
   }
   if ($action === 'delete') {
