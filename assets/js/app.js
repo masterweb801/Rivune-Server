@@ -47,6 +47,9 @@
     bottomSearch.hidden=!open;
     bottomSearch.classList.toggle('is-opening',open);
     navSearch.setAttribute('aria-expanded',open?'true':'false');
+    // Android app: keep the WebView at full height while the keyboard is up and report its height
+    // instead (setNativeKeyboard), so only the search bar rises, like on the website and iPhone.
+    if(nativeCapabilities.has('searchKeyboard')){nativeKb=0;sendNative('searchKeyboard',{active:open});}
     syncKeyboard();
     if(open){
       // Focus once the bar is visible so Android WebView opens the keyboard on the first tap.
@@ -103,9 +106,11 @@
   const scheduleRealign=()=>{realignTimers.forEach(clearTimeout);realignTimers=[0,120,280,520].map(delay=>setTimeout(realignLibrary,delay));};
   // iOS Safari leaves fixed elements behind the keyboard; lift the search bar by the covered height.
   const vv=window.visualViewport;
+  let nativeKb=0;
   function syncKeyboard(){
-    if(!vv||!isSearchOpen()){document.documentElement.style.removeProperty('--kb');bottomSearch.classList.remove('kb-open');return;}
-    const covered=Math.max(0,Math.round(window.innerHeight-vv.height-vv.offsetTop));
+    const pinned=nativeCapabilities.has('searchKeyboard');
+    if((!vv&&!pinned)||!isSearchOpen()){document.documentElement.style.removeProperty('--kb');bottomSearch.classList.remove('kb-open');return;}
+    const covered=pinned?nativeKb:Math.max(0,Math.round(window.innerHeight-vv.height-vv.offsetTop));
     document.documentElement.style.setProperty('--kb',covered+'px');
     bottomSearch.classList.toggle('kb-open',covered>80);
   }
@@ -712,6 +717,7 @@ const add=document.createElement('span');
   }
   window.RivuneApp={
     isNative:()=>nativeMode,
+    setNativeKeyboard:px=>{nativeKb=Math.max(0,Math.round(Number(px)||0));syncKeyboard();if(nativeKb>80&&isSearchOpen())scheduleRealign();},
     nativeCan:name=>nativeMode&&nativeCapabilities.has(String(name)),
     nativeSend:(type,payload)=>{if(nativeMode)sendNative(type,payload||{});},
     currentTrackState:()=>{const t=queue[current];return t?{id:String(t.id),playing:nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused}:null;},
