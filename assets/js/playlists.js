@@ -604,6 +604,16 @@
       }catch(error){add.disabled=false;notify(error.message);}
     });
     tools.append(play,random,add);
+    // Android browser (not the app): offer to hand the link to the installed RIVUNE app. A browser
+    // cannot tell whether the app is installed, so this is a button: if it is, the app opens straight
+    // on this playlist; if not, the browser returns here and nothing is lost.
+    if(/Android/i.test(navigator.userAgent)&&!window.RivuneNative){
+      const here=location.origin+location.pathname+'?pl='+token;
+      const open=el('a','playlist-create shared-open-app','Open in the RIVUNE app');
+      open.href='intent://'+location.host+location.pathname+'?pl='+token+'#Intent;scheme=https;package=com.logicrealm.rivune;S.browser_fallback_url='+encodeURIComponent(here)+';end';
+      open.rel='noopener';
+      tools.append(open);
+    }
     const list=el('div','playlist-track-list');
     // Long playlists are drawn in chunks so a 1,000-song list never builds 1,000 rows at once.
     const CHUNK=60;
