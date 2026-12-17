@@ -206,7 +206,8 @@
         if (code === 'cancelled') return;
         // No Google account on the phone, or the app isn't set up for it yet: use the browser instead.
         if (['no_account', 'setup', 'unavailable', 'unsupported'].includes(code) && app && app.nativeCan && app.nativeCan('externalAuth')) {
-          if (auth.notify) auth.notify('Opening your browser to log in\u2026');
+          // The reason is shown so a failing phone can be diagnosed without a debugger.
+          if (auth.notify) auth.notify('Google sheet unavailable (' + code + (result.detail ? ': ' + String(result.detail).slice(0, 90) : '') + '). Opening your browser\u2026');
           app.nativeSend('openAuth', { provider: 'google' });
           return;
         }
