@@ -243,7 +243,13 @@
     const label=provider==='facebook'?'Facebook':'Google';
     if(nativeMode){
       // Google and Facebook can't run inside a WebView, so the app opens the browser and brings the login back.
-      if(nativeCapabilities.has('externalAuth')){sendNative('openAuth',{provider});shellToast('Opening your browser to log in\u2026');}
+      if(provider==='google'&&nativeCapabilities.has('googleSignIn')){
+        // Android's own Google account sheet. The result comes back through RivuneAuth.onNativeSignIn.
+        if(button.classList.contains('is-busy'))return;
+        button.classList.add('is-busy');sendNative('googleSignIn',{});
+        setTimeout(()=>button.classList.remove('is-busy'),60000);
+      }
+      else if(nativeCapabilities.has('externalAuth')){sendNative('openAuth',{provider});shellToast('Opening your browser to log in\u2026');}
       else shellToast('Update the app to log in from here.');
       return;
     }
@@ -706,6 +712,8 @@ const add=document.createElement('span');
   }
   window.RivuneApp={
     isNative:()=>nativeMode,
+    nativeCan:name=>nativeMode&&nativeCapabilities.has(String(name)),
+    nativeSend:(type,payload)=>{if(nativeMode)sendNative(type,payload||{});},
     currentTrackState:()=>{const t=queue[current];return t?{id:String(t.id),playing:nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused}:null;},
     refreshLibrary,
     playRandom,

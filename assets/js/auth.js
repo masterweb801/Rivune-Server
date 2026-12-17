@@ -188,6 +188,7 @@
     if (firebaseAuth) { try { await firebaseAuth.signOut(); } catch (e) {} }
     else if (window.firebase && window.firebase.apps && window.firebase.apps.length) { try { await window.firebase.auth().signOut(); } catch (e) {} }
     auth.setUser(null);
+    try { if (window.RivuneApp && window.RivuneApp.nativeCan && window.RivuneApp.nativeCan('googleSignIn')) window.RivuneApp.nativeSend('googleSignOut'); } catch (e) {}
   };
 
   // Inside the Android app Google sign-in cannot open in the WebView. The app signs in through the
@@ -195,6 +196,37 @@
   const inApp = typeof window.RivuneNative !== 'undefined';
   if (inApp) {
     auth.signIn = () => Promise.reject(fail('Sign-in opens in your browser. Update the app if nothing happens.'));
+    // Result of the Android account sheet: { ok, idToken, profile } or { ok:false, code }.
+    // The Firebase ID token goes to auth.php exactly like the website's popup sign-in.
+    auth.onNativeSignIn = async result => {
+      document.querySelectorAll('.auth-btn.is-busy').forEach(button => button.classList.remove('is-busy'));
+      const app = window.RivuneApp;
+      if (!result || !result.ok) {
+        const code = result && result.code;
+        if (code === 'cancelled') return;
+        // No Google account on the phone, or the app isn't set up for it yet: use the browser instead.
+        if (['no_account', 'setup', 'unavailable', 'unsupported'].includes(code) && app && app.nativeCan && app.nativeCan('externalAuth')) {
+          if (auth.notify) auth.notify('Opening your browser to log in\u2026');
+          app.nativeSend('openAuth', { provider: 'google' });
+          return;
+        }
+        if (auth.notify) auth.notify('Couldn\u2019t sign in with Google. Try again.');
+        return;
+      }
+      try {
+        await api('login', { idToken: String(result.idToken || '') });
+        const p = result.profile || {};
+        const profile = {
+          name: String(p.name || '').slice(0, 120),
+          email: String(p.email || '').slice(0, 200),
+          photoURL: String(p.photoURL || '').slice(0, 600)
+        };
+        writeHint(profile);
+        auth.setUser(profile);
+      } catch (error) {
+        if (auth.notify) auth.notify(error.userMessage || 'Couldn\u2019t finish signing in. Try again.');
+      }
+    };
     const known = readHint();
     if (known) auth.setUser(known);
     api('me').then(me => {
