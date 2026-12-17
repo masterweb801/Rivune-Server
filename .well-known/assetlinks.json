@@ -1,11 +1,13 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
       "package_name": "com.logicrealm.rivune",
       "sha256_cert_fingerprints": [
-        "6E:6C:79:C4:24:62:F9:F5:B6:27:15:A3:51:C7:8D:E0:27:B3:1D:33:A4:2F:A0:E6:A3:46:CA:48:E4:15:2A:5C"
+        "DC:44:ED:95:E4:59:7B:95:3F:D4:D3:35:C4:A0:58:7F:9D:8C:4F:27:C9:64:BF:97:50:DF:18:A3:E9:E2:BF:DF"
       ]
     }
   }
