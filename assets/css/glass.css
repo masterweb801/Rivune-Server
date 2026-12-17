@@ -470,7 +470,7 @@ body.shared-page-open{overflow:hidden}
    Added to <html> by the inline script in index.php: automatically on low-RAM / old Android
    devices, or by hand with localStorage "rivune-perf" = "lite" (and "full" to opt out).
    Same layout, colours and background; only the GPU-heavy effects go: backdrop blur (the one
-   that redraws on every scrolled frame), soft shadows on rows, endless animations, smooth-scroll easing. */
+   that redraws on every scrolled frame), soft shadows on rows, the loading shimmer, smooth-scroll easing. The playing equalizer stays animated. */
 html.perf-lite,html.perf-lite *,html.perf-lite *::before,html.perf-lite *::after{
   -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
 }
@@ -488,9 +488,8 @@ html.perf-lite .playlist-dialog{background:var(--surface)!important;box-shadow:n
 html.perf-lite .playlist-dialog::backdrop{background:rgba(0,0,0,.6)!important}
 html.perf-lite .sleep-sheet{background:rgba(0,0,0,.6)}
 html.perf-lite .track,html.perf-lite .track *{box-shadow:none!important;text-shadow:none!important;transition:none!important}
-html.perf-lite .skeleton-row>span,html.perf-lite .skeleton-row i,html.perf-lite .skeleton-row b,
-html.perf-lite .playing-bars i,html.perf-lite body.is-playing .app-eq i{animation:none!important}
-html.perf-lite .playing-bars i{height:10px}
+html.perf-lite .skeleton-row>span,html.perf-lite .skeleton-row i,html.perf-lite .skeleton-row b{animation:none!important}
+/* The playing equalizer (top bar and active row) keeps animating: it is the app's signature. */
 /* Rows paint independently, so scrolling does not re-raster neighbours. */
 html.perf-lite .track,html.perf-lite .playlist-card,html.perf-lite .favorite-track-row{contain:layout paint style}
 
