@@ -506,4 +506,3 @@ html.perf-lite .track,html.perf-lite .playlist-card,html.perf-lite .favorite-tra
 }
 /* Rows have a fixed size: let the browser paint and lay each one out on its own. */
 .tracks>.track,.playlist-track-row,.favorite-track-row{contain:layout paint style}
-
