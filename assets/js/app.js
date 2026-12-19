@@ -1356,6 +1356,14 @@ const add=document.createElement('span');
     const row=event.target.closest('.queue-row');if(!row)return;
     const index=Number(row.dataset.index),track=queue[index];if(!track)return;
     if(index===current){togglePlayback();return;}
+    if(nativeMode&&nativeCapabilities.has('jumpTo')){
+      // The song is already in the native queue: move to it. Rebuilding the queue would
+      // restart a shuffle that is generated as it plays.
+      current=index;resetPlaybackRecovery(track.id);resetListenTracker(track.id,0);
+      nativePlaybackState={...(nativePlaybackState||{}),isPlaying:true,positionMs:0};
+      sendNative('jumpTo',{trackId:Number(track.id),fallback:{track:{...track},queueTrackIds:queue.map(x=>Number(x.id)),currentIndex:index,repeatMode:playbackMode,shuffleSession:shuffled?{enabled:true,start_id:remoteShuffleStart,cursor:remoteShuffleCursor,wrapped:false}:{enabled:false}}});
+      sync();updateTimeline();return;
+    }
     // Shuffle builds its queue as it goes, so jumping there restarts it from the chosen song.
     if(shuffled)playTrack(track);else playTrack(track,queue.slice());
   });

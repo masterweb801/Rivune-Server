@@ -45,6 +45,8 @@ function playlist_tables(PDO $pdo): void {
     UNIQUE KEY uniq_playlist_share_token (token),
     CONSTRAINT fk_playlist_shares_playlist FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+  // Existing installs: the editor/view mode column (default view, so nothing becomes editable by accident).
+  try { $pdo->exec("ALTER TABLE playlist_shares ADD COLUMN IF NOT EXISTS access VARCHAR(8) NOT NULL DEFAULT 'view'"); } catch (Throwable $e) {}
   // Someone who added a shared playlist follows the owner's playlist: no copy is made, the owner's
   // list is always what they see. Deleting the playlist or the user removes the rows.
   $pdo->exec("CREATE TABLE IF NOT EXISTS playlist_followers (
@@ -66,6 +68,14 @@ function playlist_name($value): string {
   } elseif (strlen($name) > 80) return '';
   return $name;
 }
+// 'view' or 'edit' for a shared playlist; null when it is not shared.
+function playlist_access(PDO $pdo, int $playlistId): ?string {
+  $stmt = $pdo->prepare('SELECT access FROM playlist_shares WHERE playlist_id=? LIMIT 1');
+  $stmt->execute([$playlistId]);
+  $value = $stmt->fetchColumn();
+  if ($value === false) return null;
+  return $value === 'edit' ? 'edit' : 'view';
+}
 try {
   playlist_tables($pdo);
   $user = rivune_current_user($pdo);
@@ -83,7 +93,7 @@ try {
     $stmt->execute([$userId]);
     $rows = $stmt->fetchAll();
     // Playlists other people shared with this user: read-only, always the owner's current list.
-    $followed = $pdo->prepare($listSql . ",u.display_name AS owner_name
+    $followed = $pdo->prepare($listSql . ",u.display_name AS owner_name,(SELECT ps.access FROM playlist_shares ps WHERE ps.playlist_id=p.id LIMIT 1) AS access
       FROM playlist_followers pf JOIN playlists p ON p.id=pf.playlist_id JOIN users u ON u.id=p.user_id
       LEFT JOIN playlist_tracks pt ON pt.playlist_id=p.id
       WHERE pf.user_id=? GROUP BY p.id,u.display_name");
@@ -94,6 +104,8 @@ try {
     foreach ($sharedRows as &$row) {
       $row['shared'] = true;
       $row['owner_name'] = trim((string)($row['owner_name'] ?? '')) ?: 'Someone';
+      $row['access'] = $row['access'] === 'edit' ? 'edit' : 'view';
+      $row['can_edit'] = $row['access'] === 'edit';
     }
     unset($row);
     $rows = array_merge($rows, $sharedRows);
@@ -126,6 +138,8 @@ try {
       $playlist['owner_name'] = trim((string)($playlist['owner_name'] ?? '')) ?: 'Someone';
     }
     $playlist['shared'] = $isShared;
+    $playlist['access'] = playlist_access($pdo, (int)$playlist['id']); // null when not shared
+    $playlist['can_edit'] = $isShared && $playlist['access'] === 'edit';
     $stmt = $pdo->prepare("SELECT t.id,t.title,t.artist,t.album,t.created_at,pt.position
       FROM playlist_tracks pt JOIN tracks t ON t.id=pt.track_id
       WHERE pt.playlist_id=? ORDER BY pt.position ASC,pt.id ASC");
@@ -187,8 +201,10 @@ try {
   if (!$playlistId || $playlistId < 1) playlist_reply(['ok'=>false,'error'=>'Invalid playlist.'], 400);
   $owner = $pdo->prepare('SELECT id FROM playlists WHERE id=? AND user_id=? LIMIT 1');
   $owner->execute([$playlistId,$userId]);
-  if (!$owner->fetchColumn()) {
-    // A playlist someone else shared: the only change a follower can make is to remove it from their own list.
+  $isOwner = (bool)$owner->fetchColumn();
+  if (!$isOwner) {
+    // A playlist someone else shared: a follower can always remove it from their own list, and can
+    // add or remove songs only when the owner has set it to Editor.
     $follow = $pdo->prepare('SELECT 1 FROM playlist_followers WHERE user_id=? AND playlist_id=? LIMIT 1');
     $follow->execute([$userId,$playlistId]);
     if ($follow->fetchColumn()) {
@@ -196,10 +212,14 @@ try {
         $pdo->prepare('DELETE FROM playlist_followers WHERE user_id=? AND playlist_id=?')->execute([$userId,$playlistId]);
         playlist_reply(['ok'=>true]);
       }
-      playlist_reply(['ok'=>false,'error'=>'This playlist belongs to someone else, so only its owner can change it.'], 403);
+      if (!in_array($action, ['add','remove'], true)) playlist_reply(['ok'=>false,'error'=>'Only the owner can change this playlist.'], 403);
+      if (playlist_access($pdo,$playlistId) !== 'edit') playlist_reply(['ok'=>false,'error'=>'This playlist is View only. Its owner has not allowed changes.'], 403);
+    } else {
+      playlist_reply(['ok'=>false,'error'=>'Playlist not found.'], 404);
     }
-    playlist_reply(['ok'=>false,'error'=>'Playlist not found.'], 404);
   }
+  // Everything except adding and removing songs belongs to the owner.
+  if (!$isOwner && !in_array($action, ['add','remove'], true)) playlist_reply(['ok'=>false,'error'=>'Only the owner can change this playlist.'], 403);
   if ($action === 'rename') {
     $name = playlist_name($input['name'] ?? null);
     if ($name === '') playlist_reply(['ok'=>false,'error'=>'Enter a playlist name (up to 80 characters).'], 422);
@@ -214,7 +234,15 @@ try {
       $token = bin2hex(random_bytes(16));
       $pdo->prepare('INSERT INTO playlist_shares (playlist_id,token) VALUES (?,?)')->execute([$playlistId,$token]);
     }
-    playlist_reply(['ok'=>true,'token'=>(string)$token]);
+    playlist_reply(['ok'=>true,'token'=>(string)$token,'access'=>playlist_access($pdo,$playlistId)]);
+  }
+  if ($action === 'set_access') {
+    $mode = (string)($input['access'] ?? '');
+    if (!in_array($mode, ['view','edit'], true)) playlist_reply(['ok'=>false,'error'=>'Choose View only or Editor.'], 400);
+    $update = $pdo->prepare('UPDATE playlist_shares SET access=? WHERE playlist_id=?');
+    $update->execute([$mode,$playlistId]);
+    if (!playlist_access($pdo,$playlistId)) playlist_reply(['ok'=>false,'error'=>'Share this playlist first.'], 404);
+    playlist_reply(['ok'=>true,'access'=>$mode]);
   }
   if ($action === 'unshare') {
     // Stopping sharing also ends access for everyone who had added the playlist.
