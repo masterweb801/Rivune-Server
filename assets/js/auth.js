@@ -5,9 +5,20 @@
    - The Firebase SDK is loaded on demand: guests never download it. */
 (() => {
   const auth = window.RivuneAuth;
-  if (!auth) return;
+  // Every failure is logged with a stage name and kept on RivuneAuth.lastError, so a phone
+  // can be diagnosed from the console or a bug report.
+  const log = (stage, error) => {
+    const detail = error ? (error.code ? error.code + ' ' : '') + (error.message || String(error)) : '';
+    console.error('[RIVUNE auth] ' + stage + (detail ? ': ' + detail : ''), error || '');
+    if (auth) auth.lastError = { stage, code: (error && error.code) || '', message: detail, at: Date.now() };
+  };
+  if (!auth) { console.error('[RIVUNE auth] RivuneAuth is missing: app.js did not run before auth.js.'); return; }
   const firebaseConfig = window.RIVUNE_FIREBASE_CONFIG;
-  if (!firebaseConfig) return;
+  if (!firebaseConfig) {
+    log('config', new Error('firebase-config.js did not load (RIVUNE_FIREBASE_CONFIG is missing).'));
+    auth.signIn = () => Promise.reject(fail('Google sign-in is not configured on this page. Reload and try again.'));
+    return;
+  }
   const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
   const HINT_KEY = 'rivune-auth-profile';
 
@@ -15,13 +26,23 @@
   const writeHint = profile => { try { localStorage.setItem(HINT_KEY, JSON.stringify(profile)); } catch (e) {} };
   const clearHint = () => { try { localStorage.removeItem(HINT_KEY); } catch (e) {} };
   const fail = (message, cause) => Object.assign(new Error(message), { userMessage: message, cause });
+  // Surfaces a failure to the user as a toast and to the console, with the real reason.
+  const report = (stage, error) => {
+    log(stage, error);
+    const reason = error && (error.code || error.message);
+    if (auth.notify) auth.notify((error && error.userMessage) || ('Sign-in failed at ' + stage + (reason ? ' (' + reason + ')' : '') + '.'));
+  };
 
   function loadScript(src) {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = src; script.async = true;
       script.onload = resolve;
-      script.onerror = () => reject(fail('Couldn’t reach Google sign-in. Check your connection and try again.'));
+      script.onerror = () => {
+        const error = fail('Couldn’t reach Google sign-in. Check your connection and try again.');
+        log('sdk-load ' + src, new Error('Script failed to load (blocked, offline or 404).'));
+        reject(error);
+      };
       document.head.appendChild(script);
     });
   }
@@ -32,28 +53,40 @@
       loading = loadScript(SDK + 'firebase-app-compat.js')
         .then(() => loadScript(SDK + 'firebase-auth-compat.js'))
         .then(() => {
+          if (!window.firebase || !window.firebase.auth) throw fail('Google sign-in SDK did not start.');
           if (!window.firebase.apps.length) window.firebase.initializeApp(firebaseConfig);
           firebaseAuth = window.firebase.auth();
           if (firebaseAuth.useDeviceLanguage) firebaseAuth.useDeviceLanguage();
           firebaseAuth.onAuthStateChanged(onUserChanged); // one listener for the life of the page
           return firebaseAuth;
         })
-        .catch(error => { loading = null; throw error; });
+        .catch(error => { loading = null; log('firebase-init', error); throw error; });
     }
     return loading;
   }
 
   async function api(action, body) {
-    const response = await fetch('auth.php?action=' + action, {
-      method: body ? 'POST' : 'GET',
-      credentials: 'same-origin',
-      headers: { 'X-Requested-With': 'rivune', 'Content-Type': 'application/json' },
-      body: body ? JSON.stringify(body) : undefined,
-      cache: 'no-store'
-    });
+    let response;
+    try {
+      response = await fetch('auth.php?action=' + action, {
+        method: body ? 'POST' : 'GET',
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'rivune', 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+        cache: 'no-store'
+      });
+    } catch (networkError) {
+      throw fail('No connection to the RIVUNE server (' + action + '). Try again.', networkError);
+    }
+    let text = '';
+    try { text = await response.text(); } catch (e) {}
     let data = null;
-    try { data = await response.json(); } catch (e) {}
-    if (!data || !data.ok) throw fail((data && data.error) || 'Sign-in failed. Try again.');
+    try { data = JSON.parse(text); } catch (e) {}
+    if (!response.ok || !data || !data.ok) {
+      const reason = (data && data.error) || ('HTTP ' + response.status + (text ? ' ' + text.replace(/\s+/g, ' ').slice(0, 160) : ''));
+      log('server ' + action, new Error(reason));
+      throw fail((data && data.error) || ('Sign-in failed at the server (' + action + ', HTTP ' + response.status + ').'));
+    }
     return data;
   }
   const profileOf = user => ({ name: user.displayName || '', email: user.email || '', photoURL: user.photoURL || '' });
@@ -102,6 +135,7 @@
       try {
         me = await api('me');
       } catch (error) {
+        log('me-check', error);
         // A temporary network/API failure is not proof that the server session expired.
         if (revision === authStateRevision && remembered) auth.setUser(remembered);
         return;
@@ -132,6 +166,7 @@
       writeHint(profile);
       auth.setUser(profile);
     } catch (error) {
+      log('session', error);
       if (revision !== authStateRevision) return;
       clearHint();
       try { await firebaseAuth.signOut(); } catch (e) {}
@@ -165,6 +200,7 @@
     return fb.signInWithPopup(googleProvider).catch(async error => {
       explicitSignIn = false;
       const code = (error && error.code) || '';
+      log('popup ' + (code || 'unknown'), error);
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
       if (code === 'auth/operation-not-supported-in-this-environment') {
         explicitSignIn = true;
@@ -177,8 +213,13 @@
   }
   auth.signIn = provider => {
     if (provider !== 'google') return Promise.reject(fail('Only Google sign-in is available.'));
-    if (firebaseAuth) return popupSignIn(firebaseAuth); // popup opens inside the tap
-    return loadFirebase().then(fb => popupSignIn(fb));
+    try {
+      if (firebaseAuth) return popupSignIn(firebaseAuth); // popup opens inside the tap
+      return loadFirebase().then(fb => popupSignIn(fb));
+    } catch (error) {
+      log('signin-start', error);
+      return Promise.reject(fail('Google sign-in could not start (' + (error && error.message || 'unknown') + ').', error));
+    }
   };
 
   auth.signOut = async () => {
@@ -225,7 +266,7 @@
         writeHint(profile);
         auth.setUser(profile);
       } catch (error) {
-        if (auth.notify) auth.notify(error.userMessage || 'Couldn\u2019t finish signing in. Try again.');
+        report('native-session', error);
       }
     };
     const known = readHint();

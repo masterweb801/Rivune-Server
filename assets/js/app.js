@@ -258,11 +258,18 @@
       else shellToast('Update the app to log in from here.');
       return;
     }
-    if(typeof auth.signIn!=='function'){shellToast('Sign-in with '+label+' is coming soon.');return;}
+    if(typeof auth.signIn!=='function'){
+      // auth.js did not start: report why instead of a vague message.
+      const why='Sign-in did not load ('+(auth.lastError?auth.lastError.message||auth.lastError.stage:'auth.js missing')+'). Reload the page.';
+      console.error('[RIVUNE auth] '+why);shellToast(why);return;
+    }
     if(button.classList.contains('is-busy'))return;
     button.classList.add('is-busy');
-    Promise.resolve(auth.signIn(provider))
-      .catch(error=>shellToast((error&&error.userMessage)||'Couldn\u2019t sign in with '+label+'. Please try again.'))
+    Promise.resolve().then(()=>auth.signIn(provider))
+      .catch(error=>{
+        console.error('[RIVUNE auth] '+label+' sign-in failed',error);
+        shellToast((error&&error.userMessage)||('Couldn\u2019t sign in with '+label+': '+String((error&&(error.code||error.message))||'unknown error')+'.'));
+      })
       .then(()=>button.classList.remove('is-busy'));
   }));
   document.getElementById('sign-out').addEventListener('click',()=>{
