@@ -45,11 +45,3 @@ jobs:
             api/**
             storage/**
 
-      - name: Repair files left empty or truncated by FTP
-        if: always()
-        env:
-          FTP_SERVER: ${{ secrets.INFINITYFREE_FTP_SERVER }}
-          FTP_USER: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
-          FTP_PASS: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
-          REMOTE_DIR: /testrivune.page.gd/htdocs
-        run: bash .github/scripts/repair-ftp-files.sh
