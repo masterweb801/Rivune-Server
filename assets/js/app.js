@@ -1389,14 +1389,9 @@ const add=document.createElement('span');
     if(!open){setQueueSheet(false);setSleepSheet(false);}
     resetPlayerScroll();
   }
-  async function cyclePlaybackMode(){
-    const modes=['loop-all','loop-one','shuffle'];
-    const nextMode=modes[(modes.indexOf(playbackMode)+1)%modes.length];
-    const playlistScoped=Array.isArray(playlistQueue)&&playlistQueue.length>0;
-    if(nativeMode&&shuffled&&nextMode!=='shuffle'&&!playlistScoped&&!fullLibraryLoaded){
-      try{await ensureFullLibrary();}
-      catch(error){console.warn('Could not restore the full native library queue:',error);return;}
-    }
+  // The mode and the screen change at once. Restoring the full library (leaving shuffle for
+  // Loop All) loads in the background and then refreshes the queue, instead of making the tap wait.
+  function applyPlaybackMode(nextMode,playlistScoped){
     const now=queue[current]||null;
     playbackMode=nextMode;
     shuffled=playbackMode==='shuffle';
@@ -1453,6 +1448,19 @@ const add=document.createElement('span');
       publishQueue('user');
     }
     sync();
+  }
+  function cyclePlaybackMode(){
+    const modes=['loop-all','loop-one','shuffle'];
+    const nextMode=modes[(modes.indexOf(playbackMode)+1)%modes.length];
+    const playlistScoped=Array.isArray(playlistQueue)&&playlistQueue.length>0;
+    const needsFullLibrary=nativeMode&&shuffled&&nextMode!=='shuffle'&&!playlistScoped&&!fullLibraryLoaded;
+    applyPlaybackMode(nextMode,playlistScoped);
+    if(needsFullLibrary){
+      ensureFullLibrary().then(()=>{
+        // Only if the user has not moved on to another mode in the meantime.
+        if(playbackMode===nextMode&&!shuffled)applyPlaybackMode(nextMode,false);
+      }).catch(error=>console.warn('Could not restore the full native library queue:',error));
+    }
   }
   async function playRandom(){
     try{
