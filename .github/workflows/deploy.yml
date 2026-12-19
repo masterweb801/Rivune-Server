@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: rivune-infinityfree-production
-  cancel-in-progress: true
+  # A deploy that is already uploading is never cancelled: cancelling leaves half-written files.
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -43,3 +44,12 @@ jobs:
             **/storage/**
             docs/**
             **/docs/**
+
+      - name: Repair files left empty or truncated by FTP
+        if: always()
+        env:
+          FTP_SERVER: ${{ secrets.INFINITYFREE_FTP_SERVER }}
+          FTP_USER: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
+          FTP_PASS: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
+          REMOTE_DIR: /rivune.page.gd/htdocs
+        run: bash .github/scripts/repair-ftp-files.sh
