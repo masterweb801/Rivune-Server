@@ -1453,6 +1453,17 @@ const add=document.createElement('span');
     const modes=['loop-all','loop-one','shuffle'];
     const nextMode=modes[(modes.indexOf(playbackMode)+1)%modes.length];
     const playlistScoped=Array.isArray(playlistQueue)&&playlistQueue.length>0;
+    if(nativeMode&&shuffled&&nextMode!=='shuffle'&&!playlistScoped&&nativeCapabilities.has('sequentialShuffle')){
+      // Leaving Shuffle: keep the songs already played and let the app continue through the library
+      // in order from this song. Nothing is downloaded here, so it stays light however big the library is.
+      const now=queue[current]||null;
+      playbackMode=nextMode;shuffled=false;
+      queue=now?queue.slice(0,current+1):queue;
+      sendNative('repeatModeChanged',{mode:nextMode});
+      sendNative('shuffleChanged',{enabled:false,continueFrom:now?Number(now.id):null});
+      sync();
+      return;
+    }
     const needsFullLibrary=nativeMode&&shuffled&&nextMode!=='shuffle'&&!playlistScoped&&!fullLibraryLoaded;
     applyPlaybackMode(nextMode,playlistScoped);
     if(needsFullLibrary){
