@@ -1091,7 +1091,11 @@ const add=document.createElement('span');
     }
     resetPlaybackRecovery(t.id);
     resetListenTracker(t.id,0);
-    if(shuffled){
+    const alreadyQueued=queue.findIndex(x=>String(x.id)===String(t.id));
+    if(shuffled&&alreadyQueued>=0){
+      // A song already in the queue: keep the queue and the shuffle seed, just move to it.
+      current=alreadyQueued;
+    }else if(shuffled){
       if(!remoteShuffleSeen.has(String(t.id)))remoteShuffleSeen.add(String(t.id));
       queue=[t];current=0;
       remoteShuffleStart=Number(t.id)||0;
