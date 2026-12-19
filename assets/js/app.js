@@ -1365,8 +1365,17 @@ const add=document.createElement('span');
       sync();updateTimeline();return;
     }
     // Shuffle builds its queue as it goes, so jumping there restarts it from the chosen song.
+    if(!nativeMode){jumpInQueue(index);return;}
     if(shuffled)playTrack(track);else playTrack(track,queue.slice());
   });
+  // Moves to a song that is already in the queue, without replacing the queue.
+  function jumpInQueue(index){
+    const t=queue[index];if(!t)return;
+    current=index;resetPlaybackRecovery(t.id);resetListenTracker(t.id,0);
+    isBuffering=true;playbackRecovery.lastStablePosition=0;
+    audio.src=t.stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(()=>{sync();});
+    sync();updateTimeline();
+  }
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('queue-sheet').hidden)setQueueSheet(false);});
   function setExpanded(open){
     const panel=$('expanded-player');panel.classList.toggle('open',open);
@@ -1532,7 +1541,10 @@ const add=document.createElement('span');
       const byId=new Map(tracks.map(t=>[String(t.id),t]));
       for(const [id,track] of nativeTrackCache)byId.set(id,track);
       const nextQueue=state.queueTrackIds.map(id=>byId.get(String(id))).filter(Boolean);
-      queue=nextQueue;
+      // Same songs in the same order: keep the existing array so the queue viewer is not rebuilt
+      // (a rebuild resets its scroll position and window on every track change).
+      const unchanged=nextQueue.length===queue.length&&nextQueue.every((t,i)=>String(t.id)===String(queue[i]?.id));
+      if(!unchanged)queue=nextQueue;
       if(!queue.length)current=-1;
     }
     if(state.trackId!==undefined&&state.trackId!==null){
