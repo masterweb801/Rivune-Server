@@ -12,6 +12,14 @@
     console.error('[RIVUNE auth] ' + stage + (detail ? ': ' + detail : ''), error || '');
     if (auth) auth.lastError = { stage, code: (error && error.code) || '', message: detail, at: Date.now() };
   };
+  const fail = (message, cause) => Object.assign(new Error(message), { userMessage: message, cause });
+  // Surfaces a failure to the user as a toast and to the console, with the real reason.
+  const report = (stage, error) => {
+    log(stage, error);
+    const reason = error && (error.code || error.message);
+    if (auth.notify) auth.notify((error && error.userMessage) || ('Sign-in failed at ' + stage + (reason ? ' (' + reason + ')' : '') + '.'));
+  };
+
   if (!auth) { console.error('[RIVUNE auth] RivuneAuth is missing: app.js did not run before auth.js.'); return; }
   const firebaseConfig = window.RIVUNE_FIREBASE_CONFIG;
   if (!firebaseConfig) {
@@ -25,14 +33,6 @@
   const readHint = () => { try { return JSON.parse(localStorage.getItem(HINT_KEY) || 'null'); } catch (e) { return null; } };
   const writeHint = profile => { try { localStorage.setItem(HINT_KEY, JSON.stringify(profile)); } catch (e) {} };
   const clearHint = () => { try { localStorage.removeItem(HINT_KEY); } catch (e) {} };
-  const fail = (message, cause) => Object.assign(new Error(message), { userMessage: message, cause });
-  // Surfaces a failure to the user as a toast and to the console, with the real reason.
-  const report = (stage, error) => {
-    log(stage, error);
-    const reason = error && (error.code || error.message);
-    if (auth.notify) auth.notify((error && error.userMessage) || ('Sign-in failed at ' + stage + (reason ? ' (' + reason + ')' : '') + '.'));
-  };
-
   function loadScript(src) {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
