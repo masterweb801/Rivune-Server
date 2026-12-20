@@ -52,12 +52,40 @@ bye
 RC
 }
 
+unlock_refused_files() {
+  # $1 = log file. The server sometimes refuses to overwrite an existing file
+  # ("553 Can't open that file: Permission denied (name)"). For each such repository file,
+  # delete that one file (never an excluded or protected path) so the next attempt re-uploads it.
+  local log="$1" name path target removed=0
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    # Find the repository path lftp was transferring when the failure happened.
+    path=$(grep -F "Transferring file \`" "$log" | grep -F "/${name}'" -m1 | sed -n "s/.*Transferring file \`\(.*\)'.*/\1/p" || true)
+    [ -n "$path" ] || path=$(grep -F "Transferring file \`${name}'" "$log" | head -1 | sed -n "s/.*Transferring file \`\(.*\)'.*/\1/p" || true)
+    if [ -z "$path" ] || [ ! -f "$path" ]; then
+      echo "::warning::Cannot locate repository path for refused file ${name}; not deleting anything."
+      continue
+    fi
+    if printf '%s\n' "$path" | grep -E -q "$EXCLUDE_RE|^/|\.\.|\.md$"; then
+      echo "::warning::Refused file ${path} is excluded from deploy; not deleting anything."
+      continue
+    fi
+    target="${REMOTE_DIR%/}/${path}"
+    echo "Server refused to overwrite ${path}; deleting that single file so it can be re-uploaded."
+    timeout 120 lftp -c "set ftp:passive-mode true; set ftp:ssl-allow no; set net:timeout 60; open -u '${FTP_USER}','${FTP_PASS//\'/\'\\\'\'}' ftp://${FTP_SERVER}; rm '${target}'; bye" \
+      || echo "::warning::Delete of ${target} failed; the next attempt will report it again."
+    removed=$((removed + 1))
+  done < <(grep -E "Access failed:.*Permission denied" "$log" | sed -n 's/.*(\([^()]*\))[[:space:]]*$/\1/p' | sort -u)
+  [ "$removed" -gt 0 ]
+}
+
 run_lftp() {
   # $1 = log file. Retries whole runs: mirror skips files that already match.
   local attempt
   for attempt in 1 2 3; do
     if lftp -f "$SCRIPT_FILE" >"$1" 2>&1; then return 0; fi
     echo "lftp attempt ${attempt} failed; retrying in 15 seconds."
+    if [ "$attempt" -lt 3 ]; then unlock_refused_files "$1" || true; fi
     sleep 15
   done
   echo "::error::lftp failed after 3 attempts. Last output:"
