@@ -1460,7 +1460,7 @@ const add=document.createElement('span');
       playbackMode=nextMode;shuffled=false;
       queue=now?queue.slice(0,current+1):queue;
       sendNative('repeatModeChanged',{mode:nextMode});
-      sendNative('shuffleChanged',{enabled:false,continueFrom:now?Number(now.id):null});
+      sendNative('shuffleChanged',{enabled:false,continueFrom:now?Number(now.id):null,sort:sortMode});
       sync();
       return;
     }
