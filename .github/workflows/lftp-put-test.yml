@@ -1,0 +1,49 @@
+name: lftp single-file upload test (rivune-dev)
+
+on:
+  push:
+    branches:
+      - dev
+    paths:
+      - .github/workflows/lftp-put-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  put-test:
+    runs-on: ubuntu-latest
+    env:
+      FTP_SERVER: ${{ secrets.INFINITYFREE_FTP_SERVER }}
+      FTP_USER: ${{ secrets.DEV_FTP_USERNAME }}
+      FTP_PASS: ${{ secrets.DEV_FTP_PASSWORD }}
+    steps:
+      - name: Check out dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Single put, then download and compare sha256
+        run: |
+          set -u
+          SRC=lib/admin_auth.php
+          REMOTE=/htdocs/lib/admin_auth.php
+          WANT=$(sha256sum "$SRC" | cut -d' ' -f1)
+          echo "local size: $(stat -c %s "$SRC") bytes, sha256 $WANT"
+          PASS_ESC=${FTP_PASS//\'/\'\\\'\'}
+          CONN="set ftp:passive-mode true; set ftp:ssl-allow no; set net:timeout 60; set net:max-retries 3; open -u '${FTP_USER}','${PASS_ESC}' ftp://${FTP_SERVER}"
+          timeout 240 lftp -c "$CONN; put -O /htdocs/lib '$SRC' -o admin_auth.php; bye" || echo "put exited non-zero"
+          timeout 240 lftp -c "$CONN; cls -l /htdocs/lib/admin_auth.php; bye" || true
+          rm -f /tmp/back.php
+          timeout 240 lftp -c "$CONN; get '$REMOTE' -o /tmp/back.php; bye" || echo "get exited non-zero"
+          if [ -f /tmp/back.php ]; then
+            GOT=$(sha256sum /tmp/back.php | cut -d' ' -f1)
+            echo "downloaded size: $(stat -c %s /tmp/back.php) bytes, sha256 $GOT"
+            [ "$GOT" = "$WANT" ] && echo "RESULT: MATCH" || { echo "RESULT: MISMATCH"; exit 1; }
+          else
+            echo "RESULT: no file downloaded"; exit 1
+          fi
