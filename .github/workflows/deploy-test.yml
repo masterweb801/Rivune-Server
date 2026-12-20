@@ -10,8 +10,7 @@ permissions:
 
 concurrency:
   group: rivune-infinityfree-test
-  # A deploy that is already uploading is never cancelled: cancelling leaves half-written files.
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy:
