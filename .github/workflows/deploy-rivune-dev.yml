@@ -1,0 +1,41 @@
+name: Deploy RIVUNE dev subdomain (rivune-dev.page.gd)
+
+on:
+  push:
+    branches:
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rivune-dev-subdomain
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: lftp deployment (rivune-dev)
+    runs-on: ubuntu-latest
+    env:
+      FTP_SERVER: ${{ secrets.INFINITYFREE_FTP_SERVER }}
+      FTP_USER: ${{ secrets.DEV_FTP_USERNAME }}
+      FTP_PASS: ${{ secrets.DEV_FTP_PASSWORD }}
+      REMOTE_DIR: /htdocs/
+    steps:
+      - name: Check out dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Dry run (plan and safety check)
+        run: bash .github/scripts/lftp-deploy.sh dryrun
+
+      - name: Deploy (1 upload at a time, deletes stale files)
+        run: bash .github/scripts/lftp-deploy.sh deploy
+
+      - name: Verify server matches repository by size
+        run: bash .github/scripts/lftp-deploy.sh verify
