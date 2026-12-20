@@ -18,7 +18,7 @@ MODE="${1:?usage: lftp-deploy.sh dryrun|deploy|verify}"
 cd "${GITHUB_WORKSPACE:-$(pwd)}"
 
 MAX_REMOVALS="${MAX_REMOVALS:-25}"
-PARALLEL=3
+PARALLEL=1
 WORK="$(mktemp -d)"
 SCRIPT_FILE="$WORK/lftp.rc"
 trap 'rm -rf "$WORK"' EXIT
