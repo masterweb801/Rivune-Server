@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Deploys the repository to an FTP folder with lftp.
+#
+#   lftp-deploy.sh dryrun   list what would change; uploads and deletes nothing
+#   lftp-deploy.sh deploy   upload every repository file, delete stale files (guarded)
+#   lftp-deploy.sh verify   fail if any file on the server differs in size from the repository
+#
+# Protected server data is never uploaded over, never deleted, and aborts the run if lftp
+# plans to touch it: storage/ (music, artwork, config, service account), public/artwork/,
+# api/, docs/, .git and .github.
+set -euo pipefail
+
+MODE="${1:?usage: lftp-deploy.sh dryrun|deploy|verify}"
+: "${FTP_SERVER:?missing FTP_SERVER}"
+: "${FTP_USER:?missing FTP_USER}"
+: "${FTP_PASS:?missing FTP_PASS}"
+: "${REMOTE_DIR:?missing REMOTE_DIR}"
+cd "${GITHUB_WORKSPACE:-$(pwd)}"
+
+MAX_REMOVALS="${MAX_REMOVALS:-25}"
+PARALLEL=3
+WORK="$(mktemp -d)"
+SCRIPT_FILE="$WORK/lftp.rc"
+trap 'rm -rf "$WORK"' EXIT
+
+# Excluded from uploads and deletes. Regex against the path relative to the deploy folder.
+EXCLUDE_RE='^(\.git|\.github|docs|api|storage|public/artwork)(/|$)'
+
+# Paths that must never be touched. A path component match in lftp's output aborts the run.
+PROTECTED_RE='(^|[[:space:]`'"'"'"/])(\.git|\.github|docs|api|storage|artwork)(/|[[:space:]`'"'"'"]|$)'
+
+if ! command -v lftp >/dev/null 2>&1; then
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq lftp
+fi
+
+write_rc() {
+  # $1 = extra mirror options. Single quotes in the password are escaped for lftp.
+  local password="${FTP_PASS//\'/\'\\\'\'}"
+  cat > "$SCRIPT_FILE" <<RC
+set ftp:passive-mode true
+set ftp:ssl-allow no
+set net:timeout 60
+set net:max-retries 5
+set net:reconnect-interval-base 5
+set net:reconnect-interval-multiplier 1.5
+open -u '${FTP_USER}','${password}' ftp://${FTP_SERVER}
+mirror --reverse --no-perms --verbose=1 --parallel=${PARALLEL} $1 \
+  --exclude='${EXCLUDE_RE}' --exclude='(^|/)\.git' --exclude='\.md\$' \
+  ./ '${REMOTE_DIR}'
+bye
+RC
+}
+
+run_lftp() {
+  # $1 = log file. Retries whole runs: mirror skips files that already match.
+  local attempt
+  for attempt in 1 2 3; do
+    if lftp -f "$SCRIPT_FILE" >"$1" 2>&1; then return 0; fi
+    echo "lftp attempt ${attempt} failed; retrying in 15 seconds."
+    sleep 15
+  done
+  echo "::error::lftp failed after 3 attempts. Last output:"
+  tail -40 "$1"
+  return 1
+}
+
+guard_paths() {
+  # $1 = log file. Aborts if the planned work touches protected paths or deletes too much.
+  local log="$1" bad removals
+  bad=$(grep -E "$PROTECTED_RE" "$log" | grep -E -i "transferr|removing|making|upload|delet" || true)
+  if [ -n "$bad" ]; then
+    echo "::error::Refusing to continue: lftp would touch protected paths:"
+    echo "$bad" | head -40
+    return 1
+  fi
+  removals=$(grep -c -i "removing" "$log" || true)
+  if [ "$removals" -gt "$MAX_REMOVALS" ]; then
+    echo "::error::Refusing to continue: $removals files would be deleted (limit $MAX_REMOVALS)."
+    return 1
+  fi
+  echo "Safety check passed: $removals deletion(s) planned, no protected paths touched."
+}
+
+case "$MODE" in
+  dryrun)
+    write_rc "--dry-run --delete --overwrite"
+    run_lftp "$WORK/plan.log"
+    cat "$WORK/plan.log"
+    guard_paths "$WORK/plan.log"
+    echo "Dry run finished. Files listed above would be uploaded or deleted."
+    ;;
+  deploy)
+    write_rc "--delete --overwrite"
+    run_lftp "$WORK/deploy.log"
+    cat "$WORK/deploy.log"
+    guard_paths "$WORK/deploy.log"
+    echo "Deploy finished."
+    ;;
+  verify)
+    # Size-only comparison: anything still listed differs from the repository or is missing.
+    write_rc "--dry-run --delete --ignore-time"
+    run_lftp "$WORK/verify.log"
+    cat "$WORK/verify.log"
+    guard_paths "$WORK/verify.log"
+    pending=$(grep -c -i -E "transferr|making|removing" "$WORK/verify.log" || true)
+    if [ "$pending" -ne 0 ]; then
+      echo "::error::Verification failed: $pending file(s) or folder(s) still differ from the repository."
+      exit 1
+    fi
+    echo "Verification passed: the server matches the repository by file size."
+    ;;
+  *)
+    echo "Unknown mode: $MODE"; exit 2 ;;
+esac

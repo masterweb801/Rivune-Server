@@ -14,33 +14,27 @@ concurrency:
 
 jobs:
   deploy:
-    name: FTP deployment
+    name: lftp deployment
     runs-on: ubuntu-latest
+    env:
+      FTP_SERVER: ${{ secrets.INFINITYFREE_FTP_SERVER }}
+      FTP_USER: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
+      FTP_PASS: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
+      REMOTE_DIR: /testrivune.page.gd/htdocs/
     steps:
       - name: Check out dev
         uses: actions/checkout@v4
         with:
           ref: dev
 
-      - name: Deploy RIVUNE dev application files
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.INFINITYFREE_FTP_SERVER }}
-          username: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
-          password: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
-          protocol: ftp
-          port: 21
-          local-dir: ./
-          server-dir: /testrivune.page.gd/htdocs/
-          dangerous-clean-slate: false
-          exclude: |
-            **/.git/**
-            .git/**
-            **/.git*
-            **/.github/**
-            **/README.md
-            docs/**
-            **/docs/**
-            api/**
-            storage/**
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
 
+      - name: Dry run (plan and safety check)
+        run: bash .github/scripts/lftp-deploy.sh dryrun
+
+      - name: Deploy (3 parallel uploads, deletes stale files)
+        run: bash .github/scripts/lftp-deploy.sh deploy
+
+      - name: Verify server matches repository by size
+        run: bash .github/scripts/lftp-deploy.sh verify

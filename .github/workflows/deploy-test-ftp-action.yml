@@ -1,0 +1,46 @@
+# Manual fallback only: the original FTP action deploy for the test site.
+# Use Actions > Run workflow if the lftp deploy is broken.
+name: Deploy RIVUNE Test Site (FTP action fallback)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rivune-infinityfree-test
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: FTP deployment (manual fallback)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      - name: Deploy RIVUNE dev application files
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.INFINITYFREE_FTP_SERVER }}
+          username: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
+          password: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
+          protocol: ftp
+          port: 21
+          local-dir: ./
+          server-dir: /testrivune.page.gd/htdocs/
+          dangerous-clean-slate: false
+          exclude: |
+            **/.git/**
+            .git/**
+            **/.git*
+            **/.github/**
+            **/README.md
+            docs/**
+            **/docs/**
+            api/**
+            storage/**
+
