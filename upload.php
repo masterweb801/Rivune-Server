@@ -52,11 +52,45 @@ try {
     $maximum = $action === 'upload' ? 15 : 30;
     $limitState = rivune_rate_limit($pdo, 'listener-' . $action, $maximum, 3600, 'user:' . $userId);
     if (!$limitState['allowed']) rivune_rate_limit_reject($limitState, $action === 'upload' ? 'Upload requests are temporarily limited. Please try again later.' : 'Too many delete requests. Please wait before trying again.');
+  } elseif ($isPost && $action === 'process') {
+    $limitState = rivune_rate_limit($pdo, 'listener-process', 1000, 3600, 'user:' . $userId);
+    if (!$limitState['allowed']) rivune_rate_limit_reject($limitState, 'Too many processing requests. Please wait a moment.');
   } elseif (!$isPost && $action === 'mine') {
     $limitState = rivune_rate_limit($pdo, 'listener-upload-list', 120, 600, 'user:' . $userId);
     if (!$limitState['allowed']) rivune_rate_limit_reject($limitState, 'Too many upload-list requests. Please wait a moment.');
   }
   rivune_uploads_ensure($pdo);
+
+  if ($action === 'process' && $isPost) {
+    // Works through this listener's own queued songs, one per request: tags, then cover.
+    rivune_processing_ensure_schema($pdo);
+    $pdo->prepare("UPDATE track_processing_jobs j JOIN tracks t ON t.id = j.track_id SET j.status = 'pending' WHERE t.owner_user_id = ? AND j.status = 'processing' AND j.updated_at < (NOW() - INTERVAL 10 MINUTE)")->execute([$userId]);
+    $next = $pdo->prepare("SELECT j.track_id FROM track_processing_jobs j JOIN tracks t ON t.id = j.track_id WHERE t.owner_user_id = ? AND j.status = 'pending' ORDER BY j.created_at, j.track_id LIMIT 1");
+    $next->execute([$userId]);
+    $trackId = (int)($next->fetchColumn() ?: 0);
+    $progress = false;
+    $processed = null;
+    if ($trackId > 0) {
+      $claim = $pdo->prepare("UPDATE track_processing_jobs SET status = 'processing', attempts = attempts + 1, last_error = NULL WHERE track_id = ? AND status = 'pending'");
+      $claim->execute([$trackId]);
+      if ($claim->rowCount() === 1) {
+        $progress = true;
+        try {
+          rivune_process_track_job($pdo, $trackId);
+        } catch (Throwable $e) {
+          error_log('[RIVUNE listener upload] Track #' . $trackId . ' processing failed: ' . $e->getMessage());
+          $pdo->prepare("UPDATE track_processing_jobs SET status = 'failed', last_error = ? WHERE track_id = ?")->execute([substr($e->getMessage(), 0, 255), $trackId]);
+        }
+        $stmt = $pdo->prepare('SELECT id, title, artist, album FROM tracks WHERE id = ?');
+        $stmt->execute([$trackId]);
+        $row = $stmt->fetch();
+        $processed = $row ? upload_track_payload($row) : null;
+      }
+    }
+    $remainingStmt = $pdo->prepare("SELECT COUNT(*) FROM track_processing_jobs j JOIN tracks t ON t.id = j.track_id WHERE t.owner_user_id = ? AND j.status IN ('pending','processing')");
+    $remainingStmt->execute([$userId]);
+    upload_reply(['ok' => true, 'progress' => $progress, 'processed' => $processed, 'remaining' => (int)$remainingStmt->fetchColumn()]);
+  }
 
   if ($action === 'mine' && !$isPost) {
     $stmt = $pdo->prepare('SELECT id, title, artist, album FROM tracks WHERE owner_user_id = ? ORDER BY id DESC LIMIT 100');
@@ -133,18 +167,12 @@ try {
       try { $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]); } catch (Throwable $ignored) {}
     }
 
-    // Read the song's tags and embedded cover now so it shows up complete in the library.
-    $path = $dir . '/' . $stored;
+    // Tags and cover are read in the background (action=process), like the admin uploads, so the reply
+    // comes straight after the file is saved.
     try {
-      $meta = rivune_extract_mp3_metadata($path);
-      if ($meta) {
-        $title = (string)($meta['title'] ?? ''); $artist = (string)($meta['artist'] ?? ''); $album = (string)($meta['album'] ?? '');
-        $pdo->prepare("UPDATE tracks SET title = CASE WHEN ? <> '' THEN ? ELSE title END, artist = CASE WHEN ? <> '' THEN ? ELSE artist END, album = CASE WHEN ? <> '' THEN ? ELSE album END WHERE id = ?")
-            ->execute([$title, $title, $artist, $artist, $album, $album, $trackId]);
-      }
-      $artwork = rivune_extract_mp3_artwork($path);
-      if ($artwork !== null) rivune_save_embedded_artwork($trackId, $artwork);
-    } catch (Throwable $e) { error_log('[RIVUNE listener upload] metadata for #' . $trackId . ' failed: ' . $e->getMessage()); }
+      rivune_processing_ensure_schema($pdo);
+      $pdo->prepare("INSERT INTO track_processing_jobs(track_id,status) VALUES(?,'pending')")->execute([$trackId]);
+    } catch (Throwable $e) { error_log('[RIVUNE listener upload] could not queue processing for #' . $trackId . ': ' . $e->getMessage()); }
 
     $stmt = $pdo->prepare('SELECT id, title, artist, album FROM tracks WHERE id = ?');
     $stmt->execute([$trackId]);

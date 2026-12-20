@@ -16,6 +16,34 @@ function rivune_processing_ensure_schema(PDO $pdo): void {
 }
 
 /**
+ * Read a listener upload's tags and embedded cover, then mark its job completed.
+ * Throws on failure; the caller records the error on the job.
+ */
+function rivune_process_track_job(PDO $pdo, int $trackId): void {
+  $stmt = $pdo->prepare('SELECT id, stored_name FROM tracks WHERE id = ?');
+  $stmt->execute([$trackId]);
+  $track = $stmt->fetch();
+  if (!$track) {
+    $pdo->prepare('DELETE FROM track_processing_jobs WHERE track_id = ?')->execute([$trackId]);
+    return;
+  }
+  $storedName = (string)$track['stored_name'];
+  $path = dirname(__DIR__) . '/storage/music/' . $storedName;
+  if (!preg_match('/\A[a-f0-9]{40}\.mp3\z/i', $storedName) || !is_file($path) || !is_readable($path)) {
+    throw new RuntimeException('The stored MP3 file is missing or invalid.');
+  }
+  $metadata = rivune_extract_mp3_metadata($path);
+  if ($metadata) {
+    $title = (string)($metadata['title'] ?? ''); $artist = (string)($metadata['artist'] ?? ''); $album = (string)($metadata['album'] ?? '');
+    $pdo->prepare("UPDATE tracks SET title = CASE WHEN ? <> '' THEN ? ELSE title END, artist = CASE WHEN ? <> '' THEN ? ELSE artist END, album = CASE WHEN ? <> '' THEN ? ELSE album END WHERE id = ?")
+        ->execute([$title, $title, $artist, $artist, $album, $album, $trackId]);
+  }
+  $artwork = rivune_extract_mp3_artwork($path);
+  if ($artwork !== null) rivune_save_embedded_artwork($trackId, $artwork);
+  $pdo->prepare("UPDATE track_processing_jobs SET status = 'completed', last_error = NULL WHERE track_id = ?")->execute([$trackId]);
+}
+
+/**
  * ID3 "ISO-8859-1" text is often really UTF-8 (many downloaders write it that
  * way). Converting that as Latin-1 yields mojibake such as "MÃ¥neskin".
  * Valid multibyte UTF-8 is far more likely than a Latin-1 string that happens

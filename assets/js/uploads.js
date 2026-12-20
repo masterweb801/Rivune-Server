@@ -148,6 +148,20 @@
     });
   }
 
+  async function processQueuedSongs() {
+    for (let step = 0; step < 2000; step++) {
+      let data = null;
+      try {
+        const response = await fetch('upload.php?action=process', { method: 'POST', credentials: 'same-origin', headers, cache: 'no-store' });
+        data = await response.json();
+      } catch (error) { break; }
+      if (!data || !data.ok) break;
+      if (data.processed && step % 5 === 4) await loadMine();
+      if (!data.progress || data.remaining <= 0) break;
+    }
+    await loadMine();
+  }
+
   async function handleFiles(files) {
     if (state.busy || !files.length) return;
     state.busy = true; renderQuota();
@@ -171,6 +185,9 @@
       notify(added === 1 ? 'Song added to the library.' : added + ' songs added to the library.');
       refreshLibrary();
     }
+    // Tags and covers are read after the upload, one song per request, like the admin uploads.
+    await processQueuedSongs();
+    refreshLibrary();
     // Clear finished rows after a moment so the list does not grow forever.
     setTimeout(() => { statusList.querySelectorAll('.is-done').forEach(item => item.remove()); }, 6000);
   }
