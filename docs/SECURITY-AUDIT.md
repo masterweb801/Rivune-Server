@@ -91,7 +91,7 @@ The following dedicated administrator routes were source-reviewed and each invok
 
 - `admin-alerts.php`
 - `admin-analytics.php`
-- `admin-artwork.php`
+- `admin-edit-song.php` (formerly `admin-artwork.php`)
 - `admin-backups.php`
 - `admin-change-password.php`
 - `admin-extract-artwork.php`

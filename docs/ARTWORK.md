@@ -9,7 +9,7 @@
 - The admin artwork upload remains optional and acts as a manual override. A newly uploaded MP3 with an embedded cover replaces the existing cover for that track; an MP3 without a cover does not erase an existing manual cover.
 
 - Admin navigation groups song tools under **Songs**: `admin-upload.php` for bulk uploads, `admin-songs.php` for search/delete and per-track artwork links, and `admin-extract-artwork.php` for batch extraction/optimization.
-- Admin-only per-track artwork management at `admin-artwork.php?id=TRACK_ID`.
+- Admin-only per-track artwork management at `admin-edit-song.php?id=TRACK_ID` (title, artist, album and artwork).
 - Public artwork delivery through `artwork.php?id=TRACK_ID`; the raw artwork directory remains under protected `storage/`.
 - JPEG, PNG, and WebP uploads up to 5 MB, with image signature/MIME and dimension checks.
 - One artwork image per track. Replacing an image safely swaps the file; removing it returns the player to its built-in music-note fallback.
@@ -35,7 +35,7 @@ Upload/replace these files from the `dev` branch:
 - `assets/js/app.js`
 - `assets/css/app.css` (if not already deployed with the previous admin layout fix)
 - `assets/css/app.css`
-- `admin-artwork.php` (new)
+- `admin-edit-song.php` (new; formerly `admin-artwork.php`)
 - `admin-extract-artwork.php` (new)
 - `lib/mp3_artwork.php` (new)
 - `lib/admin_logs.php` (replace; records artwork operations)
