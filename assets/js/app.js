@@ -1672,6 +1672,89 @@ const add=document.createElement('span');
     if(event.key==='Enter')handleSearchInput();
   });
   $('library-sort').addEventListener('change',event=>{sortMode=['alphabetical','newest'].includes(event.target.value)?event.target.value:'popular';fetchPage({reset:true});});
+  // Sort menu: the same custom menu on every device. The native <select> stays hidden and remains the value holder.
+  (function buildSortMenu(){
+    const select=$('library-sort');
+    const wrap=select&&select.closest('.sort-control');
+    if(!select||!wrap||wrap.dataset.custom)return;
+    wrap.dataset.custom='1';
+    select.hidden=true;
+    select.tabIndex=-1;
+    select.setAttribute('aria-hidden','true');
+    const menu=document.createElement('div');
+    menu.className='sort-menu';
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='sort-trigger';
+    button.setAttribute('aria-haspopup','listbox');
+    button.setAttribute('aria-expanded','false');
+    button.setAttribute('aria-labelledby','library-sort-label');
+    const label=document.createElement('span');
+    label.className='sort-trigger-label';
+    button.append(label);
+    button.insertAdjacentHTML('beforeend','<span class="sort-chevron" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>');
+    const list=document.createElement('ul');
+    list.className='sort-list';
+    list.setAttribute('role','listbox');
+    list.hidden=true;
+    const options=[...select.options].map(option=>{
+      const item=document.createElement('li');
+      item.className='sort-option';
+      item.setAttribute('role','option');
+      item.dataset.value=option.value;
+      item.tabIndex=-1;
+      item.textContent=option.textContent;
+      list.append(item);
+      return item;
+    });
+    menu.append(button,list);
+    select.before(menu);
+    const sync=()=>{
+      const current=select.options[select.selectedIndex];
+      label.textContent=current?current.textContent:'';
+      options.forEach(item=>{
+        const on=item.dataset.value===select.value;
+        item.classList.toggle('is-selected',on);
+        item.setAttribute('aria-selected',String(on));
+      });
+    };
+    const open=on=>{
+      list.hidden=!on;
+      button.setAttribute('aria-expanded',String(on));
+      if(on){
+        const chosen=options.find(item=>item.classList.contains('is-selected'))||options[0];
+        if(chosen)chosen.focus();
+      }
+    };
+    const choose=value=>{
+      if(select.value!==value){
+        select.value=value;
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      sync();
+      open(false);
+      button.focus();
+    };
+    button.addEventListener('click',()=>open(list.hidden));
+    button.addEventListener('keydown',event=>{
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();open(true);}
+    });
+    list.addEventListener('click',event=>{
+      const item=event.target.closest('.sort-option');
+      if(item)choose(item.dataset.value);
+    });
+    list.addEventListener('keydown',event=>{
+      const index=options.indexOf(document.activeElement);
+      if(event.key==='ArrowDown'){event.preventDefault();options[Math.min(options.length-1,index+1)].focus();}
+      else if(event.key==='ArrowUp'){event.preventDefault();options[Math.max(0,index-1)].focus();}
+      else if(event.key==='Home'){event.preventDefault();options[0].focus();}
+      else if(event.key==='End'){event.preventDefault();options[options.length-1].focus();}
+      else if(event.key==='Enter'||event.key===' '){event.preventDefault();if(index>=0)choose(options[index].dataset.value);}
+      else if(event.key==='Escape'||event.key==='Tab'){open(false);button.focus();}
+    });
+    document.addEventListener('click',event=>{if(!menu.contains(event.target))open(false);});
+    sync();
+  })();
   // The brand is an in-page home control; avoid navigating/reloading the player document.
   const brandLink=document.querySelector('.brand');
   if(brandLink)brandLink.addEventListener('click',event=>{
