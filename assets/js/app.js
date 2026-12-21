@@ -286,6 +286,8 @@
 
   var lastTrackEventKey='';
   let tracks=[], displayTracks=[], queue=[], current=-1, playbackMode='loop-all', shuffled=false, pointerStart=null, playlistQueue=null;
+  // A shared song opened from a link, waiting for Play (see the sharing section below).
+  let cuedTrack=null, cuedInNative=false;
   // Android bridge (contract "rivune.playback"). The app advertises the highest version it
   // speaks in setNativeMode(); the page uses the lower of the two, so old apps keep working.
   const BRIDGE_VERSION=2;
@@ -1085,6 +1087,8 @@ const add=document.createElement('span');
   function playTrack(t,customQueue=null){
     // Check the actual active track before replacing the current queue.
     const activeTrack=queue[current]||null;
+    // Choosing a song replaces any shared song that was waiting to be played.
+    cuedTrack=null;cuedInNative=false;
     const reselectingActive=!!(activeTrack&&String(activeTrack.id)===String(t.id));
     // A custom queue is a bounded collection, such as one playlist.
     if(Array.isArray(customQueue)&&customQueue.length){
@@ -1221,7 +1225,6 @@ const add=document.createElement('span');
   // ---- Sharing songs and opening shared links (?track=ID) -------------------------------
   // A shared link opens the expanded player on that song and cues it. Nothing plays until the
   // listener taps play. Opening a link pauses whatever was playing before.
-  let cuedTrack=null;
   const trackShareLink=t=>location.origin+'/?track='+encodeURIComponent(String(t.id));
   async function shareCurrentTrack(){
     const t=queue[current];
@@ -1239,7 +1242,11 @@ const add=document.createElement('span');
     catch(error){shellToast(link);}
   }
   function cueSharedTrack(t){
-    if(nativeMode){if(nativePlaybackState?.isPlaying)sendNative('pause');}
+    if(nativeMode){
+      // The Android player loads the song and keeps it paused until Play. Older app builds only pause.
+      if(nativeCapabilities.has('cueTrack')){sendNative('cueTrack',{track:{...t}});cuedInNative=true;}
+      else if(nativePlaybackState?.isPlaying)sendNative('pause');
+    }
     else{
       if(!audio.paused)audio.pause();
       // Browsers: start downloading the song now, but keep it paused until the listener taps play.
@@ -1266,7 +1273,11 @@ const add=document.createElement('span');
   }
   function togglePlayback(){
     // A cued shared song starts here, and only here.
-    if(cuedTrack){const t=cuedTrack;cuedTrack=null;queue=[];current=-1;playTrack(t);return;}
+    if(cuedTrack){
+      const t=cuedTrack,loadedInNative=cuedInNative;cuedTrack=null;cuedInNative=false;
+      if(loadedInNative){queue=[t];current=0;sendNative('play');sync();return;}
+      queue=[];current=-1;playTrack(t);return;
+    }
     if(nativeMode){
       if(current<0&&queue.length){playTrack(queue[0]);return;}
       sendNative(nativePlaybackState?.isPlaying?'pause':'play');return;
