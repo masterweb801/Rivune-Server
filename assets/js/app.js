@@ -525,7 +525,16 @@ const add=document.createElement('span');
     button.setAttribute('aria-pressed',active?'true':'false');
     button.title=active?'Remove from favourites':'Add to favourites';
   }
-  document.addEventListener('rivune:favorites-updated',()=>{if(displayTracks.length)renderVirtualWindow(true);});
+  // A favourite change only flips the heart on rows already on screen. Rebuilding the
+  // whole window here replaced every row and could move the page under the reader.
+  document.addEventListener('rivune:favorites-updated',()=>{
+    if(!displayTracks.length)return;
+    displayTracks.forEach(track=>{
+      const row=virtualRowNodes.get(String(track.id));
+      const button=row&&row.querySelector('.track-favorite');
+      if(button)syncTrackFavoriteButton(button,track);
+    });
+  });
     function renderVirtualWindow(force=false){
     const shown=displayTracks;
     if(!shown.length)return;
@@ -577,7 +586,15 @@ const add=document.createElement('span');
     // Drop rows outside the current overscan window, but reuse every overlapping row.
     // Moving existing nodes through a fragment preserves their loaded image surfaces.
     virtualRowNodes=activeRowNodes;
+    // Swapping rows can shorten the page for a moment; keep the reader's position fixed.
+    const keepY=window.pageYOffset||document.documentElement.scrollTop||0;
     list.replaceChildren(fragment);
+    if(Math.abs((window.pageYOffset||document.documentElement.scrollTop||0)-keepY)>0.5){
+      const root=document.documentElement,previousBehavior=root.style.scrollBehavior;
+      root.style.scrollBehavior='auto';
+      window.scrollTo(0,keepY);
+      root.style.scrollBehavior=previousBehavior;
+    }
     updateActiveTrack();
   }
   function render(){
