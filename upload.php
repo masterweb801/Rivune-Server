@@ -96,7 +96,7 @@ try {
     $stmt = $pdo->prepare('SELECT id, title, artist, album FROM tracks WHERE owner_user_id = ? ORDER BY id DESC LIMIT 100');
     $stmt->execute([$userId]);
     $tracks = array_map('upload_track_payload', $stmt->fetchAll());
-    upload_reply(['ok' => true, 'tracks' => $tracks, 'count' => count($tracks), 'max_tracks' => $limits['max_tracks'], 'max_file_bytes' => $limits['max_file_bytes']]);
+    upload_reply(['ok' => true, 'tracks' => $tracks, 'count' => count($tracks), 'max_tracks' => $limits['max_tracks'], 'max_file_bytes' => $limits['max_file_bytes'], 'max_batch_bytes' => $limits['max_batch_bytes'], 'max_files' => $limits['max_files']]);
   }
 
   if ($action === 'delete' && $isPost) {

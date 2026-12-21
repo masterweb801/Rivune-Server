@@ -6,6 +6,9 @@ declare(strict_types=1);
 const RIVUNE_LISTENER_MAX_TRACKS = 20;
 const RIVUNE_LISTENER_MAX_FILE_BYTES = 15 * 1024 * 1024;
 const RIVUNE_LISTENER_MAX_PER_HOUR = 10;
+/** One upload (selection) is at most 5 songs and 25 MB together; each song is still capped at 15 MB. */
+const RIVUNE_LISTENER_MAX_FILES = 5;
+const RIVUNE_LISTENER_MAX_BATCH_BYTES = 25 * 1024 * 1024;
 /** Library-wide ceiling on songs added by listeners, so many accounts cannot fill the hosting disk. */
 const RIVUNE_LISTENER_GLOBAL_MAX_TRACKS = 600;
 
@@ -30,7 +33,15 @@ function rivune_listener_upload_limits(): array {
   if ($phpFile > 0) $maxFile = min($maxFile, $phpFile);
   $phpPost = rivune_ini_size_bytes(ini_get('post_max_size'));
   if ($phpPost > 0) $maxFile = min($maxFile, max(0, $phpPost - 512 * 1024));
-  return ['max_tracks' => RIVUNE_LISTENER_MAX_TRACKS, 'max_file_bytes' => $maxFile, 'max_per_hour' => RIVUNE_LISTENER_MAX_PER_HOUR];
+  $maxBatch = RIVUNE_LISTENER_MAX_BATCH_BYTES;
+  if ($phpPost > 0) $maxBatch = min($maxBatch, max(0, $phpPost - 512 * 1024));
+  return [
+    'max_tracks' => RIVUNE_LISTENER_MAX_TRACKS,
+    'max_file_bytes' => $maxFile,
+    'max_batch_bytes' => $maxBatch,
+    'max_files' => RIVUNE_LISTENER_MAX_FILES,
+    'max_per_hour' => RIVUNE_LISTENER_MAX_PER_HOUR
+  ];
 }
 
 function rivune_listener_track_count(PDO $pdo, int $userId): int {

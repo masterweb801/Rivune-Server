@@ -28,8 +28,8 @@ RIVUNE is a PHP/MySQL MP3 streaming website. The public can browse and listen wi
 
 ## Uploading music
 - Open `https://your-domain.example/admin.php`, sign in, choose multiple MP3 files in the file picker, then upload them together.
-- The current InfinityFree deployment intentionally caps each MP3 at 9 MB and each batch at 18 MB. Runtime PHP settings can reduce these caps further; the upload page displays the effective limits and validates each selection before sending it.
-- InfinityFree documents a 10 MB per-file storage ceiling and a PHP upload ceiling. Do not advertise or attempt 25 MB uploads on this host. If migrating to another host, verify its persistent file-size, `upload_max_filesize`, `post_max_size`, `max_input_time`, and `max_file_uploads` limits before increasing the application caps.
+- Limits per upload (admin and listener): up to 5 songs, each up to 15 MB, and up to 25 MB together. Runtime PHP settings can reduce these caps further; the upload page displays the effective limits and validates each selection before sending it.
+- InfinityFree documents a 10 MB per-file storage ceiling and a PHP upload ceiling, so songs above the host's ceiling will fail there even though the application allows 15 MB. If migrating to another host, verify its persistent file-size, `upload_max_filesize`, `post_max_size`, `max_input_time`, and `max_file_uploads` limits against these caps.
 - Titles come from filenames. Optional artist and album fields are shared by all files in that batch.
 
 ## Updating the website without losing songs

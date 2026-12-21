@@ -7,7 +7,7 @@
   const $ = id => document.getElementById(id);
   const pick = $('upload-pick'), rights = $('upload-rights'), quota = $('upload-quota');
   const statusList = $('upload-status'), list = $('upload-list'), empty = $('upload-empty');
-  const state = { count: 0, max: 20, maxBytes: 15 * 1024 * 1024, busy: false, tracks: null };
+  const state = { count: 0, max: 20, maxBytes: 15 * 1024 * 1024, maxFiles: 5, maxBatch: 25 * 1024 * 1024, busy: false, tracks: null };
   // Match the admin upload success chime and unlock Web Audio during the user's
   // tap, before the native file picker and asynchronous upload begin.
   let uploadAudioContext = null;
@@ -121,6 +121,8 @@
       const quotaChanged=state.count!==data.count||state.max!==data.max_tracks||state.maxBytes!==data.max_file_bytes;
       if(JSON.stringify(state.tracks)!==JSON.stringify(freshTracks)){state.tracks=freshTracks;renderTracks(freshTracks);}
       if(quotaChanged){state.count=data.count;state.max=data.max_tracks;state.maxBytes=data.max_file_bytes;renderQuota();}
+      if(data.max_files)state.maxFiles=data.max_files;
+      if(data.max_batch_bytes)state.maxBatch=data.max_batch_bytes;
     } catch (error) { /* offline: keep what is shown */ }
   }
 
@@ -164,6 +166,18 @@
 
   async function handleFiles(files) {
     if (state.busy || !files.length) return;
+    // One upload is at most state.maxFiles songs and state.maxBatch bytes together.
+    const batchBytes = files.reduce((sum, file) => sum + file.size, 0);
+    if (files.length > state.maxFiles) {
+      input.value = '';
+      notify('Choose up to ' + state.maxFiles + ' songs at a time.');
+      return;
+    }
+    if (batchBytes > state.maxBatch) {
+      input.value = '';
+      notify('Those songs add up to ' + mb(batchBytes) + ' MB. The limit per upload is ' + mb(state.maxBatch) + ' MB.');
+      return;
+    }
     state.busy = true; renderQuota();
     let added = 0, room = state.max - state.count;
     for (const file of files) {
