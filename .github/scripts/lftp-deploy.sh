@@ -100,14 +100,11 @@ run_removals() {
 
 write_put_rc() {
   # $1 = upload list. One put per file; any failure stops the run so the whole attempt is retried.
-  local dir p
+  # Folders are created in their own step (see make_dirs): this host answers "550 File exists"
+  # for mkdir on an existing folder, which must not stop the uploads.
   {
     lftp_header
     echo "set cmd:fail-exit yes"
-    while IFS= read -r p; do
-      dir=$(dirname "$p")
-      if [ "$dir" != "." ]; then echo "mkdir -p '${REMOTE_DIR%/}/${dir}'"; fi
-    done < "$1" | LC_ALL=C sort -u
     while IFS= read -r p; do
       echo "put '${p}' -o '${REMOTE_DIR%/}/${p}'"
     done < "$1"
@@ -115,31 +112,18 @@ write_put_rc() {
   } > "$PUT_RC"
 }
 
-unlock_refused_files() {
-  # $1 = log file. The server sometimes refuses to overwrite an existing file
-  # ("553 Can't open that file: Permission denied (name)"). For each such repository file,
-  # delete that one file (never an excluded or protected path) so the next attempt re-uploads it.
-  local log="$1" name path target removed=0
-  while IFS= read -r name; do
-    [ -n "$name" ] || continue
-    # Find the repository path lftp was transferring when the failure happened.
-    path=$(grep -F "Transferring file \`" "$log" | grep -F "/${name}'" -m1 | sed -n "s/.*Transferring file \`\(.*\)'.*/\1/p" || true)
-    [ -n "$path" ] || path=$(grep -F "Transferring file \`${name}'" "$log" | head -1 | sed -n "s/.*Transferring file \`\(.*\)'.*/\1/p" || true)
-    if [ -z "$path" ] || [ ! -f "$path" ]; then
-      echo "::warning::Cannot locate repository path for refused file ${name}; not deleting anything."
-      continue
-    fi
-    if printf '%s\n' "$path" | grep -E -q "$EXCLUDE_RE|^/|\.\.|\.md$"; then
-      echo "::warning::Refused file ${path} is excluded from deploy; not deleting anything."
-      continue
-    fi
-    target="${REMOTE_DIR%/}/${path}"
-    echo "Server refused to overwrite ${path}; deleting that single file so it can be re-uploaded."
-    timeout 120 lftp -c "set ftp:passive-mode true; set ftp:ssl-allow no; set net:timeout 60; open -u '${FTP_USER}','${FTP_PASS//\'/\'\\\'\'}' ftp://${FTP_SERVER}; rm '${target}'; bye" \
-      || echo "::warning::Delete of ${target} failed; the next attempt will report it again."
-    removed=$((removed + 1))
-  done < <(grep -E "Access failed:.*Permission denied" "$log" | sed -n 's/.*(\([^()]*\))[[:space:]]*$/\1/p' | sort -u)
-  [ "$removed" -gt 0 ]
+make_dirs() {
+  # $1 = upload list. Creates every needed folder; errors for folders that already exist are ignored.
+  local rc="$WORK/dirs.rc" dir p
+  {
+    lftp_header
+    while IFS= read -r p; do
+      dir=$(dirname "$p")
+      if [ "$dir" != "." ]; then echo "mkdir -p '${REMOTE_DIR%/}/${dir}'"; fi
+    done < "$1" | LC_ALL=C sort -u
+    echo "bye"
+  } > "$rc"
+  lftp -f "$rc" >"$WORK/dirs.log" 2>&1 || true
 }
 
 run_lftp() {
@@ -204,6 +188,7 @@ case "$MODE" in
     # Upload each repository file with its own put.
     list_upload_files > "$WORK/files.txt"
     echo "Uploading $(wc -l < "$WORK/files.txt") files, one at a time."
+    make_dirs "$WORK/files.txt"
     write_put_rc "$WORK/files.txt"
     run_puts "$WORK/put.log"
     cat "$WORK/put.log"
