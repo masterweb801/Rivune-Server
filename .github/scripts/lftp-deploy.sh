@@ -21,6 +21,7 @@ MAX_REMOVALS="${MAX_REMOVALS:-25}"
 PARALLEL=1
 WORK="$(mktemp -d)"
 SCRIPT_FILE="$WORK/lftp.rc"
+PUT_RC="$WORK/put.rc"
 trap 'rm -rf "$WORK"' EXIT
 
 # Excluded from uploads and deletes. Regex against the path relative to the deploy folder.
@@ -34,10 +35,10 @@ if ! command -v lftp >/dev/null 2>&1; then
   sudo apt-get install -y -qq lftp
 fi
 
-write_rc() {
-  # $1 = extra mirror options. Single quotes in the password are escaped for lftp.
+lftp_header() {
+  # Connection settings plus open. Single quotes in the password are escaped for lftp.
   local password="${FTP_PASS//\'/\'\\\'\'}"
-  cat > "$SCRIPT_FILE" <<RC
+  cat <<RC
 set ftp:passive-mode true
 set ftp:ssl-allow no
 set net:timeout 60
@@ -45,11 +46,73 @@ set net:max-retries 5
 set net:reconnect-interval-base 5
 set net:reconnect-interval-multiplier 1.5
 open -u '${FTP_USER}','${password}' ftp://${FTP_SERVER}
+RC
+}
+
+write_rc() {
+  # $1 = extra mirror options. Used by dryrun and verify only (mirror plans, uploads nothing).
+  {
+    lftp_header
+    cat <<RC
 mirror --reverse --no-perms --verbose=1 --parallel=${PARALLEL} $1 \
   --exclude='${EXCLUDE_RE}' --exclude='(^|/)\.git' --exclude='\.md\$' \
   ./ '${REMOTE_DIR}'
 bye
 RC
+  } > "$SCRIPT_FILE"
+}
+
+list_upload_files() {
+  # Repository files that deploy uploads, relative to the deploy folder.
+  find . -type f -print | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r p; do
+    if printf '%s\n' "$p" | grep -E -q "$EXCLUDE_RE|(^|/)\.git(/|$)|\.md$"; then continue; fi
+    printf '%s\n' "$p"
+  done
+}
+
+collect_removals() {
+  # $1 = mirror dry-run log. Stale remote files that deploy may delete, validated like uploads.
+  local log="$1" p
+  grep -F 'Removing old file `' "$log" | sed -n "s/.*Removing old file \`\(.*\)'\$/\1/p" | while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    if printf '%s\n' "$p" | grep -E -q "$EXCLUDE_RE|^/|\.\.|\.md$|(^|/)\.git(/|$)"; then
+      echo "::warning::Not deleting ${p}: excluded path." >&2
+      continue
+    fi
+    printf '%s\n' "$p"
+  done
+}
+
+run_removals() {
+  # $1 = removal list. Deletes each stale file in its own command; a missing file is not fatal.
+  local rc="$WORK/rm.rc" log="$WORK/rm.log" p
+  [ -s "$1" ] || return 0
+  {
+    lftp_header
+    while IFS= read -r p; do
+      [ -n "$p" ] && echo "rm '${REMOTE_DIR%/}/${p}'"
+    done < "$1"
+    echo "bye"
+  } > "$rc"
+  lftp -f "$rc" >"$log" 2>&1 || echo "::warning::Some stale files could not be deleted; see log below."
+  cat "$log"
+}
+
+write_put_rc() {
+  # $1 = upload list. One put per file; any failure stops the run so the whole attempt is retried.
+  local dir p
+  {
+    lftp_header
+    echo "set cmd:fail-exit yes"
+    while IFS= read -r p; do
+      dir=$(dirname "$p")
+      if [ "$dir" != "." ]; then echo "mkdir -p '${REMOTE_DIR%/}/${dir}'"; fi
+    done < "$1" | LC_ALL=C sort -u
+    while IFS= read -r p; do
+      echo "put '${p}' -o '${REMOTE_DIR%/}/${p}'"
+    done < "$1"
+    echo "bye"
+  } > "$PUT_RC"
 }
 
 unlock_refused_files() {
@@ -93,6 +156,19 @@ run_lftp() {
   return 1
 }
 
+run_puts() {
+  # $1 = log file. Each attempt re-puts every file; puts overwrite, so a retry is safe.
+  local attempt
+  for attempt in 1 2 3; do
+    if lftp -f "$PUT_RC" >"$1" 2>&1; then return 0; fi
+    echo "upload attempt ${attempt} failed; retrying in 15 seconds."
+    sleep 15
+  done
+  echo "::error::Upload failed after 3 attempts. Last output:"
+  tail -40 "$1"
+  return 1
+}
+
 guard_paths() {
   # $1 = log file. Aborts if the planned work touches protected paths or deletes too much.
   local log="$1" bad removals
@@ -119,10 +195,18 @@ case "$MODE" in
     echo "Dry run finished. Files listed above would be uploaded or deleted."
     ;;
   deploy)
-    write_rc "--delete --overwrite"
-    run_lftp "$WORK/deploy.log"
-    cat "$WORK/deploy.log"
-    guard_paths "$WORK/deploy.log"
+    # Plan stale files with a mirror dry run (uploads nothing), then delete them one at a time.
+    write_rc "--dry-run --delete --overwrite"
+    run_lftp "$WORK/plan.log"
+    guard_paths "$WORK/plan.log"
+    collect_removals "$WORK/plan.log" > "$WORK/removals.txt"
+    run_removals "$WORK/removals.txt"
+    # Upload each repository file with its own put.
+    list_upload_files > "$WORK/files.txt"
+    echo "Uploading $(wc -l < "$WORK/files.txt") files, one at a time."
+    write_put_rc "$WORK/files.txt"
+    run_puts "$WORK/put.log"
+    cat "$WORK/put.log"
     echo "Deploy finished."
     ;;
   verify)
