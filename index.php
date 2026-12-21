@@ -12,7 +12,22 @@ foreach ($rivuneBuildFiles as $rivuneFile) $rivuneBuild = max($rivuneBuild, (int
 ?><!doctype html>
 <html lang="en" data-theme="dark">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>try{if(window.RivuneNative)document.documentElement.classList.add("native-insets")}catch(e){}
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script>
+// On Android Chrome-style browsers, hand the first visit of each browser session to the installed
+// RIVUNE app. If the app is not installed, Chrome opens the same page in the browser (fallback URL),
+// and the sessionStorage flag stops that from looping. Never runs inside the app's own WebView.
+(function(){
+  try{
+    if(window.RivuneNative||/;\s*wv\)/.test(navigator.userAgent))return;
+    if(location.hostname!=='rivune.page.gd'||!/Android/i.test(navigator.userAgent))return;
+    var flag='rivune-app-handoff';
+    if(sessionStorage.getItem(flag))return;
+    sessionStorage.setItem(flag,'1');
+    var fallback=encodeURIComponent(location.href.split('#')[0]);
+    location.replace('intent://'+location.host+location.pathname+location.search+'#Intent;scheme=https;package=com.logicrealm.rivune;S.browser_fallback_url='+fallback+';end');
+  }catch(e){}
+})();
+</script><script>try{if(window.RivuneNative)document.documentElement.classList.add("native-insets")}catch(e){}
 try{var pm=localStorage.getItem("rivune-perf"),lite=pm==="lite"||(pm!=="full"&&((window.RivuneNative&&RivuneNative.isLowEndDevice&&RivuneNative.isLowEndDevice())||(navigator.deviceMemory&&navigator.deviceMemory<=2)));if(lite)document.documentElement.classList.add("perf-lite")}catch(e){}</script>
 <meta name="theme-color" content="#11111d"><meta name="description" content="RIVUNE — discover and stream music.">
 <meta name="apple-mobile-web-app-capable" content="yes">
