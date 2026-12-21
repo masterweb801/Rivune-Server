@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check every uploaded file's size on the FTP server and re-upload any that differ.
+Images only need a non-empty copy, because the host re-encodes them.
 
 Plain FTP only (ftplib): SIZE per file, STOR for repairs. No directory listings,
 which this host times out on.
@@ -13,6 +14,10 @@ import os
 import re
 import sys
 import time
+
+# The host re-encodes images on upload, so their stored size never matches the repository.
+# For these files the check is only that the server copy exists and is not empty.
+IMAGE_EXT = ('.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico')
 
 PROTECTED = re.compile(r'^(\.git|\.github|docs|api|storage|public/artwork)(/|$)|(^|/)\.git(/|$)|^/|\.\.')
 SOURCE = os.environ.get('SOURCE_DIR', '.')
@@ -69,9 +74,15 @@ def main():
         for rel in pending:
             local = os.path.getsize(os.path.join(SOURCE, rel))
             remote = remote_size(ftp, rel)
-            if remote != local:
+            if rel.lower().endswith(IMAGE_EXT):
+                ok = remote is not None and remote > 0
+                expect = 'a non-empty copy'
+            else:
+                ok = remote == local
+                expect = f'{local} bytes'
+            if not ok:
                 shown = remote if remote is not None else 'unknown'
-                print(f'::warning::{rel}: repository {local} bytes, server {shown}')
+                print(f'::warning::{rel}: expected {expect}, server {shown}')
                 bad.append(rel)
         print(f'Check {attempt}: {len(bad)} of {len(pending)} files differ.')
         if not bad:
