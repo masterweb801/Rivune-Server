@@ -1139,7 +1139,9 @@ const add=document.createElement('span');
       sync();updateTimeline();if(nativeBridgeVersion<2)publishQueue('user');return;
     }
     isBuffering=true;playbackRecovery.lastStablePosition=0;
-    audio.src=t.stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(()=>{sync();});sync();updateTimeline();
+    // A shared song may already be loading from its link; keep that download instead of restarting it.
+    if(!(audio.src&&audio.src.endsWith(String(t.stream_url)))){audio.src=t.stream_url;audio.load();}
+    audio.play().then(()=>{isBuffering=false;sync();}).catch(()=>{sync();});sync();updateTimeline();
   }
   function next(){
     // Native playback owns its queue. The WebView's reconstructed queue can
@@ -1238,7 +1240,11 @@ const add=document.createElement('span');
   }
   function cueSharedTrack(t){
     if(nativeMode){if(nativePlaybackState?.isPlaying)sendNative('pause');}
-    else if(!audio.paused)audio.pause();
+    else{
+      if(!audio.paused)audio.pause();
+      // Browsers: start downloading the song now, but keep it paused until the listener taps play.
+      audio.preload='auto';audio.src=t.stream_url;audio.load();
+    }
     cuedTrack=t;
     queue=[t];current=0;
     sync();
