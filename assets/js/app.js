@@ -556,6 +556,11 @@ const add=document.createElement('span');
     virtualStartRow=startRow;
     virtualEndRow=endRow;
     virtualColumns=columns;
+    // Read the reader's position and the list height before any row is moved. Moving rows
+    // out of the live list shortens the page, and reading after that lets the browser
+    // clamp the scroll position, which is the jump the reader sees.
+    const keepY=window.pageYOffset||document.documentElement.scrollTop||0;
+    list.style.minHeight=list.getBoundingClientRect().height+'px';
     const fragment=document.createDocumentFragment();
     const activeRowNodes=new Map();
     const topHeight=startRow>0?Math.max(0,startRow*rowPitch-rowGap):0;
@@ -589,7 +594,6 @@ const add=document.createElement('span');
     // Moving existing nodes through a fragment preserves their loaded image surfaces.
     virtualRowNodes=activeRowNodes;
     // Swapping rows can shorten the page for a moment; keep the reader's position fixed.
-    const keepY=window.pageYOffset||document.documentElement.scrollTop||0;
     list.replaceChildren(fragment);
     if(Math.abs((window.pageYOffset||document.documentElement.scrollTop||0)-keepY)>0.5){
       const root=document.documentElement,previousBehavior=root.style.scrollBehavior;
@@ -597,6 +601,7 @@ const add=document.createElement('span');
       window.scrollTo(0,keepY);
       root.style.scrollBehavior=previousBehavior;
     }
+    list.style.minHeight='';
     updateActiveTrack();
   }
   function render(){
