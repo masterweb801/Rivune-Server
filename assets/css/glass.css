@@ -567,3 +567,10 @@ html[data-theme=light] .sort-chevron{background:#6f4fd8;}
 .sort-option:hover,.sort-option:focus-visible{background:rgba(139,108,240,.18);outline:none;}
 .sort-option.is-selected::after{content:'\2713';color:#8b6cf0;font-weight:700;}
 html[data-theme=light] .sort-option.is-selected::after{color:#6f4fd8;}
+
+/* Sort menu blur follows the app: the glass blur normally, a solid surface in lite mode (html.perf-lite). */
+.sort-trigger,.sort-list{-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);}
+html.perf-lite .sort-trigger,html.perf-lite .sort-list{
+  background:var(--surface)!important;box-shadow:none!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
