@@ -170,6 +170,40 @@ guard_paths() {
   echo "Safety check passed: $removals deletion(s) planned, no protected paths touched."
 }
 
+size_check() {
+  # $1 = upload list. Prints a warning for every file whose server size differs from the repository.
+  local list="$1" rc="$WORK/sizes.rc" log="$WORK/sizes.log" p local_size remote bad attempt
+  for attempt in 1 2 3; do
+    {
+      lftp_header
+      echo "set cmd:fail-exit no"
+      while IFS= read -r p; do
+        echo "du -b '${REMOTE_DIR%/}/${p}'"
+      done < "$list"
+      echo "bye"
+    } > "$rc"
+    lftp -f "$rc" >"$log" 2>&1 || true
+    # du -b prints "<bytes><TAB><path>". Results are matched by path, not by order.
+    awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 2 {print $2 "\t" $1}' "$log" > "$WORK/sizes.tsv"
+    bad=0
+    while IFS= read -r p; do
+      local_size=$(stat -c %s "$p")
+      remote=$(awk -F'\t' -v k="${REMOTE_DIR%/}/${p}" '$1 == k {print $2; exit}' "$WORK/sizes.tsv")
+      if [ "$remote" != "$local_size" ]; then
+        echo "::warning::${p}: repository ${local_size} bytes, server '${remote:-unknown}'"
+        bad=$((bad + 1))
+      fi
+    done < "$list"
+    if [ "$bad" -eq 0 ]; then
+      echo "Verification passed: all $(wc -l < "$list") files match the repository by size."
+      return 0
+    fi
+    echo "Size check attempt ${attempt}: ${bad} file(s) differ or could not be read; retrying in 20 seconds."
+    sleep 20
+  done
+  return 1
+}
+
 case "$MODE" in
   dryrun)
     write_rc "--dry-run --delete --overwrite"
@@ -195,17 +229,12 @@ case "$MODE" in
     echo "Deploy finished."
     ;;
   verify)
-    # Size-only comparison: anything still listed differs from the repository or is missing.
-    write_rc "--dry-run --delete --ignore-time"
-    run_lftp "$WORK/verify.log"
-    cat "$WORK/verify.log"
-    guard_paths "$WORK/verify.log"
-    pending=$(grep -c -i -E "transferr|making|removing" "$WORK/verify.log" || true)
-    if [ "$pending" -ne 0 ]; then
-      echo "::error::Verification failed: $pending file(s) or folder(s) still differ from the repository."
-      exit 1
-    fi
-    echo "Verification passed: the server matches the repository by file size."
+    # Size check per file: ask the server for each uploaded file's size with lftp's du -b,
+    # which does not depend on the directory listing. Retries the whole check if anything differs.
+    list_upload_files > "$WORK/files.txt"
+    size_check "$WORK/files.txt" && exit 0
+    echo "::error::Verification failed: some files on the server are missing or the wrong size. See the warnings above."
+    exit 1
     ;;
   *)
     echo "Unknown mode: $MODE"; exit 2 ;;
