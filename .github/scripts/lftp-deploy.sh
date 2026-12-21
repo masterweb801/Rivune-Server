@@ -73,7 +73,7 @@ list_upload_files() {
 collect_removals() {
   # $1 = mirror dry-run log. Stale remote files that deploy may delete, validated like uploads.
   local log="$1" p
-  grep -F 'Removing old file `' "$log" | sed -n "s/.*Removing old file \`\(.*\)'\$/\1/p" | while IFS= read -r p; do
+  { grep -F 'Removing old file `' "$log" | sed -n "s/.*Removing old file \`\(.*\)'\$/\1/p" || true; } | while IFS= read -r p; do
     [ -n "$p" ] || continue
     if printf '%s\n' "$p" | grep -E -q "$EXCLUDE_RE|^/|\.\.|\.md$|(^|/)\.git(/|$)"; then
       echo "::warning::Not deleting ${p}: excluded path." >&2
