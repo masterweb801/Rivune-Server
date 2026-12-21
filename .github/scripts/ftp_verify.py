@@ -20,7 +20,9 @@ REMOTE = os.environ['REMOTE_DIR'].rstrip('/')
 
 
 def connect():
-    host, _, port = os.environ['FTP_SERVER'].partition(':')
+    # Accept "host", "host:port", or the same with an ftp:// prefix or trailing slash.
+    server = re.sub(r'^[a-z]+://', '', os.environ['FTP_SERVER'].strip()).rstrip('/')
+    host, _, port = server.partition(':')
     ftp = ftplib.FTP()
     ftp.connect(host, int(port or 21), timeout=60)
     ftp.login(os.environ['FTP_USER'], os.environ['FTP_PASS'])
