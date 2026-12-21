@@ -14,13 +14,54 @@ concurrency:
 
 jobs:
   deploy:
-    name: FTP deployment
+    name: Partial FTP deployment (production)
     runs-on: ubuntu-latest
+    env:
+      FTP_SERVER: ${{ secrets.INFINITYFREE_FTP_SERVER }}
+      FTP_USER: ${{ secrets.INFINITYFREE_FTP_USERNAME }}
+      FTP_PASS: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
+      REMOTE_DIR: /rivune.page.gd/htdocs
     steps:
       - name: Check out main
         uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
 
-      - name: Deploy RIVUNE application files
+      - name: Restore last deployed commit
+        uses: actions/cache/restore@v4
+        with:
+          path: .deploy-state
+          key: rivune-production-deployed-${{ github.run_id }}
+          restore-keys: |
+            rivune-production-deployed-
+
+      - name: Work out which files to upload
+        id: plan
+        run: |
+          set -euo pipefail
+          EXCLUDE='^(\.git|\.github|docs|api|storage|public/artwork)(/|$)|(^|/)\.git(/|$)|\.md$'
+          if [ -s .deploy-state ] && git cat-file -e "$(cat .deploy-state)^{commit}" 2>/dev/null; then
+            BASE=$(cat .deploy-state)
+            echo "Uploading changes since $BASE"
+            git diff --name-only --diff-filter=ACMR "$BASE" HEAD > changed.txt
+          else
+            echo "No usable deploy state: uploading every file."
+            git ls-files > changed.txt
+          fi
+          grep -Ev "$EXCLUDE" changed.txt | sort -u > upload.txt || true
+          git ls-files | grep -Ev "$EXCLUDE" | sort -u > verify.txt
+          rm -rf staging && mkdir staging
+          while IFS= read -r f; do
+            mkdir -p "staging/$(dirname "$f")"
+            cp "$f" "staging/$f"
+          done < upload.txt
+          echo "Files to upload: $(wc -l < upload.txt)"
+          echo "Files to verify: $(wc -l < verify.txt)"
+          if [ -s upload.txt ]; then echo "has_upload=true" >> "$GITHUB_OUTPUT"; else echo "has_upload=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Upload changed files
+        if: steps.plan.outputs.has_upload == 'true'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.INFINITYFREE_FTP_SERVER }}
@@ -28,18 +69,20 @@ jobs:
           password: ${{ secrets.INFINITYFREE_FTP_PASSWORD }}
           protocol: ftp
           port: 21
-          local-dir: ./
+          local-dir: staging/
           server-dir: /rivune.page.gd/htdocs/
           dangerous-clean-slate: false
-          exclude: |
-            **/.git/**
-            .git/**
-            **/.git*
-            **/.github/**
-            **/README.md
-            api/**
-            **/api/**
-            storage/**
-            **/storage/**
-            docs/**
-            **/docs/**
+
+      - name: Check every file's size and repair mismatches
+        run: |
+          set -euo pipefail
+          SOURCE_DIR=. python3 .github/scripts/ftp_verify.py verify.txt
+
+      - name: Save deployed commit
+        run: echo "$GITHUB_SHA" > .deploy-state
+
+      - name: Remember this commit for the next deploy
+        uses: actions/cache/save@v4
+        with:
+          path: .deploy-state
+          key: rivune-production-deployed-${{ github.run_id }}

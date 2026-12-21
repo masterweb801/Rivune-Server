@@ -225,6 +225,7 @@
       if(playlist.artwork_url){const image=el('img');image.src=playlist.artwork_url;image.alt='';image.loading='lazy';art.append(image);}else art.textContent='♫';
       const detailsNode=el('div','playlist-card-copy');
       detailsNode.append(el('strong','',playlist.name),el('span','',Number(playlist.track_count)+' '+(Number(playlist.track_count)===1?'song':'songs')));
+      if(playlist.shared)detailsNode.append(el('small','playlist-shared-by','Shared by '+(playlist.owner_name||'someone')+(playlist.can_edit?' · Editor':' · View only')));
       if(playlist.pending)detailsNode.append(el('small','playlist-pending-label','Saving…'));
       const open=el('button','playlist-open');open.type='button';open.disabled=!!playlist.pending;open.setAttribute('aria-label','Open '+playlist.name);
       open.append(art,detailsNode,el('span','playlist-chevron','›'));
@@ -245,7 +246,7 @@
     const first=activeTracks[0];
     if(first&&first.artwork_url){const image=el('img');image.src=first.artwork_url;image.alt='';artwork.append(image);}else artwork.textContent='♫';
     const info=el('div','playlist-detail-copy');
-    info.append(el('p','eyebrow','PLAYLIST'),el('h3','',playlist.name),el('span','',activeTracks.length+' '+(activeTracks.length===1?'song':'songs')));
+    info.append(el('p','eyebrow',playlist.shared?'SHARED BY '+String(playlist.owner_name||'someone').toUpperCase()+(playlist.can_edit?' · EDITOR':' · VIEW ONLY'):'PLAYLIST'),el('h3','',playlist.name),el('span','',activeTracks.length+' '+(activeTracks.length===1?'song':'songs')+(playlist.shared?' · updates automatically':'')));
     header.append(artwork,info);root.append(header);
     const tools=el('div','playlist-detail-tools');
     const play=actionButton('play','Play playlist','playlist-action-play');play.disabled=!activeTracks.length;
@@ -259,9 +260,9 @@
       try{await scheduleSync(()=>request('',{action:'rename',playlist_id:playlist.id,name}));}
       catch(error){playlist.name=previous;if(cached)cached.playlist.name=previous;writeCache();renderPlaylistDetail(playlist);throw error;}
     }));
-    const remove=actionButton('delete','Delete playlist','playlist-delete playlist-action-delete');
+    const remove=actionButton('delete',playlist.shared?'Remove from my playlists':'Delete playlist','playlist-delete playlist-action-delete');
     remove.addEventListener('click',async()=>{
-      if(!window.confirm('Delete "'+playlist.name+'" and remove its songs from this playlist?'))return;
+      if(!window.confirm(playlist.shared?'Remove "'+playlist.name+'" from your playlists? It stays with '+(playlist.owner_name||'its owner')+'.':'Delete "'+playlist.name+'" and remove its songs from this playlist?'))return;
       const oldPlaylists=playlists.slice();const oldDetail=details[String(playlist.id)];
       playlists=playlists.filter(item=>String(item.id)!==String(playlist.id));delete details[String(playlist.id)];
       activePlaylistId=null;writeCache();renderPlaylistList();
@@ -270,8 +271,9 @@
     });
     const share=actionButton('share','Share playlist','playlist-action-share');share.disabled=!activeTracks.length;
     share.addEventListener('click',()=>openShare(playlist));
-    tools.append(play,random,share,rename,remove);root.append(tools);
-    if(!activeTracks.length){const empty=el('div','empty-state playlist-empty');empty.append(el('strong','','This playlist is empty'),el('p','','Return to the music library and tap the ＋ button on a song to add it here.'));root.append(empty);return;}
+    if(playlist.shared)tools.append(play,random,remove);else tools.append(play,random,share,rename,remove);root.append(tools);
+    const canEdit=!playlist.shared||!!playlist.can_edit;
+    if(!activeTracks.length){const empty=el('div','empty-state playlist-empty');empty.append(el('strong','','This playlist is empty'),el('p','',playlist.shared?'Songs appear here when '+(playlist.owner_name||'the owner')+' adds them.':'Return to the music library and tap the ＋ button on a song to add it here.'));root.append(empty);return;}
     const list=el('div','playlist-track-list');
     activeTracks.forEach((track,index)=>{
       const row=el('div','playlist-track-row');const cover=el('div','playlist-track-art');
@@ -286,7 +288,7 @@
       favorite.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();document.dispatchEvent(new CustomEvent('rivune:toggle-favorite',{detail:{track}}));});
       const del=el('button','playlist-track-remove','×');del.type='button';del.setAttribute('aria-label','Remove '+track.title+' from playlist');
       del.addEventListener('click',()=>removeTrack(playlist,track));
-      row.append(cover,text,start,favorite,del);list.append(row);
+      if(canEdit)row.append(cover,text,start,favorite,del);else row.append(cover,text,start,favorite);list.append(row);
     });
     root.append(list);updateSyncIndicator();
   }
@@ -351,12 +353,12 @@
     input.type='text';input.maxLength=80;input.placeholder='e.g. Late night drive';
     label.append(input);content.append(label);
     const divider=el('div','playlist-or-divider');divider.append(el('span','','or'));
-    const importLabel=el('label','','Import from link');
+    const importLabel=el('label','','Add from link');
     const importRow=el('div','playlist-copy-row');
     const linkInput=el('input','playlist-name-input');
     linkInput.type='text';linkInput.inputMode='url';linkInput.placeholder='Paste a shared playlist link';
     linkInput.autocomplete='off';linkInput.autocapitalize='none';linkInput.spellcheck=false;
-    const importButton=el('button','primary playlist-import-button','Import');importButton.type='button';
+    const importButton=el('button','primary playlist-import-button','Add');importButton.type='button';
     importRow.append(linkInput,importButton);importLabel.append(importRow);
     content.append(divider,importLabel);
     const {actions,primary}=modalActions('Create',async()=>{
@@ -369,9 +371,9 @@
     const runImport=async()=>{
       const token=parseShareToken(linkInput.value);
       if(!token){notify('Paste a valid RIVUNE playlist share link.');linkInput.focus();return;}
-      primary.disabled=true;importButton.disabled=true;importButton.textContent='Importing…';
+      primary.disabled=true;importButton.disabled=true;importButton.textContent='Adding…';
       try{await onImport(token);document.getElementById('playlist-dialog')?.close();}
-      catch(error){notify(error.message);primary.disabled=false;importButton.disabled=false;importButton.textContent='Import';}
+      catch(error){notify(error.message);primary.disabled=false;importButton.disabled=false;importButton.textContent='Add';}
     };
     importButton.addEventListener('click',runImport);
     input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();primary.click();}});
@@ -392,8 +394,8 @@
         writeCache();renderPlaylistList();
       }catch(error){playlists=playlists.filter(item=>String(item.id)!==String(tempId));writeCache();renderPlaylistList();throw error;}
     },async token=>{
-      const data=await scheduleSync(()=>request('',{action:'import',token}));
-      const imported={...data.playlist,artwork_url:''};
+      const data=await scheduleSync(()=>request('',{action:'follow',token}));
+      const imported={...data.playlist,shared:true,artwork_url:''};
       playlists=playlists.filter(item=>String(item.id)!==String(imported.id));
       playlists.unshift(imported);writeCache();renderPlaylistList();
       refreshListInBackground();
@@ -417,6 +419,9 @@
       if(changed){activeTracks=freshTracks;setDetail(id,playlist,activeTracks);renderPlaylistDetail(playlist);writeCache();}
     }catch(error){
       if(token!==viewToken)return;
+      if(/not found|no longer/i.test(error.message)&&(summary?.shared||cached?.playlist?.shared)){
+        playlists=playlists.filter(item=>String(item.id)!==String(id));delete details[String(id)];writeCache();activePlaylistId=null;renderPlaylistList();notify('This shared playlist is no longer available.');return;
+      }
       if(cached){notify('Showing saved playlist. Could not sync: '+error.message);return;}
       activePlaylistId=null;root.replaceChildren();root.append(el('p','error',error.message));
       const back=el('button','secondary','Back to playlists');back.type='button';back.addEventListener('click',()=>{activePlaylistId=null;renderPlaylistList();});root.append(back);
@@ -426,8 +431,8 @@
     if(!auth.requireLogin('Sign in to save songs to playlists.'))return;
     pendingTrack=track;
     const content=el('div','playlist-picker-list');
-    if(!playlists.length)content.append(el('p','muted','Create a playlist first.'));
-    playlists.filter(item=>!item.pending).forEach(playlist=>{
+    if(!playlists.some(item=>!item.shared||item.can_edit))content.append(el('p','muted','Create a playlist first.'));
+    playlists.filter(item=>!item.pending&&(!item.shared||item.can_edit)).forEach(playlist=>{
       const button=el('button','playlist-picker-item');button.type='button';
       button.append(el('span','playlist-picker-icon','♫'),el('span','',playlist.name),el('span','playlist-picker-count',String(playlist.track_count)));
       button.addEventListener('click',()=>addTrackToPlaylist(playlist,pendingTrack));
@@ -479,7 +484,30 @@
   const shareUrl=token=>{const url=new URL(window.location.href);url.search='?pl='+token;url.hash='';return url.toString();};
   async function openShare(playlist){
     const content=el('div','playlist-form');
-    const note=el('p','muted','Anyone with this link can listen to the playlist and add a copy to their own account. Your account details are not shown.');
+    const note=el('p','muted','Anyone with this link can listen to the playlist and add it to their own account. Your account details are not shown.');
+    // Owner's choice: View only (followers listen) or Editor (followers can also add and remove songs).
+    const modeNote=el('p','muted playlist-mode-note','');
+    const modes=el('div','segmented playlist-mode');modes.setAttribute('role','group');modes.setAttribute('aria-label','Who can change this playlist');
+    const modeButtons={view:el('button','seg','View only'),edit:el('button','seg','Editor')};
+    Object.values(modeButtons).forEach(button=>{button.type='button';modes.append(button);});
+    const paintMode=mode=>{
+      Object.entries(modeButtons).forEach(([key,button])=>{
+        const on=key===mode;button.classList.toggle('is-active',on);button.setAttribute('aria-selected',on?'true':'false');
+      });
+      modeNote.textContent=mode==='edit'
+        ?'Followers can also add and remove songs. Every change shows up for everyone who added this playlist.'
+        :'Followers can listen, but only you can change this playlist.';
+    };
+    let currentMode='view';
+    Object.entries(modeButtons).forEach(([key,button])=>button.addEventListener('click',async()=>{
+      if(key===currentMode)return;
+      const previous=currentMode;currentMode=key;paintMode(key);
+      Object.values(modeButtons).forEach(item=>item.disabled=true);
+      try{await request('',{action:'set_access',playlist_id:playlist.id,access:key});notify(key==='edit'?'Followers can now add and remove songs.':'Followers can now only listen.');}
+      catch(error){currentMode=previous;paintMode(previous);notify(error.message);}
+      finally{Object.values(modeButtons).forEach(item=>item.disabled=false);}
+    }));
+    paintMode('view');
     const input=el('input','playlist-name-input');input.type='text';input.readOnly=true;input.value='Creating link…';
     input.setAttribute('aria-label','Playlist share link');
     // The icon button only copies the URL; the Share button below opens social sharing.
@@ -487,7 +515,7 @@
     const copyIcon=actionButton('copy','Copy link','playlist-copy-button');copyIcon.disabled=true;
     copyRow.append(input,copyIcon);
     const social=el('div','playlist-social-row');social.hidden=true;
-    content.append(note,copyRow,social);
+    content.append(note,modes,modeNote,copyRow,social);
     const actions=el('div','playlist-modal-actions');
     const stop=el('button','secondary','Stop sharing');stop.type='button';stop.hidden=true;
     const share=el('button','primary','Share');share.type='button';share.disabled=true;
@@ -498,6 +526,7 @@
     try{
       const data=await request('',{action:'share',playlist_id:playlist.id});
       link=shareUrl(data.token);input.value=link;copyIcon.disabled=false;share.disabled=false;stop.hidden=false;
+      currentMode=data.access==='edit'?'edit':'view';paintMode(currentMode);
     }catch(error){dialog.close();notify(error.message);return;}
     [
       ['WhatsApp',u=>'https://wa.me/?text='+encodeURIComponent(shareText+' '+u)],
@@ -539,7 +568,7 @@
     });
     stop.addEventListener('click',async()=>{
       stop.disabled=true;
-      try{await request('',{action:'unshare',playlist_id:playlist.id});dialog.close();notify('Sharing stopped. The old link no longer works.');}
+      try{await request('',{action:'unshare',playlist_id:playlist.id});dialog.close();notify('Sharing stopped. The link no longer works and people who added it lose access.');}
       catch(error){stop.disabled=false;notify(error.message);}
     });
   }
@@ -596,7 +625,7 @@
       }
       add.disabled=true;
       try{
-        const result=await request('',{action:'import',token});
+        const result=await request('',{action:'follow',token});
         try{sessionStorage.removeItem(PENDING_SHARE_KEY);}catch(_){}
         add.textContent='Added ✓';
         listLoaded=false;loadPlaylists();

@@ -10,6 +10,21 @@ header('Cache-Control: no-store');
 try {
   $limitState = rivune_rate_limit($pdo, 'public-library-api', 240, 600);
   if (!$limitState['allowed']) rivune_rate_limit_reject($limitState, 'Library requests are temporarily rate-limited. Please wait a moment.');
+  // One song, for a shared link (?track=ID on the site). Returns 404 when the song was removed.
+  if (isset($_GET['track'])) {
+    $trackId = filter_var($_GET['track'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($trackId === false) { http_response_code(400); echo json_encode(['error' => 'This song link is not valid.']); exit; }
+    $trackStmt = $pdo->prepare('SELECT id,title,artist,album FROM tracks WHERE id=?');
+    $trackStmt->execute([(int)$trackId]);
+    $trackRow = $trackStmt->fetch();
+    if (!$trackRow) { http_response_code(404); echo json_encode(['error' => 'This song is no longer available.']); exit; }
+    $trackRow['id'] = (int)$trackRow['id'];
+    $trackRow['stream_url'] = 'stream.php?id='.$trackRow['id'];
+    $trackRow['artwork_url'] = rivune_artwork_url($trackRow['id']);
+    $trackRow['artwork_media_url'] = rivune_artwork_media_url($trackRow['id']);
+    echo json_encode(['track' => $trackRow], JSON_UNESCAPED_SLASHES|JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+  }
   $paginated = isset($_GET['limit']) || isset($_GET['page']) || isset($_GET['q']) || isset($_GET['sort']);
   $limit = max(1, min(100, (int)($_GET['limit'] ?? 50)));
   $page = max(1, (int)($_GET['page'] ?? 1));

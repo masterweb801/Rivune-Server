@@ -12,14 +12,16 @@ function rivune_ini_size_bytes($value): int {
   return (int)min(PHP_INT_MAX, floor($bytes));
 }
 function rivune_upload_limits(): array {
-  $maxFile = 9 * 1024 * 1024;
+  $maxFile = 15 * 1024 * 1024;
   $phpFile = rivune_ini_size_bytes(ini_get('upload_max_filesize'));
   if ($phpFile > 0) $maxFile = min($maxFile, $phpFile);
-  $maxBatch = 18 * 1024 * 1024;
+  $maxBatch = 25 * 1024 * 1024;
   $phpPost = rivune_ini_size_bytes(ini_get('post_max_size'));
   if ($phpPost > 0) $maxBatch = min($maxBatch, max(0, $phpPost - 1024 * 1024));
-  $maxFiles = (int)ini_get('max_file_uploads');
-  if ($maxFiles < 1) $maxFiles = 20;
+  // At most 5 songs per upload, or fewer when the host's max_file_uploads is lower.
+  $maxFiles = 5;
+  $phpFiles = (int)ini_get('max_file_uploads');
+  if ($phpFiles >= 1) $maxFiles = min($maxFiles, $phpFiles);
   return [
     'max_file_bytes'=>$maxFile,
     'max_batch_bytes'=>$maxBatch,

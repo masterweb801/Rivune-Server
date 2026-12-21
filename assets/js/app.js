@@ -258,11 +258,18 @@
       else shellToast('Update the app to log in from here.');
       return;
     }
-    if(typeof auth.signIn!=='function'){shellToast('Sign-in with '+label+' is coming soon.');return;}
+    if(typeof auth.signIn!=='function'){
+      // auth.js did not start: report why instead of a vague message.
+      const why='Sign-in did not load ('+(auth.lastError?auth.lastError.message||auth.lastError.stage:'auth.js missing')+'). Reload the page.';
+      console.error('[RIVUNE auth] '+why);shellToast(why);return;
+    }
     if(button.classList.contains('is-busy'))return;
     button.classList.add('is-busy');
-    Promise.resolve(auth.signIn(provider))
-      .catch(error=>shellToast((error&&error.userMessage)||'Couldn\u2019t sign in with '+label+'. Please try again.'))
+    Promise.resolve().then(()=>auth.signIn(provider))
+      .catch(error=>{
+        console.error('[RIVUNE auth] '+label+' sign-in failed',error);
+        shellToast((error&&error.userMessage)||('Couldn\u2019t sign in with '+label+': '+String((error&&(error.code||error.message))||'unknown error')+'.'));
+      })
       .then(()=>button.classList.remove('is-busy'));
   }));
   document.getElementById('sign-out').addEventListener('click',()=>{
@@ -279,6 +286,8 @@
 
   var lastTrackEventKey='';
   let tracks=[], displayTracks=[], queue=[], current=-1, playbackMode='loop-all', shuffled=false, pointerStart=null, playlistQueue=null;
+  // A shared song opened from a link, waiting for Play (see the sharing section below).
+  let cuedTrack=null, cuedInNative=false;
   // Android bridge (contract "rivune.playback"). The app advertises the highest version it
   // speaks in setNativeMode(); the page uses the lower of the two, so old apps keep working.
   const BRIDGE_VERSION=2;
@@ -518,7 +527,16 @@ const add=document.createElement('span');
     button.setAttribute('aria-pressed',active?'true':'false');
     button.title=active?'Remove from favourites':'Add to favourites';
   }
-  document.addEventListener('rivune:favorites-updated',()=>{if(displayTracks.length)renderVirtualWindow(true);});
+  // A favourite change only flips the heart on rows already on screen. Rebuilding the
+  // whole window here replaced every row and could move the page under the reader.
+  document.addEventListener('rivune:favorites-updated',()=>{
+    if(!displayTracks.length)return;
+    displayTracks.forEach(track=>{
+      const row=virtualRowNodes.get(String(track.id));
+      const button=row&&row.querySelector('.track-favorite');
+      if(button)syncTrackFavoriteButton(button,track);
+    });
+  });
     function renderVirtualWindow(force=false){
     const shown=displayTracks;
     if(!shown.length)return;
@@ -570,7 +588,15 @@ const add=document.createElement('span');
     // Drop rows outside the current overscan window, but reuse every overlapping row.
     // Moving existing nodes through a fragment preserves their loaded image surfaces.
     virtualRowNodes=activeRowNodes;
+    // Swapping rows can shorten the page for a moment; keep the reader's position fixed.
+    const keepY=window.pageYOffset||document.documentElement.scrollTop||0;
     list.replaceChildren(fragment);
+    if(Math.abs((window.pageYOffset||document.documentElement.scrollTop||0)-keepY)>0.5){
+      const root=document.documentElement,previousBehavior=root.style.scrollBehavior;
+      root.style.scrollBehavior='auto';
+      window.scrollTo(0,keepY);
+      root.style.scrollBehavior=previousBehavior;
+    }
     updateActiveTrack();
   }
   function render(){
@@ -1061,6 +1087,8 @@ const add=document.createElement('span');
   function playTrack(t,customQueue=null){
     // Check the actual active track before replacing the current queue.
     const activeTrack=queue[current]||null;
+    // Choosing a song replaces any shared song that was waiting to be played.
+    cuedTrack=null;cuedInNative=false;
     const reselectingActive=!!(activeTrack&&String(activeTrack.id)===String(t.id));
     // A custom queue is a bounded collection, such as one playlist.
     if(Array.isArray(customQueue)&&customQueue.length){
@@ -1084,7 +1112,11 @@ const add=document.createElement('span');
     }
     resetPlaybackRecovery(t.id);
     resetListenTracker(t.id,0);
-    if(shuffled){
+    const alreadyQueued=queue.findIndex(x=>String(x.id)===String(t.id));
+    if(shuffled&&alreadyQueued>=0){
+      // A song already in the queue: keep the queue and the shuffle seed, just move to it.
+      current=alreadyQueued;
+    }else if(shuffled){
       if(!remoteShuffleSeen.has(String(t.id)))remoteShuffleSeen.add(String(t.id));
       queue=[t];current=0;
       remoteShuffleStart=Number(t.id)||0;
@@ -1111,7 +1143,9 @@ const add=document.createElement('span');
       sync();updateTimeline();if(nativeBridgeVersion<2)publishQueue('user');return;
     }
     isBuffering=true;playbackRecovery.lastStablePosition=0;
-    audio.src=t.stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(()=>{sync();});sync();updateTimeline();
+    // A shared song may already be loading from its link; keep that download instead of restarting it.
+    if(!(audio.src&&audio.src.endsWith(String(t.stream_url)))){audio.src=t.stream_url;audio.load();}
+    audio.play().then(()=>{isBuffering=false;sync();}).catch(()=>{sync();});sync();updateTimeline();
   }
   function next(){
     // Native playback owns its queue. The WebView's reconstructed queue can
@@ -1188,7 +1222,62 @@ const add=document.createElement('span');
     if(audio.currentTime>3){audio.currentTime=0;return;}
     if(!queue.length)return;current=(current-1+queue.length)%queue.length;resetPlaybackRecovery(queue[current].id);resetListenTracker(queue[current].id,0);isBuffering=true;audio.src=queue[current].stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(sync);sync();updateTimeline();
   }
+  // ---- Sharing songs and opening shared links (?track=ID) -------------------------------
+  // A shared link opens the expanded player on that song and cues it. Nothing plays until the
+  // listener taps play. Opening a link pauses whatever was playing before.
+  const trackShareLink=t=>location.origin+'/?track='+encodeURIComponent(String(t.id));
+  async function shareCurrentTrack(){
+    const t=queue[current];
+    if(!t){shellToast('Play a song first, then share it.');return;}
+    const title=String(t.title||'Song');
+    const text=title+' by '+String(t.artist||'Unknown artist')+' on RIVUNE';
+    const link=trackShareLink(t);
+    // Inside the Android app: the phone's own share sheet.
+    if(window.RivuneApp?.canNativeShare?.()&&window.RivuneApp.nativeShare(title,text,link))return;
+    if(typeof navigator.share==='function'){
+      try{await navigator.share({title,text,url:link});return;}
+      catch(error){if(error&&error.name==='AbortError')return;}
+    }
+    try{await navigator.clipboard.writeText(link);shellToast('Link copied.');}
+    catch(error){shellToast(link);}
+  }
+  function cueSharedTrack(t){
+    if(nativeMode){
+      // The Android player loads the song and keeps it paused until Play. Older app builds only pause.
+      if(nativeCapabilities.has('cueTrack')){sendNative('cueTrack',{track:{...t}});cuedInNative=true;}
+      else if(nativePlaybackState?.isPlaying)sendNative('pause');
+    }
+    else{
+      if(!audio.paused)audio.pause();
+      // Browsers: start downloading the song now, but keep it paused until the listener taps play.
+      audio.preload='auto';audio.src=t.stream_url;audio.load();
+    }
+    cuedTrack=t;
+    queue=[t];current=0;
+    sync();
+    setExpanded(true);
+  }
+  async function openSharedSongFromLink(){
+    const params=new URLSearchParams(location.search);
+    const id=params.get('track');
+    if(id===null)return;
+    const cleaned=new URL(location.href);cleaned.searchParams.delete('track');
+    history.replaceState(null,'',cleaned.pathname+cleaned.search+cleaned.hash);
+    if(!/^[1-9][0-9]{0,17}$/.test(id)){shellToast('This song link is not valid.');return;}
+    try{
+      const response=await fetch('api.php?track='+id,{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||!data||!data.track){shellToast((data&&data.error)||'This song is no longer available.');return;}
+      cueSharedTrack(data.track);
+    }catch(error){shellToast('Could not open that song. Check your connection and try again.');}
+  }
   function togglePlayback(){
+    // A cued shared song starts here, and only here.
+    if(cuedTrack){
+      const t=cuedTrack,loadedInNative=cuedInNative;cuedTrack=null;cuedInNative=false;
+      if(loadedInNative){queue=[t];current=0;sendNative('play');sync();return;}
+      queue=[];current=-1;playTrack(t);return;
+    }
     if(nativeMode){
       if(current<0&&queue.length){playTrack(queue[0]);return;}
       sendNative(nativePlaybackState?.isPlaying?'pause':'play');return;
@@ -1349,9 +1438,26 @@ const add=document.createElement('span');
     const row=event.target.closest('.queue-row');if(!row)return;
     const index=Number(row.dataset.index),track=queue[index];if(!track)return;
     if(index===current){togglePlayback();return;}
+    if(nativeMode&&nativeCapabilities.has('jumpTo')){
+      // The song is already in the native queue: move to it. Rebuilding the queue would
+      // restart a shuffle that is generated as it plays.
+      current=index;resetPlaybackRecovery(track.id);resetListenTracker(track.id,0);
+      nativePlaybackState={...(nativePlaybackState||{}),isPlaying:true,positionMs:0};
+      sendNative('jumpTo',{trackId:Number(track.id),fallback:{track:{...track},queueTrackIds:queue.map(x=>Number(x.id)),currentIndex:index,repeatMode:playbackMode,shuffleSession:shuffled?{enabled:true,start_id:remoteShuffleStart,cursor:remoteShuffleCursor,wrapped:false}:{enabled:false}}});
+      sync();updateTimeline();return;
+    }
     // Shuffle builds its queue as it goes, so jumping there restarts it from the chosen song.
+    if(!nativeMode){jumpInQueue(index);return;}
     if(shuffled)playTrack(track);else playTrack(track,queue.slice());
   });
+  // Moves to a song that is already in the queue, without replacing the queue.
+  function jumpInQueue(index){
+    const t=queue[index];if(!t)return;
+    current=index;resetPlaybackRecovery(t.id);resetListenTracker(t.id,0);
+    isBuffering=true;playbackRecovery.lastStablePosition=0;
+    audio.src=t.stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(()=>{sync();});
+    sync();updateTimeline();
+  }
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('queue-sheet').hidden)setQueueSheet(false);});
   function setExpanded(open){
     const panel=$('expanded-player');panel.classList.toggle('open',open);
@@ -1361,14 +1467,9 @@ const add=document.createElement('span');
     if(!open){setQueueSheet(false);setSleepSheet(false);}
     resetPlayerScroll();
   }
-  async function cyclePlaybackMode(){
-    const modes=['loop-all','loop-one','shuffle'];
-    const nextMode=modes[(modes.indexOf(playbackMode)+1)%modes.length];
-    const playlistScoped=Array.isArray(playlistQueue)&&playlistQueue.length>0;
-    if(nativeMode&&shuffled&&nextMode!=='shuffle'&&!playlistScoped&&!fullLibraryLoaded){
-      try{await ensureFullLibrary();}
-      catch(error){console.warn('Could not restore the full native library queue:',error);return;}
-    }
+  // The mode and the screen change at once. Restoring the full library (leaving shuffle for
+  // Loop All) loads in the background and then refreshes the queue, instead of making the tap wait.
+  function applyPlaybackMode(nextMode,playlistScoped){
     const now=queue[current]||null;
     playbackMode=nextMode;
     shuffled=playbackMode==='shuffle';
@@ -1425,6 +1526,30 @@ const add=document.createElement('span');
       publishQueue('user');
     }
     sync();
+  }
+  function cyclePlaybackMode(){
+    const modes=['loop-all','loop-one','shuffle'];
+    const nextMode=modes[(modes.indexOf(playbackMode)+1)%modes.length];
+    const playlistScoped=Array.isArray(playlistQueue)&&playlistQueue.length>0;
+    if(nativeMode&&shuffled&&nextMode!=='shuffle'&&!playlistScoped&&nativeCapabilities.has('sequentialShuffle')){
+      // Leaving Shuffle: keep the songs already played and let the app continue through the library
+      // in order from this song. Nothing is downloaded here, so it stays light however big the library is.
+      const now=queue[current]||null;
+      playbackMode=nextMode;shuffled=false;
+      queue=now?queue.slice(0,current+1):queue;
+      sendNative('repeatModeChanged',{mode:nextMode});
+      sendNative('shuffleChanged',{enabled:false,continueFrom:now?Number(now.id):null,sort:sortMode});
+      sync();
+      return;
+    }
+    const needsFullLibrary=nativeMode&&shuffled&&nextMode!=='shuffle'&&!playlistScoped&&!fullLibraryLoaded;
+    applyPlaybackMode(nextMode,playlistScoped);
+    if(needsFullLibrary){
+      ensureFullLibrary().then(()=>{
+        // Only if the user has not moved on to another mode in the meantime.
+        if(playbackMode===nextMode&&!shuffled)applyPlaybackMode(nextMode,false);
+      }).catch(error=>console.warn('Could not restore the full native library queue:',error));
+    }
   }
   async function playRandom(){
     try{
@@ -1517,7 +1642,10 @@ const add=document.createElement('span');
       const byId=new Map(tracks.map(t=>[String(t.id),t]));
       for(const [id,track] of nativeTrackCache)byId.set(id,track);
       const nextQueue=state.queueTrackIds.map(id=>byId.get(String(id))).filter(Boolean);
-      queue=nextQueue;
+      // Same songs in the same order: keep the existing array so the queue viewer is not rebuilt
+      // (a rebuild resets its scroll position and window on every track change).
+      const unchanged=nextQueue.length===queue.length&&nextQueue.every((t,i)=>String(t.id)===String(queue[i]?.id));
+      if(!unchanged)queue=nextQueue;
       if(!queue.length)current=-1;
     }
     if(state.trackId!==undefined&&state.trackId!==null){
@@ -1622,6 +1750,89 @@ const add=document.createElement('span');
     if(event.key==='Enter')handleSearchInput();
   });
   $('library-sort').addEventListener('change',event=>{sortMode=['alphabetical','newest'].includes(event.target.value)?event.target.value:'popular';fetchPage({reset:true});});
+  // Sort menu: the same custom menu on every device. The native <select> stays hidden and remains the value holder.
+  (function buildSortMenu(){
+    const select=$('library-sort');
+    const wrap=select&&select.closest('.sort-control');
+    if(!select||!wrap||wrap.dataset.custom)return;
+    wrap.dataset.custom='1';
+    select.hidden=true;
+    select.tabIndex=-1;
+    select.setAttribute('aria-hidden','true');
+    const menu=document.createElement('div');
+    menu.className='sort-menu';
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='sort-trigger';
+    button.setAttribute('aria-haspopup','listbox');
+    button.setAttribute('aria-expanded','false');
+    button.setAttribute('aria-labelledby','library-sort-label');
+    const label=document.createElement('span');
+    label.className='sort-trigger-label';
+    button.append(label);
+    button.insertAdjacentHTML('beforeend','<span class="sort-chevron" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>');
+    const list=document.createElement('ul');
+    list.className='sort-list';
+    list.setAttribute('role','listbox');
+    list.hidden=true;
+    const options=[...select.options].map(option=>{
+      const item=document.createElement('li');
+      item.className='sort-option';
+      item.setAttribute('role','option');
+      item.dataset.value=option.value;
+      item.tabIndex=-1;
+      item.textContent=option.textContent;
+      list.append(item);
+      return item;
+    });
+    menu.append(button,list);
+    select.before(menu);
+    const sync=()=>{
+      const current=select.options[select.selectedIndex];
+      label.textContent=current?current.textContent:'';
+      options.forEach(item=>{
+        const on=item.dataset.value===select.value;
+        item.classList.toggle('is-selected',on);
+        item.setAttribute('aria-selected',String(on));
+      });
+    };
+    const open=on=>{
+      list.hidden=!on;
+      button.setAttribute('aria-expanded',String(on));
+      if(on){
+        const chosen=options.find(item=>item.classList.contains('is-selected'))||options[0];
+        if(chosen)chosen.focus();
+      }
+    };
+    const choose=value=>{
+      if(select.value!==value){
+        select.value=value;
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      sync();
+      open(false);
+      button.focus();
+    };
+    button.addEventListener('click',()=>open(list.hidden));
+    button.addEventListener('keydown',event=>{
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();open(true);}
+    });
+    list.addEventListener('click',event=>{
+      const item=event.target.closest('.sort-option');
+      if(item)choose(item.dataset.value);
+    });
+    list.addEventListener('keydown',event=>{
+      const index=options.indexOf(document.activeElement);
+      if(event.key==='ArrowDown'){event.preventDefault();options[Math.min(options.length-1,index+1)].focus();}
+      else if(event.key==='ArrowUp'){event.preventDefault();options[Math.max(0,index-1)].focus();}
+      else if(event.key==='Home'){event.preventDefault();options[0].focus();}
+      else if(event.key==='End'){event.preventDefault();options[options.length-1].focus();}
+      else if(event.key==='Enter'||event.key===' '){event.preventDefault();if(index>=0)choose(options[index].dataset.value);}
+      else if(event.key==='Escape'||event.key==='Tab'){open(false);button.focus();}
+    });
+    document.addEventListener('click',event=>{if(!menu.contains(event.target))open(false);});
+    sync();
+  })();
   // The brand is an in-page home control; avoid navigating/reloading the player document.
   const brandLink=document.querySelector('.brand');
   if(brandLink)brandLink.addEventListener('click',event=>{
@@ -1665,6 +1876,8 @@ const add=document.createElement('span');
   });
   $('collapse-player').addEventListener('click',()=>setExpanded(false));
   $('mini-now').addEventListener('click',()=>setExpanded(true));
+  $('expanded-share').addEventListener('click',shareCurrentTrack);
+  openSharedSongFromLink();
   $('mini-now').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setExpanded(true);}});
   const mini=$('mini-player');
   let miniGesture=null;

@@ -129,7 +129,7 @@ try {
                 $pdo->beginTransaction();
                 $insert = $pdo->prepare('INSERT INTO tracks(title,artist,album,original_name,stored_name,file_hash) VALUES(?,?,?,?,?,?)');
                 $insert->execute([
-                    rivune_utf8_truncate(pathinfo($name, PATHINFO_FILENAME), 190),
+                    rivune_utf8_truncate(rivune_normalize_track_title(pathinfo($name, PATHINFO_FILENAME)), 190),
                     rivune_utf8_truncate($artist, 190),
                     rivune_utf8_truncate($album, 190),
                     $name,

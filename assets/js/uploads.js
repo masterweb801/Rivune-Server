@@ -7,7 +7,7 @@
   const $ = id => document.getElementById(id);
   const pick = $('upload-pick'), rights = $('upload-rights'), quota = $('upload-quota');
   const statusList = $('upload-status'), list = $('upload-list'), empty = $('upload-empty');
-  const state = { count: 0, max: 20, maxBytes: 15 * 1024 * 1024, busy: false, tracks: null };
+  const state = { count: 0, max: 20, maxBytes: 15 * 1024 * 1024, maxFiles: 5, maxBatch: 25 * 1024 * 1024, busy: false, tracks: null };
   // Match the admin upload success chime and unlock Web Audio during the user's
   // tap, before the native file picker and asynchronous upload begin.
   let uploadAudioContext = null;
@@ -121,6 +121,8 @@
       const quotaChanged=state.count!==data.count||state.max!==data.max_tracks||state.maxBytes!==data.max_file_bytes;
       if(JSON.stringify(state.tracks)!==JSON.stringify(freshTracks)){state.tracks=freshTracks;renderTracks(freshTracks);}
       if(quotaChanged){state.count=data.count;state.max=data.max_tracks;state.maxBytes=data.max_file_bytes;renderQuota();}
+      if(data.max_files)state.maxFiles=data.max_files;
+      if(data.max_batch_bytes)state.maxBatch=data.max_batch_bytes;
     } catch (error) { /* offline: keep what is shown */ }
   }
 
@@ -148,8 +150,34 @@
     });
   }
 
+  async function processQueuedSongs() {
+    for (let step = 0; step < 2000; step++) {
+      let data = null;
+      try {
+        const response = await fetch('upload.php?action=process', { method: 'POST', credentials: 'same-origin', headers, cache: 'no-store' });
+        data = await response.json();
+      } catch (error) { break; }
+      if (!data || !data.ok) break;
+      if (data.processed && step % 5 === 4) await loadMine();
+      if (!data.progress || data.remaining <= 0) break;
+    }
+    await loadMine();
+  }
+
   async function handleFiles(files) {
     if (state.busy || !files.length) return;
+    // One upload is at most state.maxFiles songs and state.maxBatch bytes together.
+    const batchBytes = files.reduce((sum, file) => sum + file.size, 0);
+    if (files.length > state.maxFiles) {
+      input.value = '';
+      notify('Choose up to ' + state.maxFiles + ' songs at a time.');
+      return;
+    }
+    if (batchBytes > state.maxBatch) {
+      input.value = '';
+      notify('Those songs add up to ' + mb(batchBytes) + ' MB. The limit per upload is ' + mb(state.maxBatch) + ' MB.');
+      return;
+    }
     state.busy = true; renderQuota();
     let added = 0, room = state.max - state.count;
     for (const file of files) {
@@ -171,6 +199,9 @@
       notify(added === 1 ? 'Song added to the library.' : added + ' songs added to the library.');
       refreshLibrary();
     }
+    // Tags and covers are read after the upload, one song per request, like the admin uploads.
+    await processQueuedSongs();
+    refreshLibrary();
     // Clear finished rows after a moment so the list does not grow forever.
     setTimeout(() => { statusList.querySelectorAll('.is-done').forEach(item => item.remove()); }, 6000);
   }
@@ -185,4 +216,85 @@
   });
   input.addEventListener('change', () => handleFiles(Array.from(input.files || [])));
   document.addEventListener('rivune:library-tab', event => { if (event.detail === 'uploads') loadMine(); });
+
+  // Songs shared to RIVUNE from another app (Android share sheet). The Android app copies the MP3
+  // and asks the listener to confirm their rights; this page then uploads it with the same
+  // signed-in session and limits as the browser upload. Nothing happens in browsers.
+  const sharedBridge = () => window.RivuneShare || null;
+  let sharedBusy = false;
+  function waitForSignIn(ms) {
+    return new Promise(resolve => {
+      if (auth.user) return resolve(true);
+      const onChange = () => { if (auth.user) finish(true); };
+      const timer = setTimeout(() => finish(!!auth.user), ms);
+      function finish(ok) {
+        clearTimeout(timer);
+        document.removeEventListener('rivune:auth-changed', onChange);
+        resolve(ok);
+      }
+      document.addEventListener('rivune:auth-changed', onChange);
+    });
+  }
+  function pendingShare() {
+    const bridge = sharedBridge();
+    if (!bridge) return null;
+    try {
+      const info = JSON.parse(bridge.pending() || 'null');
+      return info && info.name ? info : null;
+    } catch (error) { return null; }
+  }
+  async function onSharedSong() {
+    if (sharedBusy || !pendingShare()) return;
+    if (!(await waitForSignIn(4000))) {
+      sharedBridge().clear();
+      auth.requireLogin('Sign in to upload songs to RIVUNE, then share the song again.');
+      return;
+    }
+    // Asks the Android app to confirm rights; the app calls uploadShared() on Upload.
+    sharedBridge().confirm();
+  }
+  async function uploadShared() {
+    const info = pendingShare();
+    const bridge = sharedBridge();
+    if (!info || !bridge || sharedBusy) return;
+    if (!auth.user) { bridge.clear(); auth.requireLogin('Sign in to upload songs to RIVUNE.'); return; }
+    sharedBusy = true;
+    notify('Uploading ' + info.name + '…');
+    try {
+      const parts = [];
+      for (let offset = 0; offset < info.size; offset += 1048576) {
+        const chunk = bridge.chunk(offset, 1048576);
+        if (!chunk) break;
+        const binary = atob(chunk);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        parts.push(bytes);
+      }
+      const file = new File(parts, info.name, { type: 'audio/mpeg' });
+      if (file.size !== info.size) throw new Error('Could not read the shared song. Try sharing it again.');
+      if (file.size > state.maxBytes) throw new Error('Too big. The limit is ' + mb(state.maxBytes) + ' MB per song.');
+      const form = new FormData();
+      form.append('mp3', file, info.name);
+      form.append('rights', '1');
+      const response = await fetch('upload.php?action=upload', { method: 'POST', credentials: 'same-origin', headers, body: form });
+      let data = null;
+      try { data = await response.json(); } catch (error) {}
+      if (!data || !data.ok) throw new Error((data && data.error) || 'Couldn’t upload this song.');
+      await playUploadSuccessSound();
+      notify('Song added to the library.');
+      await loadMine();
+      refreshLibrary();
+      await processQueuedSongs();
+      refreshLibrary();
+    } catch (error) {
+      notify(error.message || 'Couldn’t upload this song.');
+    } finally {
+      bridge.clear();
+      sharedBusy = false;
+    }
+  }
+  window.RivuneUploads = Object.assign(window.RivuneUploads || {}, { uploadShared });
+  window.addEventListener('rivune:shared-song', onSharedSong);
+  if (document.readyState === 'complete') onSharedSong();
+  else window.addEventListener('load', onSharedSong, { once: true });
 })();
