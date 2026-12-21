@@ -157,7 +157,7 @@ try {
       if (!move_uploaded_file($tmp, $dir . '/' . $stored)) upload_reply(['ok' => false, 'error' => 'The song couldn’t be saved. Try again.'], 500);
       try {
         $insert = $pdo->prepare('INSERT INTO tracks (title, artist, album, original_name, stored_name, file_hash, owner_user_id) VALUES (?, ?, ?, ?, ?, ?, ?)');
-        $insert->execute([rivune_utf8_truncate(pathinfo($name, PATHINFO_FILENAME), 190), 'Unknown artist', 'Unknown album', rivune_utf8_truncate($name, 255), $stored, $hash, $userId]);
+        $insert->execute([rivune_utf8_truncate(rivune_normalize_track_title(pathinfo($name, PATHINFO_FILENAME)), 190), 'Unknown artist', 'Unknown album', rivune_utf8_truncate($name, 255), $stored, $hash, $userId]);
       } catch (Throwable $e) {
         @unlink($dir . '/' . $stored);
         throw $e;

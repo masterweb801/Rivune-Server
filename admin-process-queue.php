@@ -42,7 +42,7 @@ try {
               artist=CASE WHEN artist='Unknown artist' AND ?<>'' THEN ? ELSE artist END,
               album=CASE WHEN album='Unknown album' AND ?<>'' THEN ? ELSE album END
               WHERE id=?");
-            $title=(string)($metadata['title']??'');
+            $title=rivune_normalize_track_title((string)($metadata['title']??''));
             $artist=(string)($metadata['artist']??'');
             $album=(string)($metadata['album']??'');
             $update->execute([$title,$title,$artist,$artist,$album,$album,$trackId]);

@@ -16,6 +16,22 @@ function rivune_processing_ensure_schema(PDO $pdo): void {
 }
 
 /**
+ * Song titles start with a letter. Anything before the first letter (numbers, symbols,
+ * brackets, spaces, such as "01 - " or "[HD] ") is removed, and a leading a-z becomes A-Z.
+ * A letter from another alphabet is kept as the first character. A title with no letters
+ * is kept as typed, so it never becomes empty.
+ */
+function rivune_normalize_track_title(string $title): string {
+  $title = trim($title);
+  if ($title === '' || !preg_match('//u', $title)) return $title;
+  $clean = preg_replace('/\A[^\p{L}]+/u', '', $title) ?? '';
+  if ($clean === '') return $title;
+  $first = $clean[0];
+  if ($first >= 'a' && $first <= 'z') $clean = strtoupper($first) . substr($clean, 1);
+  return $clean;
+}
+
+/**
  * Read a listener upload's tags and embedded cover, then mark its job completed.
  * Throws on failure; the caller records the error on the job.
  */
@@ -34,7 +50,7 @@ function rivune_process_track_job(PDO $pdo, int $trackId): void {
   }
   $metadata = rivune_extract_mp3_metadata($path);
   if ($metadata) {
-    $title = (string)($metadata['title'] ?? ''); $artist = (string)($metadata['artist'] ?? ''); $album = (string)($metadata['album'] ?? '');
+    $title = rivune_normalize_track_title((string)($metadata['title'] ?? '')); $artist = (string)($metadata['artist'] ?? ''); $album = (string)($metadata['album'] ?? '');
     $pdo->prepare("UPDATE tracks SET title = CASE WHEN ? <> '' THEN ? ELSE title END, artist = CASE WHEN ? <> '' THEN ? ELSE artist END, album = CASE WHEN ? <> '' THEN ? ELSE album END WHERE id = ?")
         ->execute([$title, $title, $artist, $artist, $album, $album, $trackId]);
   }
