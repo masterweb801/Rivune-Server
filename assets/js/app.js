@@ -1216,7 +1216,51 @@ const add=document.createElement('span');
     if(audio.currentTime>3){audio.currentTime=0;return;}
     if(!queue.length)return;current=(current-1+queue.length)%queue.length;resetPlaybackRecovery(queue[current].id);resetListenTracker(queue[current].id,0);isBuffering=true;audio.src=queue[current].stream_url;audio.load();audio.play().then(()=>{isBuffering=false;sync();}).catch(sync);sync();updateTimeline();
   }
+  // ---- Sharing songs and opening shared links (?track=ID) -------------------------------
+  // A shared link opens the expanded player on that song and cues it. Nothing plays until the
+  // listener taps play. Opening a link pauses whatever was playing before.
+  let cuedTrack=null;
+  const trackShareLink=t=>location.origin+'/?track='+encodeURIComponent(String(t.id));
+  async function shareCurrentTrack(){
+    const t=queue[current];
+    if(!t){shellToast('Play a song first, then share it.');return;}
+    const title=String(t.title||'Song');
+    const text=title+' by '+String(t.artist||'Unknown artist')+' on RIVUNE';
+    const link=trackShareLink(t);
+    // Inside the Android app: the phone's own share sheet.
+    if(window.RivuneApp?.canNativeShare?.()&&window.RivuneApp.nativeShare(title,text,link))return;
+    if(typeof navigator.share==='function'){
+      try{await navigator.share({title,text,url:link});return;}
+      catch(error){if(error&&error.name==='AbortError')return;}
+    }
+    try{await navigator.clipboard.writeText(link);shellToast('Link copied.');}
+    catch(error){shellToast(link);}
+  }
+  function cueSharedTrack(t){
+    if(nativeMode){if(nativePlaybackState?.isPlaying)sendNative('pause');}
+    else if(!audio.paused)audio.pause();
+    cuedTrack=t;
+    queue=[t];current=0;
+    sync();
+    setExpanded(true);
+  }
+  async function openSharedSongFromLink(){
+    const params=new URLSearchParams(location.search);
+    const id=params.get('track');
+    if(id===null)return;
+    const cleaned=new URL(location.href);cleaned.searchParams.delete('track');
+    history.replaceState(null,'',cleaned.pathname+cleaned.search+cleaned.hash);
+    if(!/^[1-9][0-9]{0,17}$/.test(id)){shellToast('This song link is not valid.');return;}
+    try{
+      const response=await fetch('api.php?track='+id,{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||!data||!data.track){shellToast((data&&data.error)||'This song is no longer available.');return;}
+      cueSharedTrack(data.track);
+    }catch(error){shellToast('Could not open that song. Check your connection and try again.');}
+  }
   function togglePlayback(){
+    // A cued shared song starts here, and only here.
+    if(cuedTrack){const t=cuedTrack;cuedTrack=null;queue=[];current=-1;playTrack(t);return;}
     if(nativeMode){
       if(current<0&&queue.length){playTrack(queue[0]);return;}
       sendNative(nativePlaybackState?.isPlaying?'pause':'play');return;
@@ -1815,6 +1859,8 @@ const add=document.createElement('span');
   });
   $('collapse-player').addEventListener('click',()=>setExpanded(false));
   $('mini-now').addEventListener('click',()=>setExpanded(true));
+  $('expanded-share').addEventListener('click',shareCurrentTrack);
+  openSharedSongFromLink();
   $('mini-now').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setExpanded(true);}});
   const mini=$('mini-player');
   let miniGesture=null;
