@@ -464,20 +464,15 @@ html:not([data-theme=light]) .lucky-go{
 
 /* ── Top bar search: a field beside the avatar on wide screens; on phones an icon opens a field that covers the whole bar ── */
 .top-search{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-right:6px}
-.top-search .top-search-field{flex:1;max-width:360px;height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;margin:0;border-radius:14px}
+.top-search .top-search-field{flex:1;max-width:360px;height:36px!important;display:flex;align-items:center;gap:8px;padding:0 14px!important;margin:0;border-radius:999px!important}
 .top-search input[type=search]{flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
 .top-search input[type=search]::placeholder{color:var(--muted);opacity:.85}
 .top-search .search-icon{display:grid;place-items:center;color:var(--muted);flex:none}
 .top-search .bs-close{display:none;flex:none;width:40px;height:40px;place-items:center;border:0;background:none;color:var(--muted);padding:0;cursor:pointer}
 .top-search.is-open .bs-close{display:grid}
-.top-search-toggle{display:none;flex:none;width:44px;height:44px;place-items:center;padding:0;border:0;background:none;color:var(--accent2);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.top-search-toggle .search-orb{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--accent2) 22%,var(--surface));border:1.5px solid color-mix(in srgb,var(--accent) 70%,transparent);transition:transform .18s ease}
-.top-search-toggle .search-orb .ui-icon{width:18px;height:18px}
-.top-search-toggle:active .search-orb{transform:scale(.92)}
-.top-search-toggle:focus-visible{outline:2px solid var(--focus-ring);outline-offset:0;border-radius:50%}
-html:not([data-theme=light]) .top-search-toggle{color:#b9a2ff}
+.top-search-toggle{display:none;flex:none;width:40px;height:40px;place-items:center;border:0;background:none;color:var(--text);padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 @media (max-width:620px){
-  .top-search{flex:none;margin-right:0}
+  .top-search{flex:none;margin:0 0 0 auto}
   .top-search-toggle{display:grid}
   .top-search:not(.is-open) .top-search-field{display:none}
   /* Open: the field fills the top bar and uses the bar's own glass, so the blur and lite mode match */
