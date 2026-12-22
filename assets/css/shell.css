@@ -475,7 +475,7 @@ html:not([data-theme=light]) .lucky-go{
 .top-search input[type=search]::placeholder{color:var(--muted);opacity:.85}
 .top-search .search-icon{display:grid;place-items:center;color:var(--muted);flex:none}
 .top-search .bs-close{display:none;flex:none;width:40px;height:40px;place-items:center;border:0;background:none;color:var(--muted);padding:0;cursor:pointer}
-.top-search.is-open .bs-close{display:grid}
+.top-search:focus-within .bs-close{display:grid}
 .top-search-toggle{display:none;flex:none;width:40px;height:40px;place-items:center;border:0;background:none;color:var(--text);padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 @media (max-width:620px){
   .top-search{flex:none;margin:0 0 0 auto}
@@ -516,12 +516,13 @@ body.search-open #library{position:fixed;top:calc(var(--top-h) + var(--safe-top)
   /* Keep the clear control inside the field without shrinking the input on focus. */
   html body .top-search .bs-close{
     position:relative;z-index:1;flex:none;width:28px;height:28px;margin-left:-36px;
-    display:grid;place-items:center;padding:0;border:0;border-radius:50%;
-    background:transparent!important;color:color-mix(in srgb,var(--text) 58%,transparent);
-    transition:background .16s ease,color .16s ease,transform .16s ease;
+    display:none;place-items:center;padding:0;border:1px solid transparent;border-radius:9px;
+    background:color-mix(in srgb,var(--text) 5%,transparent)!important;color:color-mix(in srgb,var(--text) 68%,transparent);
+    transition:background .16s ease,border-color .16s ease,color .16s ease,transform .16s ease;
   }
-  html body .top-search .bs-close .ui-icon{width:16px;height:16px}
-  html body .top-search .bs-close:hover{background:color-mix(in srgb,var(--text) 10%,transparent)!important;color:var(--text)}
+  html body .top-search:focus-within .bs-close{display:grid}
+  html body .top-search .bs-close .ui-icon{width:15px;height:15px}
+  html body .top-search .bs-close:hover{background:color-mix(in srgb,var(--accent2) 16%,transparent)!important;border-color:color-mix(in srgb,var(--accent2) 28%,transparent);color:var(--text)}
   html body .top-search .bs-close:active{transform:scale(.9)}
   html body .top-search .bs-close:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px}
   html body .top-search input[type=search]{font-size:16px}
