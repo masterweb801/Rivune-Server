@@ -46,7 +46,8 @@
     document.body.classList.toggle('search-open',open);
     topSearch.classList.toggle('is-open',open);
     navSearch.setAttribute('aria-expanded',open?'true':'false');
-    if(!open)search.blur();
+    if(open)scrollLibraryIntoView(false); // instant: a smooth scroll fights the keyboard on iPhone
+    else search.blur();
   }
   function showView(view){
     if(!['settings','library','upload'].includes(view))view='home';

@@ -172,6 +172,7 @@ html:not([data-theme=light]) .top-avatar .avatar{color:#b9a2ff}
 
 /* ── Views: Home (library) and Settings ────────────────────────────────── */
 .settings-view[hidden],.auth-actions[hidden],.signed-in-actions[hidden]{display:none!important}
+body.search-open .bottom-nav{visibility:hidden;pointer-events:none}
 body.search-open #library{min-height:calc(100vh - var(--top-h) - var(--safe-top) - 8px)}
 @supports (height:100dvh){body.search-open #library{min-height:calc(100dvh - var(--top-h) - var(--safe-top) - 8px)}}
 #library{scroll-margin-top:calc(var(--top-h) + var(--safe-top) + 8px)}
