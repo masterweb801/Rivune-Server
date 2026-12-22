@@ -39,6 +39,20 @@
     library.scrollIntoView({block:'start',behavior:smooth?'smooth':'auto'});
   }
   function isSearchOpen(){return document.body.classList.contains('search-open');}
+  // Keyboard handling, carried over from the bottom search bar on main. The bar used to be lifted
+  // by the covered height; the top bar is lifted by the visual viewport's offset instead, so it
+  // stays at the top of the visible area while the keyboard is up.
+  let realignTimers=[];
+  const realignLibrary=()=>{if(isSearchOpen()&&currentView==='home')scrollLibraryIntoView(false);};
+  const scheduleRealign=()=>{realignTimers.forEach(clearTimeout);realignTimers=[0,120,280,520].map(delay=>setTimeout(realignLibrary,delay));};
+  const vv=window.visualViewport;
+  let nativeKb=0;
+  function syncKeyboard(){
+    const pinned=nativeCapabilities.has('searchKeyboard');
+    if(!isSearchOpen()){document.documentElement.style.removeProperty('--kb-top');return;}
+    const offset=(!pinned&&vv)?Math.max(0,Math.round(vv.offsetTop)):0;
+    document.documentElement.style.setProperty('--kb-top',offset+'px');
+  }
   function setSearchOpen(open){
     if(open===isSearchOpen())return;
     if(open&&currentView!=='home')showView('home'); // results are shown on Home
@@ -46,7 +60,10 @@
     document.body.classList.toggle('search-open',open);
     topSearch.classList.toggle('is-open',open);
     navSearch.setAttribute('aria-expanded',open?'true':'false');
-    if(open)scrollLibraryIntoView(false); // instant: a smooth scroll fights the keyboard on iPhone
+    // Android app: keep the WebView at full height while the keyboard is up (see setNativeKeyboard).
+    if(nativeCapabilities.has('searchKeyboard')){nativeKb=0;sendNative('searchKeyboard',{active:open});}
+    syncKeyboard();
+    if(open)scrollLibraryIntoView(true);
     else search.blur();
   }
   function showView(view){
@@ -82,9 +99,11 @@
   navSearch.addEventListener('click',()=>{setSearchOpen(true);search.focus({preventScroll:true});});
   searchClose.addEventListener('click',()=>setSearchOpen(false));
   search.addEventListener('focus',()=>setSearchOpen(true));
-  // Scrolling the results closes the keyboard, as on native search screens. With the keyboard up,
-  // iPhone Safari moves fixed bars while the page scrolls, so the keyboard is dismissed first.
-  document.addEventListener('touchmove',()=>{if(isSearchOpen()&&document.activeElement===search)search.blur();},{passive:true});
+  if(vv){vv.addEventListener('resize',syncKeyboard);vv.addEventListener('scroll',syncKeyboard);}
+  search.addEventListener('blur',()=>setTimeout(syncKeyboard,50));
+  search.addEventListener('focus',scheduleRealign);
+  if(vv)vv.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
+  else window.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
   // Results change the page height as you type; keep the library section where the eye expects it.
   search.addEventListener('input',()=>{
     if(!isSearchOpen())return;
@@ -731,7 +750,7 @@ const add=document.createElement('span');
   }
   window.RivuneApp={
     isNative:()=>nativeMode,
-    setNativeKeyboard:()=>{}, // the search field is in the top bar, so the keyboard does not need a lift
+    setNativeKeyboard:px=>{nativeKb=Math.max(0,Math.round(Number(px)||0));syncKeyboard();if(nativeKb>80&&isSearchOpen())scheduleRealign();},
     nativeCan:name=>nativeMode&&nativeCapabilities.has(String(name)),
     nativeSend:(type,payload)=>{if(nativeMode)sendNative(type,payload||{});},
     currentTrackState:()=>{const t=queue[current];return t?{id:String(t.id),playing:nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused}:null;},
