@@ -527,6 +527,7 @@ body.search-open #library{position:fixed;top:calc(var(--top-h) + var(--safe-top)
   html body .top-search .bs-close:hover{background:none!important;color:var(--text)}
   html body .top-search .bs-close:active{transform:scale(.9)}
   html body .top-search .bs-close:focus-visible{outline:0;color:var(--text)}
+  html body .top-search .bs-close .ui-icon{width:16px;height:16px}
   html body .top-search input[type=search]{font-size:16px}
   html body .top-search .top-search-field:hover,
   html body .top-search .top-search-field:focus-within{background:transparent!important;border:0!important;box-shadow:none!important}
