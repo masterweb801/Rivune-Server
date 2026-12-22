@@ -463,3 +463,26 @@ html:not([data-theme=light]) .lucky-go{
   background:#6844c5;
   color:#fff;
 }
+
+/* ── Top bar search: a field beside the avatar on wide screens, an icon that opens it on phones ── */
+.top-search{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-right:6px}
+.top-search .top-search-field{flex:1;max-width:360px;height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;margin:0;border-radius:14px}
+.top-search input[type=search]{flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
+.top-search input[type=search]::placeholder{color:var(--muted);opacity:.85}
+.top-search .search-icon{display:grid;place-items:center;color:var(--muted);flex:none}
+.top-search .bs-close{flex:none;width:36px;height:36px;display:grid;place-items:center;border:0;background:none;color:var(--muted);padding:0;cursor:pointer}
+.top-search:not(.is-open) .bs-close{display:none}
+.top-search-toggle{display:none;flex:none;width:40px;height:40px;place-items:center;border:0;background:none;color:var(--text);padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+@media (max-width:620px){
+  .top-search{flex:none;margin-right:0}
+  .top-search-toggle{display:grid}
+  .top-search:not(.is-open) .top-search-field{display:none}
+    .top-search.is-open{position:absolute;left:12px;right:60px;top:50%;transform:translateY(-50%);z-index:2}
+  .app-top:has(.top-search.is-open) .app-brand{visibility:hidden}
+  .top-search.is-open .top-search-toggle{display:none}
+  .top-search.is-open .top-search-field{max-width:none;background:var(--raised,#17131f)!important;backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+
+/* ── Upload view: same frame as the Playlists view ── */
+body.view-upload #home-view,body.view-upload footer{display:none}
+.upload-view[hidden]{display:none!important}
