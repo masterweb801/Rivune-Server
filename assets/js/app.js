@@ -39,27 +39,6 @@
     library.scrollIntoView({block:'start',behavior:smooth?'smooth':'auto'});
   }
   function isSearchOpen(){return document.body.classList.contains('search-open');}
-  // While search is open the keyboard can shift the page on iPhone. Keep the top bar at the
-  // top of the visible area by following the visual viewport's offset.
-  let topPinOn=false;
-  const pinTopBar=()=>{
-    const vv=window.visualViewport;
-    document.documentElement.style.setProperty('--vv-top',(vv?Math.round(vv.offsetTop):0)+'px');
-  };
-  function startTopBarPin(){
-    if(topPinOn||!window.visualViewport)return;
-    topPinOn=true;pinTopBar();
-    window.visualViewport.addEventListener('scroll',pinTopBar);
-    window.visualViewport.addEventListener('resize',pinTopBar);
-  }
-  function stopTopBarPin(){
-    if(window.visualViewport&&topPinOn){
-      window.visualViewport.removeEventListener('scroll',pinTopBar);
-      window.visualViewport.removeEventListener('resize',pinTopBar);
-    }
-    topPinOn=false;
-    document.documentElement.style.setProperty('--vv-top','0px');
-  }
   function setSearchOpen(open){
     if(open===isSearchOpen())return;
     if(open&&currentView!=='home')showView('home'); // results are shown on Home
@@ -67,9 +46,8 @@
     document.body.classList.toggle('search-open',open);
     topSearch.classList.toggle('is-open',open);
     navSearch.setAttribute('aria-expanded',open?'true':'false');
-    if(open){scrollLibraryIntoView(false); // instant: a smooth scroll fights the keyboard on iPhone
-      startTopBarPin();
-    }else{search.blur();stopTopBarPin();}
+    if(open)scrollLibraryIntoView(false); // instant: a smooth scroll fights the keyboard on iPhone
+    else search.blur();
   }
   function showView(view){
     if(!['settings','library','upload'].includes(view))view='home';
@@ -104,6 +82,9 @@
   navSearch.addEventListener('click',()=>{setSearchOpen(true);search.focus({preventScroll:true});});
   searchClose.addEventListener('click',()=>setSearchOpen(false));
   search.addEventListener('focus',()=>setSearchOpen(true));
+  // Scrolling the results closes the keyboard, as on native search screens. With the keyboard up,
+  // iPhone Safari moves fixed bars while the page scrolls, so the keyboard is dismissed first.
+  document.addEventListener('touchmove',()=>{if(isSearchOpen()&&document.activeElement===search)search.blur();},{passive:true});
   // Results change the page height as you type; keep the library section where the eye expects it.
   search.addEventListener('input',()=>{
     if(!isSearchOpen())return;
