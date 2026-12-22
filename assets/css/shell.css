@@ -491,5 +491,3 @@ body.view-upload #home-view,body.view-upload footer{display:none}
 
 /* ── Search open: hide the mini player ── */
 body.search-open .player{visibility:hidden;pointer-events:none}
-/* Search open: the top bar sits at the top of the visible area while the keyboard is up (offset from the visual viewport) */
-body.search-open .app-top{top:calc(var(--safe-top) + 8px + var(--kb-top,0px))}
