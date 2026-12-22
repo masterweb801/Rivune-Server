@@ -484,8 +484,14 @@ html:not([data-theme=light]) .lucky-go{
   /* Open: the field fills the top bar and uses the bar's own glass, so the blur and lite mode match */
   .top-search.is-open{position:absolute;inset:0;z-index:2;margin:0;padding:0 8px 0 10px;gap:6px;border-radius:inherit;background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border:0!important;box-shadow:none!important}
   .top-search.is-open .top-search-toggle{display:none}
-  .top-search.is-open .top-search-field{flex:1;max-width:none;height:40px;padding:0 4px 0 6px;background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-  .top-search.is-open .bs-close{width:40px;height:40px;background:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .top-search.is-open .top-search-field{flex:1;max-width:none;height:40px;padding:0 42px 0 6px;background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .top-search.is-open .bs-close{
+    position:absolute;right:8px;top:50%;z-index:4;width:32px;height:32px;margin:0;
+    transform:translateY(-50%);background:none!important;border:0!important;box-shadow:none!important;
+    color:var(--muted);backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
+  .top-search.is-open .bs-close:hover{background:none!important;color:var(--text)}
+  .top-search.is-open .bs-close:active{transform:translateY(-50%) scale(.9)}
   .app-top:has(.top-search.is-open) .app-brand,.app-top:has(.top-search.is-open) .top-avatar{visibility:hidden}
 }
 
@@ -515,7 +521,7 @@ body.search-open #library{position:fixed;top:calc(var(--top-h) + var(--safe-top)
   html body .top-search .top-search-field .search-icon{color:rgba(255,255,255,.5)}
   /* Keep the clear control inside the field without shrinking the input on focus. */
   html body .top-search .bs-close{
-    position:relative;z-index:1;flex:none;width:18px;height:18px;margin-left:-29px;
+    position:relative;z-index:2;flex:none;width:18px;height:18px;margin-left:-29px;
     display:none;place-items:center;padding:0;border:0!important;border-radius:0;
     background:none!important;box-shadow:none!important;color:color-mix(in srgb,var(--text) 52%,transparent);
     transition:color .14s ease,transform .14s ease;
