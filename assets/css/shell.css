@@ -488,3 +488,7 @@ html:not([data-theme=light]) .lucky-go{
 /* ── Upload view: same frame as the Playlists view ── */
 body.view-upload #home-view,body.view-upload footer{display:none}
 .upload-view[hidden]{display:none!important}
+
+/* ── Search open: hide the mini player and keep the top bar pinned to the visible area ── */
+body.search-open .player{visibility:hidden;pointer-events:none}
+body.search-open .app-top{transform:translate(-50%,var(--vv-top,0px))}
