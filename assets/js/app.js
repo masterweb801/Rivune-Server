@@ -1,13 +1,13 @@
 (() => {
   const audio=document.getElementById('audio'), list=document.getElementById('tracks');
   const search=document.getElementById('search');
-  // App shell: a sticky top bar (brand, search, account avatar) and bottom navigation
-  // (Home / Playlists / Pair / Upload). The search field sits in the top bar; on phones it
-  // opens from a search icon. Playlists and Upload need a login. Settings opens from the avatar.
-  const topSearch=document.getElementById('top-search');
+  // App shell: a sticky top bar (brand + account avatar), bottom navigation
+  // (Home / Search / Playlists) and a search bar that expands over the navigation.
+  // Home is the music library; Playlists (favourites + custom playlists) needs a login;
+  // the account/settings view opens from the avatar at the top right.
+  const bottomSearch=document.getElementById('bottom-search');
   const searchClose=document.getElementById('search-close');
   const navSearch=document.getElementById('nav-search');
-  const uploadView=document.getElementById('upload-view');
   const navViewButtons=[...document.querySelectorAll('[data-view]')];
   const settingsView=document.getElementById('settings-view');
   const libraryView=document.getElementById('library-view');
@@ -44,14 +44,22 @@
     if(open&&currentView!=='home')showView('home'); // results are shown on Home
     if(!open)clearSearchOnClose();
     document.body.classList.toggle('search-open',open);
-    topSearch.classList.toggle('is-open',open);
+    bottomSearch.hidden=!open;
+    bottomSearch.classList.toggle('is-opening',open);
     navSearch.setAttribute('aria-expanded',open?'true':'false');
-    if(open)scrollLibraryIntoView(true);
-    else search.blur();
+    // Android app: keep the WebView at full height while the keyboard is up and report its height
+    // instead (setNativeKeyboard), so only the search bar rises, like on the website and iPhone.
+    if(nativeCapabilities.has('searchKeyboard')){nativeKb=0;sendNative('searchKeyboard',{active:open});}
+    syncKeyboard();
+    if(open){
+      // Focus once the bar is visible so Android WebView opens the keyboard on the first tap.
+      requestAnimationFrame(()=>{if(isSearchOpen())search.focus({preventScroll:true});});
+      scrollLibraryIntoView(true);
+    }else{search.blur();}
   }
   function showView(view){
-    if(!['settings','library','upload'].includes(view))view='home';
-    if((view==='library'||view==='upload')&&!auth.user)view='home'; // playlists and uploads are for signed-in users only
+    if(view!=='settings'&&view!=='library')view='home';
+    if(view==='library'&&!auth.user)view='home'; // playlists are for signed-in users only
     if(view!==currentView&&!restoringNavigation)navigationStack.push(navigationSnapshot());
     if(view!=='home'&&isSearchOpen())setSearchOpen(false);
     currentView=view;
@@ -61,9 +69,6 @@
     settingsView.hidden=view!=='settings';
     if(view==='settings'&&!nativeMode&&typeof auth.preload==='function')auth.preload();
     libraryView.hidden=view!=='library';
-    uploadView.hidden=view!=='upload';
-    document.body.classList.toggle('view-upload',view==='upload');
-    if(view==='upload')document.dispatchEvent(new CustomEvent('rivune:upload-view'));
     navViewButtons.forEach(button=>{
       const active=button.dataset.view===view;
       button.classList.toggle('is-active',active);
@@ -79,9 +84,8 @@
     if(currentView!=='home')showView('home');
     else window.scrollTo({top:0,behavior:'smooth'});
   });
-  navSearch.addEventListener('click',()=>{setSearchOpen(true);search.focus({preventScroll:true});});
+  navSearch.addEventListener('click',()=>setSearchOpen(!isSearchOpen()));
   searchClose.addEventListener('click',()=>setSearchOpen(false));
-  search.addEventListener('focus',()=>setSearchOpen(true));
   // Results change the page height as you type; keep the library section where the eye expects it.
   search.addEventListener('input',()=>{
     if(!isSearchOpen())return;
@@ -95,21 +99,37 @@
   document.addEventListener('scroll',syncTopBar,{passive:true});
   syncTopBar();
   search.addEventListener('keydown',event=>{if(event.key==='Escape')setSearchOpen(false);});
+  // The on-screen keyboard resizes the viewport and the browser scrolls the field into view,
+  // which throws the page off the library. Re-align the library once the keyboard has settled.
+  let realignTimers=[];
+  const realignLibrary=()=>{if(isSearchOpen()&&currentView==='home')scrollLibraryIntoView(false);};
+  const scheduleRealign=()=>{realignTimers.forEach(clearTimeout);realignTimers=[0,120,280,520].map(delay=>setTimeout(realignLibrary,delay));};
+  // iOS Safari leaves fixed elements behind the keyboard; lift the search bar by the covered height.
+  const vv=window.visualViewport;
+  let nativeKb=0;
+  function syncKeyboard(){
+    const pinned=nativeCapabilities.has('searchKeyboard');
+    if((!vv&&!pinned)||!isSearchOpen()){document.documentElement.style.removeProperty('--kb');bottomSearch.classList.remove('kb-open');return;}
+    const covered=pinned?nativeKb:Math.max(0,Math.round(window.innerHeight-vv.height-vv.offsetTop));
+    document.documentElement.style.setProperty('--kb',covered+'px');
+    bottomSearch.classList.toggle('kb-open',covered>80);
+  }
+  if(vv){vv.addEventListener('resize',syncKeyboard);vv.addEventListener('scroll',syncKeyboard);}
+  search.addEventListener('blur',()=>setTimeout(syncKeyboard,50));
+  search.addEventListener('focus',scheduleRealign);
+  if(window.visualViewport)window.visualViewport.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
+  else window.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
   navViewButtons.forEach(button=>button.addEventListener('click',()=>{
     if(isSearchOpen())setSearchOpen(false);
     const target=button.dataset.view;
     if(target==='home'&&currentView==='home'){window.scrollTo({top:0,behavior:'smooth'});return;}
     if(target==='library'&&!auth.requireLogin('Log in to use your playlists and favourites.'))return;
-    if(target==='upload'&&!auth.requireLogin('Log in to upload your own music.'))return;
     showView(target);
     if(target==='library')selectLibraryTab('playlists',false);
   }));
-  // Pair is not built yet: its tab shows a notice instead of a page.
-  const pairButton=document.getElementById('nav-pair');
-  if(pairButton)pairButton.addEventListener('click',()=>shellToast('Pair is coming soon.'));
-  // Library tabs: favourites | playlists.
+  // Library tabs: favourites | playlists | uploads.
   function selectLibraryTab(name,recordHistory=true){
-    if(!['favorites','playlists'].includes(name))name='favorites';
+    if(!['favorites','playlists','uploads'].includes(name))name='favorites';
     if(name!==currentLibraryTab&&currentView==='library'&&recordHistory&&!restoringNavigation){
       navigationStack.push(navigationSnapshot());
     }
@@ -221,7 +241,7 @@
   window.RivuneAuth=auth;
   document.getElementById('upload-btn').addEventListener('click',()=>{
     if(!auth.requireLogin('Log in to upload your own music.'))return;
-    showView('upload');
+    openLibraryTab('uploads');
   });
   document.querySelectorAll('.auth-btn[data-provider]').forEach(button=>button.addEventListener('click',()=>{
     const provider=button.dataset.provider;
@@ -728,7 +748,7 @@ const add=document.createElement('span');
   }
   window.RivuneApp={
     isNative:()=>nativeMode,
-    setNativeKeyboard:()=>{}, // the search field is in the top bar, so the keyboard does not need a lift
+    setNativeKeyboard:px=>{nativeKb=Math.max(0,Math.round(Number(px)||0));syncKeyboard();if(nativeKb>80&&isSearchOpen())scheduleRealign();},
     nativeCan:name=>nativeMode&&nativeCapabilities.has(String(name)),
     nativeSend:(type,payload)=>{if(nativeMode)sendNative(type,payload||{});},
     currentTrackState:()=>{const t=queue[current];return t?{id:String(t.id),playing:nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused}:null;},

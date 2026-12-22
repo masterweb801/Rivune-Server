@@ -215,7 +215,7 @@
     input.click();
   });
   input.addEventListener('change', () => handleFiles(Array.from(input.files || [])));
-  document.addEventListener('rivune:upload-view', () => loadMine());
+  document.addEventListener('rivune:library-tab', event => { if (event.detail === 'uploads') loadMine(); });
 
   // Songs shared to RIVUNE from another app (Android share sheet). The Android app copies the MP3
   // and asks the listener to confirm their rights; this page then uploads it with the same
