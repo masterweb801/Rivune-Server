@@ -36,7 +36,15 @@
   function scrollLibraryIntoView(smooth){
     const library=document.getElementById('library');
     if(!library)return;
+    if(isSearchOpen()){library.scrollTop=0;return;} // while searching, the results list is the scroller
     library.scrollIntoView({block:'start',behavior:smooth?'smooth':'auto'});
+  }
+  // The scroller for the library: the window normally; the pinned results list while searching.
+  let searchPageY=0;
+  function scrollMetrics(){
+    const list=isSearchOpen()?document.getElementById('library'):null;
+    if(list)return{pos:list.scrollTop,origin:list.getBoundingClientRect().top,view:list.clientHeight,set:y=>{list.scrollTop=y;}};
+    return{pos:window.pageYOffset||document.documentElement.scrollTop||0,origin:0,view:window.innerHeight,set:y=>window.scrollTo(0,y)};
   }
   function isSearchOpen(){return document.body.classList.contains('search-open');}
   // Keyboard handling carried over from main: re-align the library when the keyboard opens or the viewport resizes.
@@ -49,13 +57,16 @@
     if(open===isSearchOpen())return;
     if(open&&currentView!=='home')showView('home'); // results are shown on Home
     if(!open)clearSearchOnClose();
+    if(open)searchPageY=window.pageYOffset||document.documentElement.scrollTop||0;
     document.body.classList.toggle('search-open',open);
+    virtualBaseTop=null; // the list's origin changes with the mode
     topSearch.classList.toggle('is-open',open);
     navSearch.setAttribute('aria-expanded',open?'true':'false');
     // Android app: keep the WebView at full height while the keyboard is up (see setNativeKeyboard).
     if(nativeCapabilities.has('searchKeyboard')){nativeKb=0;sendNative('searchKeyboard',{active:open});}
-    if(open)scrollLibraryIntoView(true);
-    else search.blur();
+    if(open)scrollLibraryIntoView(false);
+    else{search.blur();window.scrollTo(0,searchPageY);}
+    scheduleVirtualRender();
   }
   function showView(view){
     if(!['settings','library','upload'].includes(view))view='home';
@@ -531,14 +542,15 @@ const add=document.createElement('span');
     function renderVirtualWindow(force=false){
     const shown=displayTracks;
     if(!shown.length)return;
-    if(virtualBaseTop===null)virtualBaseTop=list.getBoundingClientRect().top+window.scrollY;
+    const metrics=scrollMetrics();
+    if(virtualBaseTop===null)virtualBaseTop=list.getBoundingClientRect().top-metrics.origin+metrics.pos;
     const columns=window.matchMedia('(min-width: 900px)').matches?2:1;
     const rowHeight=columns===2?80:(window.matchMedia('(max-width: 500px)').matches?64:70);
     const rowGap=columns===2?10:6;
     const rowPitch=rowHeight+rowGap;
     const totalRows=Math.ceil(shown.length/columns);
-    const viewportTop=Math.max(0,window.scrollY-virtualBaseTop);
-    const viewportBottom=viewportTop+Math.max(window.innerHeight,320);
+    const viewportTop=Math.max(0,metrics.pos-virtualBaseTop);
+    const viewportBottom=viewportTop+Math.max(metrics.view,320);
     const overscanRows=6;
     let startRow=Math.max(0,Math.floor(viewportTop/rowPitch)-overscanRows);
     if(startRow>=totalRows)startRow=Math.max(0,totalRows-Math.ceil(window.innerHeight/rowPitch)-overscanRows);
@@ -550,7 +562,7 @@ const add=document.createElement('span');
     // Read the reader's position and the list height before any row is moved. Moving rows
     // out of the live list shortens the page, and reading after that lets the browser
     // clamp the scroll position, which is the jump the reader sees.
-    const keepY=window.pageYOffset||document.documentElement.scrollTop||0;
+    const keepY=metrics.pos;
     list.style.minHeight=list.getBoundingClientRect().height+'px';
     const fragment=document.createDocumentFragment();
     const activeRowNodes=new Map();
@@ -586,10 +598,10 @@ const add=document.createElement('span');
     virtualRowNodes=activeRowNodes;
     // Swapping rows can shorten the page for a moment; keep the reader's position fixed.
     list.replaceChildren(fragment);
-    if(Math.abs((window.pageYOffset||document.documentElement.scrollTop||0)-keepY)>0.5){
+    if(Math.abs(scrollMetrics().pos-keepY)>0.5){
       const root=document.documentElement,previousBehavior=root.style.scrollBehavior;
       root.style.scrollBehavior='auto';
-      window.scrollTo(0,keepY);
+      metrics.set(keepY);
       root.style.scrollBehavior=previousBehavior;
     }
     list.style.minHeight='';
@@ -1847,8 +1859,16 @@ const add=document.createElement('span');
   }
   window.addEventListener('scroll',scheduleVirtualRender,{passive:true});
   window.addEventListener('resize',()=>{
-    virtualBaseTop=list.getBoundingClientRect().top+window.scrollY;
+    const m=scrollMetrics();
+    virtualBaseTop=list.getBoundingClientRect().top-m.origin+m.pos;
     renderVirtualWindow(true);
+  },{passive:true});
+  // While searching, the results list scrolls: render its rows and load more near its end.
+  const libraryScroller=document.getElementById('library');
+  libraryScroller.addEventListener('scroll',()=>{
+    if(!isSearchOpen())return;
+    scheduleVirtualRender();
+    if(hasMore&&!loadingPage&&libraryScroller.scrollTop+libraryScroller.clientHeight>libraryScroller.scrollHeight-700)fetchPage();
   },{passive:true});
   $('toggle').addEventListener('click',togglePlayback);$('expanded-toggle').addEventListener('click',togglePlayback);
   $('next').addEventListener('click',next);$('expanded-next').addEventListener('click',next);
