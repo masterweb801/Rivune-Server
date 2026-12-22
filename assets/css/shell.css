@@ -101,7 +101,7 @@ body{padding-bottom:calc(var(--dock-h) + 24px)!important}
   position:fixed;left:0;right:0;bottom:0;z-index:24;
   height:calc(var(--nav-h) + var(--safe-bottom));
   padding:0 max(8px,calc((100% - 560px)/2)) var(--safe-bottom);
-  display:grid;grid-template-columns:repeat(3,1fr);align-items:stretch;
+  display:grid;grid-template-columns:repeat(4,1fr);align-items:stretch;
   background:color-mix(in srgb,var(--surface) 92%,transparent);
   -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
   border-top:1px solid var(--shell-border);
@@ -169,7 +169,6 @@ html:not([data-theme=light]) .top-avatar .avatar{color:#b9a2ff}
 .bs-close .ui-icon{display:block;margin:0;transform:none}
 .bs-close:active{transform:scale(.92)}
 .bs-close:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
-body.search-open .bottom-nav{visibility:hidden}
 
 /* ── Views: Home (library) and Settings ────────────────────────────────── */
 .settings-view[hidden],.auth-actions[hidden],.signed-in-actions[hidden]{display:none!important}
@@ -464,23 +463,23 @@ html:not([data-theme=light]) .lucky-go{
   color:#fff;
 }
 
-/* ── Top bar search: a field beside the avatar on wide screens, an icon that opens it on phones ── */
+/* ── Top bar search: a field beside the avatar on wide screens; on phones an icon opens a field that covers the whole bar ── */
 .top-search{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-right:6px}
 .top-search .top-search-field{flex:1;max-width:360px;height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;margin:0;border-radius:14px}
 .top-search input[type=search]{flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
 .top-search input[type=search]::placeholder{color:var(--muted);opacity:.85}
 .top-search .search-icon{display:grid;place-items:center;color:var(--muted);flex:none}
-.top-search .bs-close{flex:none;width:36px;height:36px;display:grid;place-items:center;border:0;background:none;color:var(--muted);padding:0;cursor:pointer}
-.top-search:not(.is-open) .bs-close{display:none}
+.top-search .bs-close{display:none;flex:none;width:40px;height:40px;place-items:center;border:0;background:none;color:var(--muted);padding:0;cursor:pointer}
+.top-search.is-open .bs-close{display:grid}
 .top-search-toggle{display:none;flex:none;width:40px;height:40px;place-items:center;border:0;background:none;color:var(--text);padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 @media (max-width:620px){
   .top-search{flex:none;margin-right:0}
   .top-search-toggle{display:grid}
   .top-search:not(.is-open) .top-search-field{display:none}
-    .top-search.is-open{position:absolute;left:12px;right:60px;top:50%;transform:translateY(-50%);z-index:2}
-  .app-top:has(.top-search.is-open) .app-brand{visibility:hidden}
+  .top-search.is-open{position:absolute;inset:0;z-index:2;margin:0;padding:0 6px 0 14px;gap:4px;border-radius:inherit;background:var(--raised,#17131f)!important;backdrop-filter:none;-webkit-backdrop-filter:none}
   .top-search.is-open .top-search-toggle{display:none}
-  .top-search.is-open .top-search-field{max-width:none;background:var(--raised,#17131f)!important;backdrop-filter:none;-webkit-backdrop-filter:none}
+  .top-search.is-open .top-search-field{flex:1;max-width:none;height:42px;padding:0 4px 0 0;background:transparent!important;border-color:transparent!important;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+  .app-top:has(.top-search.is-open) .app-brand,.app-top:has(.top-search.is-open) .top-avatar{visibility:hidden}
 }
 
 /* ── Upload view: same frame as the Playlists view ── */
