@@ -278,6 +278,7 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
 .seg.is-active{background:var(--accent2);color:#fff}
 .seg:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 .lib-panel[hidden]{display:none}
+.empty-state[hidden]{display:none!important}
 .empty-state{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:40px 24px;border-radius:var(--radius-lg,22px);border:1px dashed var(--line)}
 .empty-state strong{font-size:17px}
 .empty-state p{margin:0;max-width:300px;color:var(--muted);font-size:14px;line-height:1.55}
