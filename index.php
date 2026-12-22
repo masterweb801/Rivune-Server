@@ -73,6 +73,10 @@ try{var pm=localStorage.getItem("rivune-perf"),lite=pm==="lite"||(pm!=="full"&&(
 <div class="upload-list" id="upload-list"></div>
 <div class="empty-state" id="upload-empty" hidden><span class="empty-icon"><svg class="ui-icon" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><strong>No uploads yet</strong><p>Songs you add show up here, and in the main library for everyone.</p></div>
 </section>
+<section class="wrap library-view pair-view" id="pair-view" aria-label="Pair Play" hidden>
+  <div class="section-head"><div><p class="eyebrow">LISTEN TOGETHER</p><h2>Pair Play</h2></div></div>
+  <div class="empty-state pair-coming-soon"><span class="empty-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2.5 19c.5-3 2.3-4.5 5.5-4.5M21.5 19c-.5-3-2.3-4.5-5.5-4.5M9 15c.8-.4 1.8-.6 3-.6s2.2.2 3 .6"/></svg></span><strong>Coming soon</strong><p>Pair Play is on its way. A new way to listen together is coming to RIVUNE.</p></div>
+</section>
 <section class="wrap settings-view" id="settings-view" aria-label="Settings" hidden>
 <div class="section-head"><div><p class="eyebrow">ACCOUNT</p><h2>Account &amp; settings</h2></div></div>
 <div class="account-card" id="account-card">
@@ -112,7 +116,7 @@ try{var pm=localStorage.getItem("rivune-perf"),lite=pm==="lite"||(pm!=="full"&&(
 <nav class="bottom-nav" id="bottom-nav" aria-label="Main navigation">
 <button class="nav-item is-active" type="button" data-view="home" aria-current="page"><svg class="ui-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg><span>Home</span></button>
 <button class="nav-item" id="nav-library" type="button" data-view="library"><svg class="ui-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h12"/><path d="M3 12h12"/><path d="M3 18h8"/><path d="M19 8v10"/><circle cx="17" cy="18" r="2"/><path d="M19 8l3 1"/></svg><span>Playlists</span></button>
-<button class="nav-item" id="nav-pair" type="button" data-soon="pair"><svg class="ui-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg><span>Pair</span></button>
+<button class="nav-item" id="nav-pair" type="button" data-view="pair"><svg class="ui-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg><span>Pair</span></button>
 <button class="nav-item" id="nav-upload" type="button" data-view="upload"><svg class="ui-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><span>Upload</span></button>
 </nav>
 <section class="np" id="expanded-player" aria-hidden="true" aria-label="Now playing">
