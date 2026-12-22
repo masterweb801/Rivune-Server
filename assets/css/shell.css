@@ -512,25 +512,34 @@ body.search-open #library{position:fixed;top:calc(var(--top-h) + var(--safe-top)
   html body .top-search{flex:1;min-width:0;justify-content:center;margin:0 18px}
   html body .top-search .top-search-field{
     width:min(380px,100%);height:40px!important;padding:0 42px 0 6px!important;border-radius:999px!important;gap:8px;
-    background:transparent!important;border:0!important;box-shadow:none!important;
-    -webkit-backdrop-filter:none;backdrop-filter:none;transition:none;
+    overflow:hidden;
+    background:color-mix(in srgb,var(--surface) 72%,transparent)!important;
+    border:1px solid color-mix(in srgb,var(--line) 48%,transparent)!important;
+    box-shadow:none!important;
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    transition:background .15s ease,border-color .15s ease;
   }
   html body .top-search .top-search-field .search-icon{color:var(--muted)}
   /* Match the phone clear control: a quiet icon-only 32px tap target inside the field. */
   html body .top-search .bs-close{
     position:relative;z-index:2;flex:none;width:32px;height:32px;margin-left:-40px;
     display:none;place-items:center;padding:0;border:0!important;border-radius:0;
-    background:none!important;box-shadow:none!important;color:var(--muted);
-    transition:color .14s ease,transform .14s ease;
+    background:none!important;box-shadow:none!important;color:color-mix(in srgb,var(--muted) 78%,transparent);
+    opacity:.82;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    transition:color .14s ease,opacity .14s ease,transform .14s ease;
   }
   html body .top-search:focus-within .bs-close{display:grid}
-  html body .top-search .bs-close:hover{background:none!important;color:var(--text)}
-  html body .top-search .bs-close:active{transform:scale(.9)}
+  html body .top-search .bs-close:hover{background:none!important;color:var(--text);opacity:1}
+  html body .top-search .bs-close:active{transform:scale(.9);opacity:.68}
   html body .top-search .bs-close:focus-visible{outline:0;color:var(--text)}
   html body .top-search .bs-close .ui-icon{width:16px;height:16px}
   html body .top-search input[type=search]{font-size:16px}
   html body .top-search .top-search-field:hover,
-  html body .top-search .top-search-field:focus-within{background:transparent!important;border:0!important;box-shadow:none!important}
+  html body .top-search .top-search-field:focus-within{
+    background:color-mix(in srgb,var(--surface) 78%,transparent)!important;
+    border-color:color-mix(in srgb,var(--line) 72%,transparent)!important;
+    box-shadow:none!important;
+  }
 }
 @media (min-width:720px){
   html body .top-search{margin-inline:clamp(20px,3vw,48px)}
