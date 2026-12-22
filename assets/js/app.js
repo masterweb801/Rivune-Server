@@ -101,16 +101,19 @@
     if(currentView!=='home')showView('home');
     else window.scrollTo({top:0,behavior:'smooth'});
   });
-  navSearch.addEventListener('click',()=>{
+  function openMobileSearch(){
     if(!isSearchOpen())setSearchOpen(true);
-    // Chromium can ignore focus() when the input is made visible in the same
-    // click task. Wait until the mobile search layout has been committed first.
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      if(isSearchOpen()){
-        try{search.focus({preventScroll:true});}
-        catch(_){search.focus();}
-      }
-    }));
+    // Focus must happen inside the original touch gesture on Chromium;
+    // deferring it to requestAnimationFrame can lose the user activation.
+    // Reading layout after opening also makes the newly visible input focusable.
+    void search.offsetWidth;
+    try{search.focus({preventScroll:true});}
+    catch(_){search.focus();}
+  }
+  navSearch.addEventListener('pointerdown',openMobileSearch);
+  navSearch.addEventListener('click',()=>{
+    // Fallback for browsers without Pointer Events and keyboard activation.
+    if(!isSearchOpen()||document.activeElement!==search)openMobileSearch();
   });
   // Keep the clear/close control tappable on mobile without the input blur
   // consuming the gesture before its click handler runs.
