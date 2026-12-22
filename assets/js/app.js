@@ -1,13 +1,14 @@
 (() => {
   const audio=document.getElementById('audio'), list=document.getElementById('tracks');
   const search=document.getElementById('search');
-  // App shell: a sticky top bar (brand + account avatar), bottom navigation
-  // (Home / Search / Playlists) and a search bar that expands over the navigation.
-  // Home is the music library; Playlists (favourites + custom playlists) needs a login;
-  // the account/settings view opens from the avatar at the top right.
-  const bottomSearch=document.getElementById('bottom-search');
+  // App shell: a sticky top bar (brand, search, account avatar) and bottom navigation
+  // (Home / Playlists / Pair / Upload). The search field sits in the top bar; on phones it
+  // opens from a search icon. Playlists and Upload need a login. Settings opens from the avatar.
+  const topSearch=document.getElementById('top-search');
   const searchClose=document.getElementById('search-close');
   const navSearch=document.getElementById('nav-search');
+  const uploadView=document.getElementById('upload-view');
+  const pairView=document.getElementById('pair-view');
   const navViewButtons=[...document.querySelectorAll('[data-view]')];
   const settingsView=document.getElementById('settings-view');
   const libraryView=document.getElementById('library-view');
@@ -36,39 +37,55 @@
   function scrollLibraryIntoView(smooth){
     const library=document.getElementById('library');
     if(!library)return;
+    if(isSearchOpen()){library.scrollTop=0;return;} // while searching, the results list is the scroller
     library.scrollIntoView({block:'start',behavior:smooth?'smooth':'auto'});
   }
+  // The scroller for the library: the window normally; the pinned results list while searching.
+  let searchPageY=0;
+  function scrollMetrics(){
+    const list=isSearchOpen()?document.getElementById('library'):null;
+    if(list)return{pos:list.scrollTop,origin:list.getBoundingClientRect().top,view:list.clientHeight,set:y=>{list.scrollTop=y;}};
+    return{pos:window.pageYOffset||document.documentElement.scrollTop||0,origin:0,view:window.innerHeight,set:y=>window.scrollTo(0,y)};
+  }
   function isSearchOpen(){return document.body.classList.contains('search-open');}
+  // Keyboard handling carried over from main: re-align the library when the keyboard opens or the viewport resizes.
+  let realignTimers=[];
+  const realignLibrary=()=>{if(isSearchOpen()&&currentView==='home')scrollLibraryIntoView(false);};
+  const scheduleRealign=()=>{realignTimers.forEach(clearTimeout);realignTimers=[0,120,280,520].map(delay=>setTimeout(realignLibrary,delay));};
+  const vv=window.visualViewport;
+  let nativeKb=0;
   function setSearchOpen(open){
     if(open===isSearchOpen())return;
     if(open&&currentView!=='home')showView('home'); // results are shown on Home
     if(!open)clearSearchOnClose();
+    if(open)searchPageY=window.pageYOffset||document.documentElement.scrollTop||0;
     document.body.classList.toggle('search-open',open);
-    bottomSearch.hidden=!open;
-    bottomSearch.classList.toggle('is-opening',open);
+    virtualBaseTop=null; // the list's origin changes with the mode
+    topSearch.classList.toggle('is-open',open);
     navSearch.setAttribute('aria-expanded',open?'true':'false');
-    // Android app: keep the WebView at full height while the keyboard is up and report its height
-    // instead (setNativeKeyboard), so only the search bar rises, like on the website and iPhone.
+    // Android app: keep the WebView at full height while the keyboard is up (see setNativeKeyboard).
     if(nativeCapabilities.has('searchKeyboard')){nativeKb=0;sendNative('searchKeyboard',{active:open});}
-    syncKeyboard();
-    if(open){
-      // Focus once the bar is visible so Android WebView opens the keyboard on the first tap.
-      requestAnimationFrame(()=>{if(isSearchOpen())search.focus({preventScroll:true});});
-      scrollLibraryIntoView(true);
-    }else{search.blur();}
+    if(open)scrollLibraryIntoView(false);
+    else{search.blur();window.scrollTo(0,searchPageY);}
+    scheduleVirtualRender();
   }
   function showView(view){
-    if(view!=='settings'&&view!=='library')view='home';
-    if(view==='library'&&!auth.user)view='home'; // playlists are for signed-in users only
+    if(!['settings','library','upload','pair'].includes(view))view='home';
+    if((view==='library'||view==='upload')&&!auth.user)view='home'; // playlists and uploads are for signed-in users only
     if(view!==currentView&&!restoringNavigation)navigationStack.push(navigationSnapshot());
     if(view!=='home'&&isSearchOpen())setSearchOpen(false);
     currentView=view;
     document.body.dataset.view=view;
     document.body.classList.toggle('view-settings',view==='settings');
     document.body.classList.toggle('view-library',view==='library');
+    document.body.classList.toggle('view-pair',view==='pair');
     settingsView.hidden=view!=='settings';
     if(view==='settings'&&!nativeMode&&typeof auth.preload==='function')auth.preload();
     libraryView.hidden=view!=='library';
+    uploadView.hidden=view!=='upload';
+    pairView.hidden=view!=='pair';
+    document.body.classList.toggle('view-upload',view==='upload');
+    if(view==='upload')document.dispatchEvent(new CustomEvent('rivune:upload-view'));
     navViewButtons.forEach(button=>{
       const active=button.dataset.view===view;
       button.classList.toggle('is-active',active);
@@ -84,8 +101,28 @@
     if(currentView!=='home')showView('home');
     else window.scrollTo({top:0,behavior:'smooth'});
   });
-  navSearch.addEventListener('click',()=>setSearchOpen(!isSearchOpen()));
+  function openMobileSearch(){
+    if(!isSearchOpen())setSearchOpen(true);
+    // Focus must happen inside the original touch gesture on Chromium;
+    // deferring it to requestAnimationFrame can lose the user activation.
+    // Reading layout after opening also makes the newly visible input focusable.
+    void search.offsetWidth;
+    try{search.focus({preventScroll:true});}
+    catch(_){search.focus();}
+  }
+  navSearch.addEventListener('pointerdown',openMobileSearch);
+  navSearch.addEventListener('click',()=>{
+    // Fallback for browsers without Pointer Events and keyboard activation.
+    if(!isSearchOpen()||document.activeElement!==search)openMobileSearch();
+  });
+  // Keep the clear/close control tappable on mobile without the input blur
+  // consuming the gesture before its click handler runs.
+  searchClose.addEventListener('pointerdown',event=>event.preventDefault());
   searchClose.addEventListener('click',()=>setSearchOpen(false));
+  search.addEventListener('focus',()=>setSearchOpen(true));
+  search.addEventListener('focus',scheduleRealign);
+  if(vv)vv.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
+  else window.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
   // Results change the page height as you type; keep the library section where the eye expects it.
   search.addEventListener('input',()=>{
     if(!isSearchOpen())return;
@@ -99,37 +136,18 @@
   document.addEventListener('scroll',syncTopBar,{passive:true});
   syncTopBar();
   search.addEventListener('keydown',event=>{if(event.key==='Escape')setSearchOpen(false);});
-  // The on-screen keyboard resizes the viewport and the browser scrolls the field into view,
-  // which throws the page off the library. Re-align the library once the keyboard has settled.
-  let realignTimers=[];
-  const realignLibrary=()=>{if(isSearchOpen()&&currentView==='home')scrollLibraryIntoView(false);};
-  const scheduleRealign=()=>{realignTimers.forEach(clearTimeout);realignTimers=[0,120,280,520].map(delay=>setTimeout(realignLibrary,delay));};
-  // iOS Safari leaves fixed elements behind the keyboard; lift the search bar by the covered height.
-  const vv=window.visualViewport;
-  let nativeKb=0;
-  function syncKeyboard(){
-    const pinned=nativeCapabilities.has('searchKeyboard');
-    if((!vv&&!pinned)||!isSearchOpen()){document.documentElement.style.removeProperty('--kb');bottomSearch.classList.remove('kb-open');return;}
-    const covered=pinned?nativeKb:Math.max(0,Math.round(window.innerHeight-vv.height-vv.offsetTop));
-    document.documentElement.style.setProperty('--kb',covered+'px');
-    bottomSearch.classList.toggle('kb-open',covered>80);
-  }
-  if(vv){vv.addEventListener('resize',syncKeyboard);vv.addEventListener('scroll',syncKeyboard);}
-  search.addEventListener('blur',()=>setTimeout(syncKeyboard,50));
-  search.addEventListener('focus',scheduleRealign);
-  if(window.visualViewport)window.visualViewport.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
-  else window.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
   navViewButtons.forEach(button=>button.addEventListener('click',()=>{
     if(isSearchOpen())setSearchOpen(false);
     const target=button.dataset.view;
     if(target==='home'&&currentView==='home'){window.scrollTo({top:0,behavior:'smooth'});return;}
     if(target==='library'&&!auth.requireLogin('Log in to use your playlists and favourites.'))return;
+    if(target==='upload'&&!auth.requireLogin('Log in to upload your own music.'))return;
     showView(target);
     if(target==='library')selectLibraryTab('playlists',false);
   }));
-  // Library tabs: favourites | playlists | uploads.
+    // Library tabs: favourites | playlists.
   function selectLibraryTab(name,recordHistory=true){
-    if(!['favorites','playlists','uploads'].includes(name))name='favorites';
+    if(!['favorites','playlists'].includes(name))name='favorites';
     if(name!==currentLibraryTab&&currentView==='library'&&recordHistory&&!restoringNavigation){
       navigationStack.push(navigationSnapshot());
     }
@@ -241,7 +259,7 @@
   window.RivuneAuth=auth;
   document.getElementById('upload-btn').addEventListener('click',()=>{
     if(!auth.requireLogin('Log in to upload your own music.'))return;
-    openLibraryTab('uploads');
+    showView('upload');
   });
   document.querySelectorAll('.auth-btn[data-provider]').forEach(button=>button.addEventListener('click',()=>{
     const provider=button.dataset.provider;
@@ -540,14 +558,15 @@ const add=document.createElement('span');
     function renderVirtualWindow(force=false){
     const shown=displayTracks;
     if(!shown.length)return;
-    if(virtualBaseTop===null)virtualBaseTop=list.getBoundingClientRect().top+window.scrollY;
+    const metrics=scrollMetrics();
+    if(virtualBaseTop===null)virtualBaseTop=list.getBoundingClientRect().top-metrics.origin+metrics.pos;
     const columns=window.matchMedia('(min-width: 900px)').matches?2:1;
     const rowHeight=columns===2?80:(window.matchMedia('(max-width: 500px)').matches?64:70);
     const rowGap=columns===2?10:6;
     const rowPitch=rowHeight+rowGap;
     const totalRows=Math.ceil(shown.length/columns);
-    const viewportTop=Math.max(0,window.scrollY-virtualBaseTop);
-    const viewportBottom=viewportTop+Math.max(window.innerHeight,320);
+    const viewportTop=Math.max(0,metrics.pos-virtualBaseTop);
+    const viewportBottom=viewportTop+Math.max(metrics.view,320);
     const overscanRows=6;
     let startRow=Math.max(0,Math.floor(viewportTop/rowPitch)-overscanRows);
     if(startRow>=totalRows)startRow=Math.max(0,totalRows-Math.ceil(window.innerHeight/rowPitch)-overscanRows);
@@ -559,7 +578,7 @@ const add=document.createElement('span');
     // Read the reader's position and the list height before any row is moved. Moving rows
     // out of the live list shortens the page, and reading after that lets the browser
     // clamp the scroll position, which is the jump the reader sees.
-    const keepY=window.pageYOffset||document.documentElement.scrollTop||0;
+    const keepY=metrics.pos;
     list.style.minHeight=list.getBoundingClientRect().height+'px';
     const fragment=document.createDocumentFragment();
     const activeRowNodes=new Map();
@@ -595,10 +614,10 @@ const add=document.createElement('span');
     virtualRowNodes=activeRowNodes;
     // Swapping rows can shorten the page for a moment; keep the reader's position fixed.
     list.replaceChildren(fragment);
-    if(Math.abs((window.pageYOffset||document.documentElement.scrollTop||0)-keepY)>0.5){
+    if(Math.abs(scrollMetrics().pos-keepY)>0.5){
       const root=document.documentElement,previousBehavior=root.style.scrollBehavior;
       root.style.scrollBehavior='auto';
-      window.scrollTo(0,keepY);
+      metrics.set(keepY);
       root.style.scrollBehavior=previousBehavior;
     }
     list.style.minHeight='';
@@ -748,7 +767,7 @@ const add=document.createElement('span');
   }
   window.RivuneApp={
     isNative:()=>nativeMode,
-    setNativeKeyboard:px=>{nativeKb=Math.max(0,Math.round(Number(px)||0));syncKeyboard();if(nativeKb>80&&isSearchOpen())scheduleRealign();},
+    setNativeKeyboard:px=>{nativeKb=Math.max(0,Math.round(Number(px)||0));if(nativeKb>80&&isSearchOpen())scheduleRealign();},
     nativeCan:name=>nativeMode&&nativeCapabilities.has(String(name)),
     nativeSend:(type,payload)=>{if(nativeMode)sendNative(type,payload||{});},
     currentTrackState:()=>{const t=queue[current];return t?{id:String(t.id),playing:nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused}:null;},
@@ -1856,8 +1875,16 @@ const add=document.createElement('span');
   }
   window.addEventListener('scroll',scheduleVirtualRender,{passive:true});
   window.addEventListener('resize',()=>{
-    virtualBaseTop=list.getBoundingClientRect().top+window.scrollY;
+    const m=scrollMetrics();
+    virtualBaseTop=list.getBoundingClientRect().top-m.origin+m.pos;
     renderVirtualWindow(true);
+  },{passive:true});
+  // While searching, the results list scrolls: render its rows and load more near its end.
+  const libraryScroller=document.getElementById('library');
+  libraryScroller.addEventListener('scroll',()=>{
+    if(!isSearchOpen())return;
+    scheduleVirtualRender();
+    if(hasMore&&!loadingPage&&libraryScroller.scrollTop+libraryScroller.clientHeight>libraryScroller.scrollHeight-700)fetchPage();
   },{passive:true});
   $('toggle').addEventListener('click',togglePlayback);$('expanded-toggle').addEventListener('click',togglePlayback);
   $('next').addEventListener('click',next);$('expanded-next').addEventListener('click',next);
