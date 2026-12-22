@@ -274,7 +274,7 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
 /* ── Library view: favourites + playlists ─────────────────────────────── */
 .library-view{max-width:680px;margin:0 auto;padding:24px 20px 8px;width:100%}
 .library-view .section-head{margin-bottom:16px}
-.segmented{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:999px;background:var(--surface);border:1px solid var(--line);margin-bottom:18px}
+.segmented{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;padding:4px;border-radius:999px;background:var(--surface);border:1px solid var(--line);margin-bottom:18px}
 .seg{min-height:40px;border:0;border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:background .18s ease,color .18s ease}
 .seg.is-active{background:var(--accent2);color:#fff}
 .seg:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
@@ -476,9 +476,11 @@ html:not([data-theme=light]) .lucky-go{
   .top-search{flex:none;margin-right:0}
   .top-search-toggle{display:grid}
   .top-search:not(.is-open) .top-search-field{display:none}
-  .top-search.is-open{position:absolute;inset:0;z-index:2;margin:0;padding:0 6px 0 14px;gap:4px;border-radius:inherit;background:var(--raised,#17131f)!important;backdrop-filter:none;-webkit-backdrop-filter:none}
+  /* Open: the field fills the top bar and uses the bar's own glass, so the blur and lite mode match */
+  .top-search.is-open{position:absolute;inset:0;z-index:2;margin:0;padding:0 8px 0 10px;gap:6px;border-radius:inherit;background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border:0!important;box-shadow:none!important}
   .top-search.is-open .top-search-toggle{display:none}
-  .top-search.is-open .top-search-field{flex:1;max-width:none;height:42px;padding:0 4px 0 0;background:transparent!important;border-color:transparent!important;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+  .top-search.is-open .top-search-field{flex:1;max-width:none;height:40px;padding:0 4px 0 6px;background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .top-search.is-open .bs-close{width:40px;height:40px;background:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
   .app-top:has(.top-search.is-open) .app-brand,.app-top:has(.top-search.is-open) .top-avatar{visibility:hidden}
 }
 

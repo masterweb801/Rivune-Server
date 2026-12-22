@@ -46,8 +46,7 @@
     document.body.classList.toggle('search-open',open);
     topSearch.classList.toggle('is-open',open);
     navSearch.setAttribute('aria-expanded',open?'true':'false');
-    if(open)scrollLibraryIntoView(true);
-    else search.blur();
+    if(!open)search.blur();
   }
   function showView(view){
     if(!['settings','library','upload'].includes(view))view='home';
