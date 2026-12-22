@@ -8,6 +8,7 @@
   const searchClose=document.getElementById('search-close');
   const navSearch=document.getElementById('nav-search');
   const uploadView=document.getElementById('upload-view');
+  const pairView=document.getElementById('pair-view');
   const navViewButtons=[...document.querySelectorAll('[data-view]')];
   const settingsView=document.getElementById('settings-view');
   const libraryView=document.getElementById('library-view');
@@ -69,7 +70,7 @@
     scheduleVirtualRender();
   }
   function showView(view){
-    if(!['settings','library','upload'].includes(view))view='home';
+    if(!['settings','library','upload','pair'].includes(view))view='home';
     if((view==='library'||view==='upload')&&!auth.user)view='home'; // playlists and uploads are for signed-in users only
     if(view!==currentView&&!restoringNavigation)navigationStack.push(navigationSnapshot());
     if(view!=='home'&&isSearchOpen())setSearchOpen(false);
@@ -77,10 +78,12 @@
     document.body.dataset.view=view;
     document.body.classList.toggle('view-settings',view==='settings');
     document.body.classList.toggle('view-library',view==='library');
+    document.body.classList.toggle('view-pair',view==='pair');
     settingsView.hidden=view!=='settings';
     if(view==='settings'&&!nativeMode&&typeof auth.preload==='function')auth.preload();
     libraryView.hidden=view!=='library';
     uploadView.hidden=view!=='upload';
+    pairView.hidden=view!=='pair';
     document.body.classList.toggle('view-upload',view==='upload');
     if(view==='upload')document.dispatchEvent(new CustomEvent('rivune:upload-view'));
     navViewButtons.forEach(button=>{
@@ -126,10 +129,7 @@
     showView(target);
     if(target==='library')selectLibraryTab('playlists',false);
   }));
-  // Pair is not built yet: its tab shows a notice instead of a page.
-  const pairButton=document.getElementById('nav-pair');
-  if(pairButton)pairButton.addEventListener('click',()=>shellToast('Pair is coming soon.'));
-  // Library tabs: favourites | playlists.
+    // Library tabs: favourites | playlists.
   function selectLibraryTab(name,recordHistory=true){
     if(!['favorites','playlists'].includes(name))name='favorites';
     if(name!==currentLibraryTab&&currentView==='library'&&recordHistory&&!restoringNavigation){
