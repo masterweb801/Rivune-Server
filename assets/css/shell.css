@@ -528,7 +528,7 @@ body.search-open #library{position:fixed;top:calc(var(--top-h) + var(--safe-top)
     display:none;place-items:center;padding:0!important;border:0!important;border-radius:0;
     transform:translateY(-50%);
     background:none!important;box-shadow:none!important;color:color-mix(in srgb,var(--muted) 78%,transparent);
-    opacity:.82;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    opacity:.82;-webkit-backdrop-filter:none;backdrop-filter:none;
     transition:color .14s ease,opacity .14s ease,transform .14s ease;
   }
   html body .top-search:focus-within .bs-close{display:grid}
