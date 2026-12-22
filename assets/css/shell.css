@@ -492,3 +492,22 @@ body.search-open .player{visibility:hidden;pointer-events:none}
 /* ── Search open: the results list is pinned under the top bar and is the only thing that scrolls ── */
 body.search-open{overflow:hidden}
 body.search-open #library{position:fixed;top:calc(var(--top-h) + var(--safe-top));left:0;right:0;bottom:0;z-index:20;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--bg);padding:0 16px calc(24px + var(--safe-bottom));margin:0}
+
+/* ── Top bar search: an engraved well on wide screens; a round liquid-glass icon on phones ── */
+html body .top-search .top-search-field{
+  height:34px!important;padding:0 14px!important;border-radius:999px!important;
+  background:rgba(0,0,0,.30)!important;
+  border:1px solid rgba(255,255,255,.08)!important;
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.55),inset 0 -1px 0 rgba(255,255,255,.07)!important;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+html body .top-search .top-search-field:hover{border-color:rgba(255,255,255,.14)!important}
+html body .top-search .top-search-field:focus-within{background:rgba(0,0,0,.42)!important;border-color:rgba(167,139,250,.45)!important}
+html body .top-search-toggle{
+  width:40px;height:40px;border-radius:50%!important;
+  background:var(--glass-sheet),var(--glass-tint)!important;
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-rim)!important;box-shadow:var(--glass-edge)!important;
+  color:var(--text);transition:transform .18s ease,background .18s ease;
+}
+html body .top-search-toggle:active{transform:scale(.94)}
