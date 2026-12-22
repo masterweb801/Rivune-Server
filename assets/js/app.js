@@ -102,6 +102,9 @@
     else window.scrollTo({top:0,behavior:'smooth'});
   });
   navSearch.addEventListener('click',()=>{setSearchOpen(true);search.focus({preventScroll:true});});
+  // Keep the clear/close control tappable on mobile without the input blur
+  // consuming the gesture before its click handler runs.
+  searchClose.addEventListener('pointerdown',event=>event.preventDefault());
   searchClose.addEventListener('click',()=>setSearchOpen(false));
   search.addEventListener('focus',()=>setSearchOpen(true));
   search.addEventListener('focus',scheduleRealign);
