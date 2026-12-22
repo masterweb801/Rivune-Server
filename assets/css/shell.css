@@ -515,12 +515,13 @@ body.search-open #library{position:fixed;top:calc(var(--top-h) + var(--safe-top)
   }
   html body .top-search .top-search-field:focus-within .search-icon{color:#a78bfa}
 }
-/* Phones: round liquid-glass search control, the same recipe as the other round glass icons */
+/* Phones: the search control matches the profile picture (same fill, rim, size, press and light-theme values) */
 html body .top-search-toggle{
-  width:40px;height:40px;border-radius:50%!important;
-  background:var(--glass-sheet),var(--glass-tint)!important;
-  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
-  border:1px solid var(--glass-rim)!important;box-shadow:var(--glass-edge)!important;
-  color:var(--text);transition:transform .18s ease,background .18s ease;
+  width:40px;height:40px;border-radius:50%;
+  color:var(--text);background:rgba(255,255,255,.10)!important;
+  border:1px solid var(--glass-rim)!important;box-shadow:none!important;
+  transition:transform .18s ease,border-color .18s ease;
 }
-html body .top-search-toggle:active{transform:scale(.94)}
+html body .top-search-toggle:hover{border-color:rgba(255,255,255,.4)!important}
+html body .top-search-toggle:active{transform:scale(.92)}
+html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!important}
