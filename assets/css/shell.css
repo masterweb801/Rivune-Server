@@ -564,3 +564,7 @@ html body .top-search-toggle{
 html body .top-search-toggle:hover{border-color:rgba(255,255,255,.4)!important}
 html body .top-search-toggle:active{transform:scale(.92)}
 html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!important}
+
+/* Only the app's own close/clear control is shown: hide the browser's native clear (×) inside the top-bar search input. */
+.top-search input[type=search]::-webkit-search-cancel-button,
+.top-search input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
