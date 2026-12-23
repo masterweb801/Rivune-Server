@@ -21,10 +21,13 @@
     tab:currentLibraryTab,
     scrollY:Math.max(0,window.scrollY||window.pageYOffset||0)
   });
+  // Large screens: the clear button shows only while the field has text.
+  function syncSearchHasValue(){search.closest('.top-search-field')?.classList.toggle('has-value',search.value.trim()!=='');}
   function clearSearchOnClose(){
     clearTimeout(searchTimer);
     searchQuery='';
     search.value='';
+    syncSearchHasValue();
     if(!searchDirty)return;
     searchDirty=false;
     if(searchQuery===''&&activeRequestController&&activeRequestQuery==='')return;
@@ -127,6 +130,7 @@
   if(vv)vv.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
   else window.addEventListener('resize',()=>{if(document.activeElement===search)scheduleRealign();});
   // Results change the page height as you type; keep the library section where the eye expects it.
+  search.addEventListener('input',syncSearchHasValue);
   search.addEventListener('input',()=>{
     if(!isSearchOpen())return;
     const library=document.getElementById('library');

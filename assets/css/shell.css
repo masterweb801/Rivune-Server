@@ -533,7 +533,7 @@ body.search-open #library{position:fixed;top:calc(var(--top-h) + var(--safe-top)
     opacity:.82;-webkit-backdrop-filter:none;backdrop-filter:none;
     transition:color .14s ease,opacity .14s ease,transform .14s ease;
   }
-  html body .top-search:focus-within .bs-close{display:grid}
+  html body .top-search .top-search-field.has-value .bs-close{display:grid}
   html body .top-search .bs-close:hover{background:none!important;color:var(--text);opacity:1}
   html body .top-search .bs-close:active{transform:translateY(-50%) scale(.9);opacity:.68}
   html body .top-search .bs-close:focus-visible{outline:0;color:var(--text)}
