@@ -172,7 +172,7 @@ html:not([data-theme=light]) .top-avatar .avatar{color:#b9a2ff}
 
 /* ── Views: Home (library) and Settings ────────────────────────────────── */
 .settings-view[hidden],.auth-actions[hidden],.signed-in-actions[hidden]{display:none!important}
-body.search-open .bottom-nav{visibility:hidden;pointer-events:none}
+@media (max-width:620px){body.search-open .bottom-nav{visibility:hidden;pointer-events:none}}
 #library{scroll-margin-top:calc(var(--top-h) + var(--safe-top) + 8px)}
 body.view-settings #home-view,body.view-settings footer,body.view-library #home-view,body.view-library footer{display:none}
 .library-view[hidden]{display:none!important}
@@ -485,7 +485,7 @@ html:not([data-theme=light]) .lucky-go{
   .top-search.is-open{position:absolute;inset:0;z-index:2;margin:0;padding:0 8px 0 10px;gap:6px;border-radius:inherit;background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border:0!important;box-shadow:none!important}
   .top-search.is-open .top-search-toggle{display:none}
   .top-search.is-open .top-search-field{flex:1;max-width:none;height:40px;padding:0 42px 0 6px;background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-  .top-search.is-open .bs-close{
+  .top-search.is-open .bs-close{display:grid;
     position:absolute;right:8px;top:50%;z-index:4;width:32px;height:32px;margin:0;
     transform:translateY(-50%);background:none!important;border:0!important;box-shadow:none!important;
     color:var(--muted);backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
@@ -500,26 +500,28 @@ body.view-upload #home-view,body.view-upload footer{display:none}
 .upload-view[hidden]{display:none!important}
 
 /* ── Search open: hide the mini player ── */
-body.search-open .player{visibility:hidden;pointer-events:none}
-/* ── Search open: the results list is pinned under the top bar and is the only thing that scrolls ── */
+@media (max-width:620px){body.search-open .player{visibility:hidden;pointer-events:none}}
+/* ── Search open on phones: the results list is pinned under the top bar and is the only thing that scrolls ── */
+@media (max-width:620px){
 body.search-open{overflow:hidden}
 body.search-open #library{position:fixed;top:calc(var(--top-h) + var(--safe-top));left:0;right:0;bottom:0;z-index:20;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--bg);padding:0 16px calc(24px + var(--safe-bottom));margin:0}
+}
 
 /* ── Top bar search ─────────────────────────────────────────────────────
-   Large screens reuse the same clean, borderless field used when search is
-   expanded on phones; only the available width changes. */
+   Large screens: an engraved, recessed field. Phones: the round icon below. */
 @media (min-width:621px){
   html body .top-search{flex:1;min-width:0;justify-content:center;margin:0 18px}
   html body .top-search{position:relative}
+  /* Engraved: a recessed, shorter well inside the top bar */
   html body .top-search .top-search-field{
     position:relative;
-    width:min(380px,100%);height:40px!important;padding:0 42px 0 6px!important;border-radius:999px!important;gap:8px;
+    width:min(380px,100%);height:34px!important;padding:0 42px 0 12px!important;border-radius:999px!important;gap:10px;
     overflow:hidden;
-    background:color-mix(in srgb,var(--surface) 72%,transparent)!important;
-    border:1px solid color-mix(in srgb,var(--line) 48%,transparent)!important;
-    box-shadow:none!important;
-    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
-    transition:background .15s ease,border-color .15s ease;
+    background:linear-gradient(180deg,rgba(0,0,0,.46),rgba(0,0,0,.22))!important;
+    border:1px solid rgba(0,0,0,.35)!important;
+    box-shadow:inset 0 2px 5px rgba(0,0,0,.6),inset 0 0 0 1px rgba(0,0,0,.18),0 1px 0 rgba(255,255,255,.12)!important;
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+    transition:box-shadow .2s ease,background .2s ease;
   }
   html body .top-search .top-search-field .search-icon{color:var(--muted)}
   /* Match the phone clear control: a quiet icon-only 32px tap target inside the field. */
@@ -537,16 +539,17 @@ body.search-open #library{position:fixed;top:calc(var(--top-h) + var(--safe-top)
   html body .top-search .bs-close:focus-visible{outline:0;color:var(--text)}
   html body .top-search .bs-close .ui-icon{width:16px;height:16px}
   html body .top-search input[type=search]{font-size:16px}
-  html body .top-search .top-search-field:hover,
+  html body .top-search .top-search-field:hover{
+    box-shadow:inset 0 2px 5px rgba(0,0,0,.6),inset 0 0 0 1px rgba(0,0,0,.18),0 1px 0 rgba(255,255,255,.16)!important;
+  }
   html body .top-search .top-search-field:focus-within{
-    background:color-mix(in srgb,var(--surface) 78%,transparent)!important;
-    border-color:color-mix(in srgb,var(--line) 72%,transparent)!important;
-    box-shadow:none!important;
+    background:linear-gradient(180deg,rgba(0,0,0,.52),rgba(0,0,0,.30))!important;
+    box-shadow:inset 0 2px 5px rgba(0,0,0,.6),inset 0 0 0 1px rgba(167,139,250,.45),0 0 0 3px rgba(167,139,250,.14),0 1px 0 rgba(255,255,255,.12)!important;
   }
 }
 @media (min-width:720px){
   html body .top-search{margin-inline:clamp(20px,3vw,48px)}
-  html body .top-search .top-search-field{width:clamp(360px,42vw,560px);height:42px!important;padding:0 42px 0 18px!important}
+  html body .top-search .top-search-field{width:clamp(360px,42vw,560px);height:34px!important;padding:0 42px 0 12px!important}
 }
 @media (min-width:1200px){
   html body .top-search .top-search-field{width:min(560px,48vw)}

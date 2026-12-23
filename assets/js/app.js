@@ -37,13 +37,15 @@
   function scrollLibraryIntoView(smooth){
     const library=document.getElementById('library');
     if(!library)return;
-    if(isSearchOpen()){library.scrollTop=0;return;} // while searching, the results list is the scroller
+    if(isSearchOpen()){if(searchPinned())library.scrollTop=0;return;} // phones: the pinned results list is the scroller; wide screens keep the page
     library.scrollIntoView({block:'start',behavior:smooth?'smooth':'auto'});
   }
   // The scroller for the library: the window normally; the pinned results list while searching.
   let searchPageY=0;
+  // The results list is pinned (and is the scroller) only on phones.
+  function searchPinned(){return isSearchOpen()&&window.matchMedia('(max-width:620px)').matches;}
   function scrollMetrics(){
-    const list=isSearchOpen()?document.getElementById('library'):null;
+    const list=searchPinned()?document.getElementById('library'):null;
     if(list)return{pos:list.scrollTop,origin:list.getBoundingClientRect().top,view:list.clientHeight,set:y=>{list.scrollTop=y;}};
     return{pos:window.pageYOffset||document.documentElement.scrollTop||0,origin:0,view:window.innerHeight,set:y=>window.scrollTo(0,y)};
   }
@@ -58,6 +60,7 @@
     if(open===isSearchOpen())return;
     if(open&&currentView!=='home')showView('home'); // results are shown on Home
     if(!open)clearSearchOnClose();
+    const wasPinned=!open&&searchPinned();
     if(open)searchPageY=window.pageYOffset||document.documentElement.scrollTop||0;
     document.body.classList.toggle('search-open',open);
     virtualBaseTop=null; // the list's origin changes with the mode
@@ -66,7 +69,7 @@
     // Android app: keep the WebView at full height while the keyboard is up (see setNativeKeyboard).
     if(nativeCapabilities.has('searchKeyboard')){nativeKb=0;sendNative('searchKeyboard',{active:open});}
     if(open)scrollLibraryIntoView(false);
-    else{search.blur();window.scrollTo(0,searchPageY);}
+    else{search.blur();if(wasPinned)window.scrollTo(0,searchPageY);}
     scheduleVirtualRender();
   }
   function showView(view){
@@ -1882,7 +1885,7 @@ const add=document.createElement('span');
   // While searching, the results list scrolls: render its rows and load more near its end.
   const libraryScroller=document.getElementById('library');
   libraryScroller.addEventListener('scroll',()=>{
-    if(!isSearchOpen())return;
+    if(!searchPinned())return;
     scheduleVirtualRender();
     if(hasMore&&!loadingPage&&libraryScroller.scrollTop+libraryScroller.clientHeight>libraryScroller.scrollHeight-700)fetchPage();
   },{passive:true});
