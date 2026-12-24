@@ -1,5 +1,4 @@
-/* Listener uploads: pick songs (MP3, or M4A/AAC/WAV/OGG/FLAC converted to MP3 in the browser),
-   send them one at a time with progress,
+/* Listener uploads: pick MP3 files, send them one at a time with progress,
    and list / remove the songs this listener added. Songs join the public library. */
 (() => {
   const auth = window.RivuneAuth;
@@ -66,11 +65,6 @@
   const notify = message => { if (auth.notify) auth.notify(message); };
   const mb = bytes => (Math.round(bytes / 104857.6) / 10).toString().replace(/\.0$/, '');
   const headers = { 'X-Requested-With': 'rivune' };
-  // Formats converted to MP3 in the browser (see audio-convert.js). The server still stores MP3 only.
-  const MP3_NAME = /\.mp3$/i, CONVERTIBLE_NAME = /\.(m4a|mp4|aac|wav|ogg|oga|flac)$/i;
-  // A 7-minute song at 128 kbps plus its tags and cover is about 6.7 MB; 8 MB is a safe estimate for the batch check.
-  const CONVERTED_ESTIMATE = 8 * 1024 * 1024;
-  const sizeForBatch = file => (MP3_NAME.test(file.name) ? file.size : CONVERTIBLE_NAME.test(file.name) ? CONVERTED_ESTIMATE : file.size);
 
   function renderQuota() {
     quota.textContent = state.count + ' of ' + state.max + ' songs used · ' + mb(state.maxBytes) + ' MB each';
@@ -173,7 +167,7 @@
   async function handleFiles(files) {
     if (state.busy || !files.length) return;
     // One upload is at most state.maxFiles songs and state.maxBatch bytes together.
-    const batchBytes = files.reduce((sum, file) => sum + sizeForBatch(file), 0);
+    const batchBytes = files.reduce((sum, file) => sum + file.size, 0);
     if (files.length > state.maxFiles) {
       input.value = '';
       notify('Choose up to ' + state.maxFiles + ' songs at a time.');
@@ -191,29 +185,11 @@
       row.append(el('span', 'upload-name', file.name), el('span', 'upload-note', 'Waiting…'));
       const bar = el('span', 'upload-bar'); bar.appendChild(document.createElement('i')); row.appendChild(bar);
       statusList.appendChild(row);
-      const note = row.querySelector('.upload-note');
-      const fail = message => { row.classList.add('is-failed'); note.textContent = message; };
-      const isMp3 = MP3_NAME.test(file.name);
-      if (!isMp3 && !CONVERTIBLE_NAME.test(file.name)) { fail('Only MP3, M4A, AAC, WAV, OGG and FLAC songs can be uploaded.'); continue; }
-      if (isMp3 && file.size > state.maxBytes) { fail('Too big. The limit is ' + mb(state.maxBytes) + ' MB per song.'); continue; }
-      if (room <= 0) { fail('You’ve reached your limit of ' + state.max + ' songs.'); continue; }
-      let upload = file;
-      if (!isMp3) {
-        if (!window.RivuneConvert) { fail('Conversion isn’t available. Refresh the page and try again.'); continue; }
-        try {
-          note.textContent = 'Converting…';
-          const bar = row.querySelector('.upload-bar > i');
-          upload = await window.RivuneConvert.toMp3(file, status => {
-            note.textContent = status + '…';
-            const percent = /(\d+)%/.exec(status);
-            if (percent) bar.style.width = percent[1] + '%';
-          });
-        } catch (error) { fail(error && error.message ? error.message : 'Couldn’t convert this song.'); continue; }
-        if (upload.size > state.maxBytes) { fail('Too big after converting. The limit is ' + mb(state.maxBytes) + ' MB per song.'); continue; }
-      }
-      row.querySelector('.upload-bar > i').style.width = '0%';
-      note.textContent = 'Uploading…';
-      if (await sendFile(upload, row)) { added++; room--; }
+      if (!/\.mp3$/i.test(file.name)) { row.classList.add('is-failed'); row.querySelector('.upload-note').textContent = 'Only MP3 files can be uploaded.'; continue; }
+      if (file.size > state.maxBytes) { row.classList.add('is-failed'); row.querySelector('.upload-note').textContent = 'Too big. The limit is ' + mb(state.maxBytes) + ' MB per song.'; continue; }
+      if (room <= 0) { row.classList.add('is-failed'); row.querySelector('.upload-note').textContent = 'You’ve reached your limit of ' + state.max + ' songs.'; continue; }
+      row.querySelector('.upload-note').textContent = 'Uploading…';
+      if (await sendFile(file, row)) { added++; room--; }
     }
     state.busy = false;
     input.value = '';
