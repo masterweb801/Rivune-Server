@@ -2,7 +2,7 @@
 importScripts('../vendor/lamejs/lame.min.js');
 (function () {
   'use strict';
-  const BITRATE = 128;
+  const BITRATE = 96;
   const BLOCK = 1152 * 32;
   function toInt16(source, start, end) {
     const out = new Int16Array(end - start);

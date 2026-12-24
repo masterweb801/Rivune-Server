@@ -7,7 +7,7 @@
   'use strict';
 
   const MAX_SECONDS = 7 * 60;      // longer songs are refused before decoding
-  const BITRATE = 128;             // kbps; keeps a 7-minute song near 6.7 MB
+  const BITRATE = 96;              // kbps; keeps a 7-minute song near 5 MB
   const MAX_COVER_BYTES = 512 * 1024;
   const ENCODER_RATES = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
   const LAME_SRC = 'assets/vendor/lamejs/lame.min.js';
