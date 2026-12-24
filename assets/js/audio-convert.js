@@ -12,6 +12,7 @@
   const ENCODER_RATES = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
   const LAME_SRC = 'assets/vendor/lamejs/lame.min.js';
   const TAGS_SRC = 'assets/vendor/jsmediatags/jsmediatags.min.js';
+  const WORKER_SRC = 'assets/js/audio-encode-worker.js';
 
   const loaded = {};
   function loadScript(src) {
@@ -155,36 +156,61 @@
     return offline.startRendering();
   }
 
-  function clamp16(value) {
-    const v = Math.max(-1, Math.min(1, value));
-    return v < 0 ? v * 0x8000 : v * 0x7fff;
-  }
 
-  async function encode(buffer, onProgress) {
+  // Encoding runs in a worker so the page keeps responding; the main-thread version is a fallback.
+  function encodeInWorker(buffer, onProgress) {
+    return new Promise((resolve, reject) => {
+      const worker = new Worker(WORKER_SRC);
+      const left = buffer.getChannelData(0).slice();
+      const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1).slice() : null;
+      worker.onmessage = event => {
+        const data = event.data;
+        if (data.progress != null) { onProgress && onProgress(data.progress); return; }
+        worker.terminate();
+        if (data.error) reject(new Error(data.error));
+        else resolve(data.parts.map(buf => new Uint8Array(buf)));
+      };
+      worker.onerror = () => { worker.terminate(); reject(new Error('Conversion failed. Try again.')); };
+      const transfer = right ? [left.buffer, right.buffer] : [left.buffer];
+      worker.postMessage({ left, right, sampleRate: buffer.sampleRate }, transfer);
+    });
+  }
+  async function encodeOnPage(buffer, onProgress) {
     const channels = buffer.numberOfChannels === 1 ? 1 : 2;
     const encoder = new lamejs.Mp3Encoder(channels, buffer.sampleRate, BITRATE);
     const left = buffer.getChannelData(0);
     const right = channels === 2 ? buffer.getChannelData(1) : null;
     const parts = [];
-    const block = 1152 * 64;
+    const block = 1152 * 32;
     for (let start = 0, step = 0; start < left.length; start += block, step++) {
       const end = Math.min(left.length, start + block);
-      const l = Int16Array.from(left.subarray(start, end), clamp16);
       const out = channels === 2
-        ? encoder.encodeBuffer(l, Int16Array.from(right.subarray(start, end), clamp16))
-        : encoder.encodeBuffer(l);
+        ? encoder.encodeBuffer(toInt16(left, start, end), toInt16(right, start, end))
+        : encoder.encodeBuffer(toInt16(left, start, end));
       if (out.length) parts.push(out);
-      if (step % 8 === 7) {
+      if (step % 4 === 3) {
         onProgress && onProgress(end / left.length);
-        await new Promise(resolve => setTimeout(resolve, 0)); // keep the page responsive
+        await new Promise(resolve => setTimeout(resolve, 0));
       }
     }
     const last = encoder.flush();
     if (last.length) parts.push(last);
     return parts;
   }
-
-  // ── ID3v2.3 tag, written in front of the MP3 frames ──────────────────────
+  function toInt16(source, start, end) {
+    const out = new Int16Array(end - start);
+    for (let i = 0; i < out.length; i++) {
+      const v = source[start + i] * 32767;
+      out[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
+    }
+    return out;
+  }
+  async function encode(buffer, onProgress) {
+    if (typeof Worker !== 'undefined') {
+      try { return await encodeInWorker(buffer, onProgress); } catch (error) { /* fall back to the page */ }
+    }
+    return encodeOnPage(buffer, onProgress);
+  }
   function ascii(text) { return Array.from(text, ch => ch.charCodeAt(0) & 0xff); }
   function utf16(text) {
     const bytes = [0xff, 0xfe]; // BOM, little-endian
