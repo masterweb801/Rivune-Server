@@ -2,7 +2,9 @@
 importScripts('../vendor/lamejs/lame.min.js');
 (function () {
   'use strict';
-  const BITRATE = 96;
+  // LAME drops to a 32 kHz output below about 104 kbps stereo, which made stereo songs nearly silent at 96.
+  const STEREO_BITRATE = 112;
+  const MONO_BITRATE = 96;
   const BLOCK = 1152 * 32;
   function toInt16(source, start, end) {
     const out = new Int16Array(end - start);
@@ -16,7 +18,7 @@ importScripts('../vendor/lamejs/lame.min.js');
     try {
       const { left, right, sampleRate } = event.data;
       const channels = right ? 2 : 1;
-      const encoder = new lamejs.Mp3Encoder(channels, sampleRate, BITRATE);
+      const encoder = new lamejs.Mp3Encoder(channels, sampleRate, channels === 2 ? STEREO_BITRATE : MONO_BITRATE);
       const parts = [];
       const total = left.length;
       for (let start = 0; start < total; start += BLOCK) {

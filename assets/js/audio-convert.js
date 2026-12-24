@@ -7,7 +7,8 @@
   'use strict';
 
   const MAX_SECONDS = 7 * 60;      // longer songs are refused before decoding
-  const BITRATE = 96;              // kbps; keeps a 7-minute song near 5 MB
+  const STEREO_BITRATE = 112;      // kbps; below about 104 kbps LAME writes 32 kHz and stereo songs go silent
+  const MONO_BITRATE = 96;         // kbps
   const MAX_COVER_BYTES = 512 * 1024;
   const ENCODER_RATES = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
   const LAME_SRC = 'assets/vendor/lamejs/lame.min.js';
@@ -177,7 +178,7 @@
   }
   async function encodeOnPage(buffer, onProgress) {
     const channels = buffer.numberOfChannels === 1 ? 1 : 2;
-    const encoder = new lamejs.Mp3Encoder(channels, buffer.sampleRate, BITRATE);
+    const encoder = new lamejs.Mp3Encoder(channels, buffer.sampleRate, channels === 2 ? STEREO_BITRATE : MONO_BITRATE);
     const left = buffer.getChannelData(0);
     const right = channels === 2 ? buffer.getChannelData(1) : null;
     const parts = [];

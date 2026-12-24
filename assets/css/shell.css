@@ -438,12 +438,11 @@ body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expan
 .upload-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
 .upload-copy span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px}
  .upload-remove{flex:none;min-height:36px;padding:0 14px;border:1px solid rgba(229,72,77,.55);border-radius:999px;background:rgba(229,72,77,.12);color:#e5484d;font:inherit;font-size:13px;font-weight:650;cursor:pointer;transition:background .18s ease,border-color .18s ease,color .18s ease}
-.upload-remove:hover,.upload-remove.is-armed{border-color:#e5484d;background:#e5484d;color:#fff}
+.upload-remove:hover,.upload-remove.is-armed{border-color:#b91c24;background:#b91c24;color:#fff}
 .upload-remove:disabled{opacity:.6;cursor:wait}
 .pair-coming-soon{margin:24px auto 0;max-width:560px;min-height:240px;justify-content:center}
 .pair-coming-soon .empty-icon{color:var(--accent2)}
 body.view-pair #home-view,body.view-pair footer{display:none}
-.upload-remove.is-armed{border-color:#e5484d;color:#e5484d}
 .upload-remove:focus-visible,.rights-check input:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 
 
