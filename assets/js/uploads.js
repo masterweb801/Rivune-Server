@@ -68,7 +68,7 @@
   const headers = { 'X-Requested-With': 'rivune' };
   // Formats converted to MP3 in the browser (see audio-convert.js). The server still stores MP3 only.
   const MP3_NAME = /\.mp3$/i, CONVERTIBLE_NAME = /\.(m4a|mp4|aac|wav|ogg|oga|flac)$/i;
-  // A 7-minute song at 96 kbps plus its tags and cover is about 5 MB; 8 MB is a safe estimate for the batch check.
+  // A 7-minute song at 128 kbps plus its tags and cover is about 6.7 MB; 8 MB is a safe estimate for the batch check.
   const CONVERTED_ESTIMATE = 8 * 1024 * 1024;
   const sizeForBatch = file => (MP3_NAME.test(file.name) ? file.size : CONVERTIBLE_NAME.test(file.name) ? CONVERTED_ESTIMATE : file.size);
 

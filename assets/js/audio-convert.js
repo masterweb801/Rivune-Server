@@ -7,8 +7,8 @@
   'use strict';
 
   const MAX_SECONDS = 7 * 60;      // longer songs are refused before decoding
-  const STEREO_BITRATE = 112;      // kbps; below about 104 kbps LAME writes 32 kHz and stereo songs go silent
-  const MONO_BITRATE = 96;         // kbps
+  const STEREO_BITRATE = 128;      // kbps; bitrates below about 104 kbps stereo play nearly silent
+  const MONO_BITRATE = 128;         // kbps
   const MAX_COVER_BYTES = 512 * 1024;
   const ENCODER_RATES = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
   const LAME_SRC = 'assets/vendor/lamejs/lame.min.js';

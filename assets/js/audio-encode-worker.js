@@ -2,9 +2,9 @@
 importScripts('../vendor/lamejs/lame.min.js');
 (function () {
   'use strict';
-  // LAME drops to a 32 kHz output below about 104 kbps stereo, which made stereo songs nearly silent at 96.
-  const STEREO_BITRATE = 112;
-  const MONO_BITRATE = 96;
+  // Bitrates below about 104 kbps stereo made LAME write a 32 kHz stream, which played nearly silent.
+  const STEREO_BITRATE = 128;
+  const MONO_BITRATE = 128;
   const BLOCK = 1152 * 32;
   function toInt16(source, start, end) {
     const out = new Int16Array(end - start);
