@@ -222,6 +222,13 @@
   // signed-in session and limits as the browser upload. Nothing happens in browsers.
   const sharedBridge = () => window.RivuneShare || null;
   let sharedBusy = false;
+  // Tells the Android app's upload card what happens next. Browsers have no bridge, so nothing runs there.
+  function reportShared(stage, message) {
+    try {
+      const bridge = sharedBridge();
+      if (bridge && typeof bridge.report === 'function') bridge.report(stage, message || '');
+    } catch (error) {}
+  }
   function waitForSignIn(ms) {
     return new Promise(resolve => {
       if (auth.user) return resolve(true);
@@ -257,8 +264,9 @@
     const info = pendingShare();
     const bridge = sharedBridge();
     if (!info || !bridge || sharedBusy) return;
-    if (!auth.user) { bridge.clear(); auth.requireLogin('Sign in to upload songs to RIVUNE.'); return; }
+    if (!auth.user) { reportShared('failed', 'Sign in to upload songs to RIVUNE.'); bridge.clear(); auth.requireLogin('Sign in to upload songs to RIVUNE.'); return; }
     sharedBusy = true;
+    reportShared('uploading', info.name);
     notify('Uploading ' + info.name + '…');
     try {
       const parts = [];
@@ -280,6 +288,7 @@
       let data = null;
       try { data = await response.json(); } catch (error) {}
       if (!data || !data.ok) throw new Error((data && data.error) || 'Couldn’t upload this song.');
+      reportShared('added', 'Song added to the library.');
       await playUploadSuccessSound();
       notify('Song added to the library.');
       await loadMine();
@@ -287,6 +296,7 @@
       await processQueuedSongs();
       refreshLibrary();
     } catch (error) {
+      reportShared('failed', error.message || 'Couldn’t upload this song.');
       notify(error.message || 'Couldn’t upload this song.');
     } finally {
       bridge.clear();
