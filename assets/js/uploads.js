@@ -202,10 +202,16 @@
         if (!window.RivuneConvert) { fail('Conversion isn’t available. Refresh the page and try again.'); continue; }
         try {
           note.textContent = 'Converting…';
-          upload = await window.RivuneConvert.toMp3(file, status => { note.textContent = status + '…'; });
+          const bar = row.querySelector('.upload-bar > i');
+          upload = await window.RivuneConvert.toMp3(file, status => {
+            note.textContent = status + '…';
+            const percent = /(\d+)%/.exec(status);
+            if (percent) bar.style.width = percent[1] + '%';
+          });
         } catch (error) { fail(error && error.message ? error.message : 'Couldn’t convert this song.'); continue; }
         if (upload.size > state.maxBytes) { fail('Too big after converting. The limit is ' + mb(state.maxBytes) + ' MB per song.'); continue; }
       }
+      row.querySelector('.upload-bar > i').style.width = '0%';
       note.textContent = 'Uploading…';
       if (await sendFile(upload, row)) { added++; room--; }
     }
