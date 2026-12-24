@@ -210,7 +210,7 @@
       ?(user.email||'Signed in')
       :'You\u2019re listening as a guest. Log in or sign up to upload your own music and unlock more.';
     document.getElementById('upload-sub').textContent=user
-      ?'Add MP3 files to the library and manage your uploads.'
+      ?'Add songs to the library and manage your uploads.'
       :'Log in to upload your own songs to the library.';
     document.getElementById('upload-btn').textContent=user?'Manage uploads':'Log in to upload';
     document.getElementById('auth-actions').hidden=!!user;
