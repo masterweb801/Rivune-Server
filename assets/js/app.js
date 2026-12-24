@@ -75,6 +75,8 @@
     else{search.blur();if(wasPinned)window.scrollTo(0,searchPageY);}
     scheduleVirtualRender();
   }
+  // The Android app's upload flow asks for the Upload page once a shared song is in the library.
+  document.addEventListener('rivune:show-upload',()=>showView('upload'));
   function showView(view){
     if(!['settings','library','upload','pair'].includes(view))view='home';
     if((view==='library'||view==='upload')&&!auth.user)view='home'; // playlists and uploads are for signed-in users only

@@ -291,6 +291,7 @@
       reportShared('added', 'Song added to the library.');
       await playUploadSuccessSound();
       notify('Song added to the library.');
+      document.dispatchEvent(new CustomEvent('rivune:show-upload'));
       await loadMine();
       refreshLibrary();
       await processQueuedSongs();
