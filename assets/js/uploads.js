@@ -266,6 +266,8 @@
     if (!info || !bridge || sharedBusy) return;
     if (!auth.user) { reportShared('failed', 'Sign in to upload songs to RIVUNE.'); bridge.clear(); auth.requireLogin('Sign in to upload songs to RIVUNE.'); return; }
     sharedBusy = true;
+    // The shared upload starts from the app, not from a page tap, so unlock the chime here.
+    prepareUploadSound();
     reportShared('uploading', info.name);
     notify('Uploading ' + info.name + '…');
     try {
