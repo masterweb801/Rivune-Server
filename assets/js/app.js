@@ -782,6 +782,20 @@ const add=document.createElement('span');
     currentTrackState:()=>{const t=queue[current];return t?{id:String(t.id),playing:nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused}:null;},
     refreshLibrary,
     playRandom,
+    // System assistant requests: search the library for the query and play the first match.
+    playFromSearch:async query=>{
+      const text=String(query||'').trim();
+      if(!text)return false;
+      try{
+        const params=new URLSearchParams({page:'1',limit:'50',q:text,sort:'popular'});
+        const response=await fetch('api.php?'+params.toString(),{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin'});
+        if(!response.ok)return false;
+        const data=await response.json();
+        const items=Array.isArray(data.tracks)?data.tracks:[];
+        if(!items.length)return false;
+        return window.RivuneApp.playTracks(items,0);
+      }catch(error){return false;}
+    },
     openLibraryTab,
     requestNativeRefresh,
     requestSoftReload,
