@@ -296,7 +296,7 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
 }
 .shell-toast.show{opacity:1;transform:translate(-50%,0)}
 /* As a popover the toast uses the browser's default popover box: reset it to the bottom-centre position */
-.shell-toast[popover]{inset:auto;top:auto;right:auto;margin:0;width:max-content;height:auto;padding:10px 18px;border:1px solid var(--line);overflow:visible}
+.shell-toast[popover]{top:auto;right:auto;margin:0;width:max-content;height:auto;padding:10px 18px;border:1px solid var(--line);overflow:visible}
 
 /* ── Now playing (expanded player) ────────────────────────────────────────
    Ambient screen: the artwork is blown up and blurred behind itself, the sleeve

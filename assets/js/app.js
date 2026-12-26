@@ -415,6 +415,8 @@
     if(toast.hasAttribute('popover')){
       // showing again moves it to the top of the top layer
       try{if(toast.matches(':popover-open'))toast.hidePopover();toast.showPopover();}catch(__){}
+      toast.classList.remove('show');
+      toast.offsetWidth; // apply the hidden state first, so the fade runs
     }
     requestAnimationFrame(()=>toast.classList.add('show'));
     clearTimeout(shellToastTimer);
