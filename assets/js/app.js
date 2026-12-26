@@ -10,7 +10,35 @@
   const uploadView=document.getElementById('upload-view');
   const pairView=document.getElementById('pair-view');
   const navViewButtons=[...document.querySelectorAll('[data-view]')];
+  // The active tab's highlight is one pill that slides between tabs, so it never disappears.
+  let navPill=null;
+  function placeNavPill(instant){
+    const bar=document.getElementById('bottom-nav');
+    if(!bar)return;
+    const tabs=[...bar.querySelectorAll('.nav-item[data-view]')];
+    if(!tabs.length)return;
+    const created=!navPill;
+    if(created){
+      navPill=document.createElement('span');
+      navPill.className='nav-pill no-anim';
+      navPill.setAttribute('aria-hidden','true');
+      bar.prepend(navPill);
+    }
+    const active=tabs.find(b=>b.classList.contains('is-active'));
+    navPill.style.opacity=active?'1':'0'; // pages without a tab (Account & settings) show no pill
+    if(!active)return;
+    navPill.style.width=active.offsetWidth+'px';
+    navPill.style.transform='translate3d('+active.offsetLeft+'px,0,0)';
+    if(instant||created){navPill.offsetWidth;navPill.classList.remove('no-anim');}
+  }
+  window.addEventListener('resize',()=>placeNavPill(true));
   const settingsView=document.getElementById('settings-view');
+  settingsView.addEventListener('animationend',e=>{
+    if(e.target!==settingsView)return;
+    settingsView.classList.remove('is-opening');
+    // Safari (iPhone 8) can leave the page lifted until a scroll repaints it: nudge the page by 1px
+    window.scrollBy(0,1);window.scrollBy(0,-1);
+  });
   const libraryView=document.getElementById('library-view');
   let currentView='home';
   let currentLibraryTab='favorites';
@@ -77,10 +105,25 @@
   }
   // The Android app's upload flow asks for the Upload page once a shared song is in the library.
   document.addEventListener('rivune:show-upload',()=>showView('upload'));
+  // Home keeps its scroll position while another page is open; other pages open at the top.
+  let homeScrollY=0;
+  let homeViewportTop=0; // where Home's top edge sat on screen when it was left
+  // Move the window without the site's smooth scrolling, so the change is not animated.
+  function jumpTo(y){
+    const root=document.documentElement,smooth=root.style.scrollBehavior;
+    root.style.scrollBehavior='auto';
+    window.scrollTo(0,y);
+    root.style.scrollBehavior=smooth;
+  }
   function showView(view){
+    const previousView=currentView;
     if(!['settings','library','upload','pair'].includes(view))view='home';
     if((view==='library'||view==='upload')&&!auth.user)view='home'; // playlists and uploads are for signed-in users only
     if(view!==currentView&&!restoringNavigation)navigationStack.push(navigationSnapshot());
+    if(currentView==='home'&&view!=='home'){
+      homeScrollY=window.pageYOffset||document.documentElement.scrollTop||0;
+      homeViewportTop=document.getElementById('home-view').getBoundingClientRect().top;
+    }
     if(view!=='home'&&isSearchOpen())setSearchOpen(false);
     currentView=view;
     document.body.dataset.view=view;
@@ -88,6 +131,20 @@
     document.body.classList.toggle('view-library',view==='library');
     document.body.classList.toggle('view-pair',view==='pair');
     settingsView.hidden=view!=='settings';
+    if(view==='settings'&&previousView!=='settings'){
+      // Account & settings opens as a circle growing out of the avatar button
+      const avatar=document.getElementById('top-avatar');
+      if(avatar){
+        const r=avatar.getBoundingClientRect();
+        settingsView.style.setProperty('--ox',(r.left+r.width/2)+'px');
+        settingsView.style.setProperty('--oy',(r.top+r.height/2)+'px');
+        // reach the far corner exactly, instead of an oversized radius that some browsers mishandle
+        settingsView.style.setProperty('--r',Math.ceil(Math.hypot(window.innerWidth,window.innerHeight))+'px');
+      }
+      settingsView.classList.remove('is-opening');
+      settingsView.offsetWidth; // restart the animation
+      settingsView.classList.add('is-opening');
+    }
     if(view==='settings'&&!nativeMode&&typeof auth.preload==='function')auth.preload();
     libraryView.hidden=view!=='library';
     uploadView.hidden=view!=='upload';
@@ -99,8 +156,129 @@
       button.classList.toggle('is-active',active);
       if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
     });
-    window.scrollTo(0,0);
+    placeNavPill(false);
+    jumpTo(view==='home'?homeScrollY:0);
   }
+  // Signed-in users can drag between the main pages, like Instagram: the next page follows the finger.
+  const swipePages=[
+    {view:'home',el:()=>document.getElementById('home-view')},
+    {view:'library',el:()=>libraryView},
+    {view:'pair',el:()=>pairView},
+    {view:'upload',el:()=>uploadView}
+  ];
+  const SWIPE_LOCK_PX=10;
+  const SWIPE_RESIST=0.3;
+  const SWIPE_SETTLE_MS=260;
+  const swipe={active:false,locked:false,startX:0,startY:0,dx:0,startT:0,index:-1,target:null,curEl:null,peekEl:null};
+
+  function swipeIgnored(target){
+    if(!target||!target.closest)return true;
+    if(target.closest('input,textarea,select,[contenteditable],footer,.app-top,.np,[data-no-swipe]'))return true;
+    // Horizontal carousels keep their own sideways scrolling.
+    for(let el=target;el&&el!==document.body;el=el.parentElement){
+      if(el.scrollWidth>el.clientWidth+2){
+        const overflow=getComputedStyle(el).overflowX;
+        if(overflow==='auto'||overflow==='scroll')return true;
+      }
+    }
+    return false;
+  }
+
+  function resetSwipePeek(el){
+    el.classList.remove('is-peek','is-settling');
+    el.style.transform='';el.style.top='';el.style.bottom='';el.style.height='';
+  }
+  function setSwipePeek(el){
+    if(swipe.peekEl===el)return;
+    if(swipe.peekEl)resetSwipePeek(swipe.peekEl);
+    swipe.peekEl=el;
+    if(el){
+      // Home is shown where it was left (scrolled), not from the top of the screen
+      el.classList.add('is-peek');
+      el.style.top=(el.id==='home-view'?homeViewportTop:0)+'px';
+      el.style.bottom='auto';el.style.height='auto';
+    }
+  }
+
+  function swipeStart(event){
+    if(!auth.user||event.touches.length!==1||!window.matchMedia('(max-width: 760px)').matches)return;
+    const index=swipePages.findIndex(page=>page.view===currentView);
+    if(index<0||swipeIgnored(event.target))return;
+    const touch=event.touches[0];
+    Object.assign(swipe,{active:true,locked:false,startX:touch.clientX,startY:touch.clientY,dx:0,startT:performance.now(),index});
+  }
+
+  function swipeMove(event){
+    if(!swipe.active)return;
+    if(event.touches.length!==1){swipeCancel();return;}
+    const touch=event.touches[0];
+    const dx=touch.clientX-swipe.startX;
+    const dy=touch.clientY-swipe.startY;
+    if(!swipe.locked){
+      if(Math.abs(dx)<SWIPE_LOCK_PX&&Math.abs(dy)<SWIPE_LOCK_PX)return;
+      if(Math.abs(dy)>Math.abs(dx)){swipe.active=false;return;} // vertical scrolling wins
+      swipe.locked=true;
+      swipe.curEl=swipePages[swipe.index].el();
+    }
+    event.preventDefault(); // this gesture is ours now, so the page does not scroll sideways
+    swipe.dx=dx;
+    const width=window.innerWidth;
+    const dir=dx<0?1:-1;
+    const page=swipePages[swipe.index+dir];
+    if(!page){
+      swipe.target=null;
+      setSwipePeek(null);
+      swipe.curEl.style.transform=`translate3d(${dx*SWIPE_RESIST}px,0,0)`;
+      return;
+    }
+    swipe.target=page.view;
+    swipe.dir=dir;
+    setSwipePeek(page.el());
+    swipe.curEl.style.transform=`translate3d(${dx}px,0,0)`;
+    swipe.peekEl.style.transform=`translate3d(${dx+dir*width}px,0,0)`;
+  }
+
+  function swipeEnd(){
+    if(!swipe.active)return;
+    const wasLocked=swipe.locked;
+    swipe.active=false;
+    if(!wasLocked){swipe.curEl=null;return;}
+    const width=window.innerWidth;
+    const elapsed=Math.max(1,performance.now()-swipe.startT);
+    const fast=Math.abs(swipe.dx)>40&&Math.abs(swipe.dx)/elapsed>0.5;
+    const commit=!!swipe.target&&(Math.abs(swipe.dx)>width/3||fast);
+    const cur=swipe.curEl;
+    const peek=swipe.peekEl;
+    const target=swipe.target;
+    const dir=swipe.dir||1;
+    const finish=()=>{
+      cur.classList.remove('is-settling');
+      cur.style.transform='';
+      if(peek)resetSwipePeek(peek);
+      swipe.peekEl=null;
+      swipe.curEl=null;
+      if(commit)showView(target);
+    };
+    if(!peek){finish();return;}
+    cur.classList.add('is-settling');
+    peek.classList.add('is-settling');
+    cur.style.transform=commit?`translate3d(${-dir*width}px,0,0)`:'translate3d(0,0,0)';
+    peek.style.transform=commit?'translate3d(0,0,0)':`translate3d(${dir*width}px,0,0)`;
+    setTimeout(finish,SWIPE_SETTLE_MS);
+  }
+
+  function swipeCancel(){
+    if(!swipe.active)return;
+    swipe.dx=0;
+    swipe.target=null;
+    swipeEnd();
+  }
+
+  document.addEventListener('touchstart',swipeStart,{passive:true});
+  document.addEventListener('touchmove',swipeMove,{passive:false});
+  document.addEventListener('touchend',swipeEnd,{passive:true});
+  document.addEventListener('touchcancel',swipeCancel,{passive:true});
+
   // Keep the brand mark as an in-app Home control; never reload the document.
   const appBrand=document.querySelector('.app-brand');
   if(appBrand)appBrand.addEventListener('click',event=>{
@@ -145,14 +323,41 @@
   document.addEventListener('scroll',syncTopBar,{passive:true});
   syncTopBar();
   search.addEventListener('keydown',event=>{if(event.key==='Escape')setSearchOpen(false);});
+  // A nav tap slides to the new page the same way a swipe does (phones only).
+  let navSliding=false;
+  function slideToView(target,after){
+    const from=swipePages.findIndex(page=>page.view===currentView);
+    const to=swipePages.findIndex(page=>page.view===target);
+    const width=window.innerWidth;
+    if(from<0||to<0||from===to||navSliding||swipe.active||!window.matchMedia('(max-width: 760px)').matches){
+      showView(target);if(after)after();return;
+    }
+    navSliding=true;
+    const dir=to>from?1:-1;
+    const cur=swipePages[from].el();
+    swipe.peekEl=null;
+    setSwipePeek(swipePages[to].el());
+    const peek=swipe.peekEl;
+    peek.style.transform=`translate3d(${dir*width}px,0,0)`;
+    peek.offsetWidth; // apply the start position before animating
+    cur.classList.add('is-settling');peek.classList.add('is-settling');
+    cur.style.transform=`translate3d(${-dir*width}px,0,0)`;
+    peek.style.transform='translate3d(0,0,0)';
+    setTimeout(()=>{
+      cur.classList.remove('is-settling');cur.style.transform='';
+      resetSwipePeek(peek);swipe.peekEl=null;
+      navSliding=false;
+      showView(target);
+      if(after)after();
+    },SWIPE_SETTLE_MS);
+  }
   navViewButtons.forEach(button=>button.addEventListener('click',()=>{
     if(isSearchOpen())setSearchOpen(false);
     const target=button.dataset.view;
     if(target==='home'&&currentView==='home'){window.scrollTo({top:0,behavior:'smooth'});return;}
     if(target==='library'&&!auth.requireLogin('Log in to use your playlists and favourites.'))return;
     if(target==='upload'&&!auth.requireLogin('Log in to upload your own music.'))return;
-    showView(target);
-    if(target==='library')selectLibraryTab('playlists',false);
+    slideToView(target,()=>{if(target==='library')selectLibraryTab('playlists',false);});
   }));
     // Library tabs: favourites | playlists.
   function selectLibraryTab(name,recordHistory=true){
@@ -1507,11 +1712,14 @@ const add=document.createElement('span');
   }
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('queue-sheet').hidden)setQueueSheet(false);});
   function setExpanded(open){
-    const panel=$('expanded-player');panel.classList.toggle('open',open);
+    const panel=$('expanded-player');
+    // The sheet grows out of the mini player: remember where that bar is on screen
+    if(open)panel.style.setProperty('--mt',$('mini-player').getBoundingClientRect().top+'px');
+    panel.classList.toggle('open',open);
     panel.setAttribute('aria-hidden',open?'false':'true');
     document.body.classList.toggle('player-expanded',open);
     if(open&&isSearchOpen())setSearchOpen(false);
-    if(!open){setQueueSheet(false);setSleepSheet(false);}
+    if(!open){setQueueSheet(false);setSleepSheet(false);panel.style.animation='';}
     resetPlayerScroll();
   }
   // The mode and the screen change at once. Restoring the full library (leaving shuffle for
@@ -1980,26 +2188,79 @@ const add=document.createElement('span');
     if(!miniTarget&&!expandedTarget){activePlayerTouch=null;return;}
     if(expandedTarget&&!expandedTarget.classList.contains('open')){activePlayerTouch=null;return;}
     const touch=event.touches[0];
-    activePlayerTouch={surface:miniTarget?'mini':'expanded',id:touch.identifier,x:touch.clientX,y:touch.clientY,triggered:false};
+    activePlayerTouch={surface:miniTarget?'mini':'expanded',id:touch.identifier,x:touch.clientX,y:touch.clientY,t:performance.now(),triggered:false,dragging:false,dy:0,p:0};
   },{capture:true,passive:true});
+  // The mini player is dragged up: the expanded player follows the finger from the bottom.
+  let miniDragTop=0;
+  const sheetClip=(top,radius)=>`inset(${top}px 0px 0px 0px round ${radius}px)`;
+  const miniDragStart=()=>{
+    miniDragTop=mini.getBoundingClientRect().top;
+    expanded.style.display='flex';
+    expanded.style.animation='none'; // the sheet is already on screen, so skip the open animation
+    expanded.style.transition='none';
+    expanded.style.clipPath=sheetClip(miniDragTop,20);
+  };
+  const miniDragMove=p=>{
+    expanded.style.clipPath=sheetClip((1-p)*miniDragTop,20*(1-p));
+    mini.style.opacity=String(1-p*0.7);
+  };
+  const miniDragEnd=(p,flick)=>{
+    const commit=p>=0.45||flick;
+    expanded.style.transition='clip-path .3s cubic-bezier(.2,.8,.2,1)';
+    expanded.style.clipPath=commit?sheetClip(0,0):sheetClip(miniDragTop,20);
+    mini.style.transition='opacity .3s ease';
+    mini.style.opacity='1';
+    setTimeout(()=>{
+      expanded.style.transition='';
+      expanded.style.clipPath='';
+      mini.style.transition='';
+      mini.style.opacity='';
+      // Clear the inline display in both cases: a leftover 'flex' keeps the sheet on screen after minimizing
+      expanded.style.display='';
+      if(commit){
+        expanded.style.animation='none'; // opened by the drag already: no replay of the grow animation
+        setExpanded(true);
+      }else expanded.style.animation='';
+    },300);
+  };
   document.addEventListener('touchmove',event=>{
     const gesture=activePlayerTouch;
-    if(!gesture||gesture.triggered)return;
+    if(!gesture)return;
     const touch=Array.from(event.changedTouches).find(item=>item.identifier===gesture.id);
     if(!touch)return;
     const dx=touch.clientX-gesture.x,dy=touch.clientY-gesture.y;
     const vertical=Math.abs(dy)>Math.abs(dx)*0.8;
-    const threshold=gesture.surface==='mini'?-24:28;
-    const crossed=gesture.surface==='mini'?dy<threshold:dy>threshold;
-    if(crossed&&vertical){
+    if(gesture.surface==='mini'){
+      if(!gesture.dragging){
+        if(!(vertical&&dy<-8))return;
+        gesture.dragging=true;
+        miniDragStart();
+      }
+      event.preventDefault();
+      const travel=Math.max(0,-dy);
+      gesture.dy=dy;
+      gesture.p=Math.min(1,travel/(window.innerHeight*0.6));
+      miniDragMove(gesture.p);
+      return;
+    }
+    if(gesture.triggered)return;
+    const threshold=28;
+    if(dy>threshold&&vertical){
       event.preventDefault();
       gesture.triggered=true;
-      setExpanded(gesture.surface==='mini');
+      setExpanded(false);
     }
   },{capture:true,passive:false});
-  const clearPlayerTouch=()=>{activePlayerTouch=null;};
-  document.addEventListener('touchend',clearPlayerTouch,{capture:true,passive:true});
-  document.addEventListener('touchcancel',clearPlayerTouch,{capture:true,passive:true});
+  const endPlayerTouch=cancelled=>{
+    const gesture=activePlayerTouch;
+    activePlayerTouch=null;
+    if(!gesture||!gesture.dragging)return;
+    const elapsed=Math.max(1,performance.now()-gesture.t);
+    const flick=!cancelled&&-gesture.dy>40&&-gesture.dy/elapsed>0.5;
+    miniDragEnd(cancelled?0:gesture.p,flick);
+  };
+  document.addEventListener('touchend',()=>endPlayerTouch(false),{capture:true,passive:true});
+  document.addEventListener('touchcancel',()=>endPlayerTouch(true),{capture:true,passive:true});
   const saved=localStorage.getItem('rivune-theme');if(saved==='light')document.documentElement.dataset.theme='light';
   const themeSwitch=$('theme');
   function syncThemeSwitch(){const light=document.documentElement.dataset.theme==='light';themeSwitch.setAttribute('aria-checked',light?'false':'true');}

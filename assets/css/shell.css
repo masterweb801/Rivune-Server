@@ -304,8 +304,9 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
   background:var(--bg);color:var(--text);touch-action:none;
   padding:var(--safe-top) 0 var(--safe-bottom);
 }
-.np.open{display:flex;animation:np-rise .34s cubic-bezier(.2,.8,.2,1) both}
-@keyframes np-rise{from{transform:translateY(7%);opacity:0}to{transform:none;opacity:1}}
+.np.open{display:flex;animation:np-grow .42s cubic-bezier(.2,.8,.2,1) both}
+/* grows out of the mini player's bar (its top edge is --mt) */
+@keyframes np-grow{from{clip-path:inset(var(--mt,90%) 0px 0px 0px round 20px);opacity:.6}to{clip-path:inset(0px 0px 0px 0px round 0px);opacity:1}}
 .np-backdrop{
   position:absolute;inset:-12%;z-index:0;pointer-events:none;
   background:
@@ -567,3 +568,23 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
 /* Only the app's own close/clear control is shown: hide the browser's native clear (×) inside the top-bar search input. */
 .top-search input[type=search]::-webkit-search-cancel-button,
 .top-search input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+
+/* Page drag between the main pages (signed-in users). */
+.is-peek{display:block!important;position:fixed!important;top:0;left:0;right:0;bottom:0;z-index:21;overflow:hidden;pointer-events:none}
+.is-settling{transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+@media (prefers-reduced-motion: reduce){.is-settling{transition-duration:.01s}}
+
+/* Account & settings: a circle grows out of the avatar button */
+@keyframes settings-draw{
+  from{clip-path:circle(0px at var(--ox,50%) var(--oy,0px))}
+  to{clip-path:circle(var(--r,150vmax) at var(--ox,50%) var(--oy,0px))}
+}
+#settings-view.is-opening{animation:settings-draw 1.3s cubic-bezier(.3,.7,.2,1) both}
+@media (prefers-reduced-motion:reduce){#settings-view.is-opening{animation:none}}
+
+/* Phone search: the field grows out from the search button */
+@media (max-width: 760px){
+  .top-search.is-open .top-search-field{animation:top-search-in .4s cubic-bezier(.2,.8,.2,1) both;transform-origin:right center}
+  @media (prefers-reduced-motion:reduce){.top-search.is-open .top-search-field{animation:none}}
+}
+@keyframes top-search-in{from{opacity:0;transform:scaleX(.3)}to{opacity:1;transform:none}}
