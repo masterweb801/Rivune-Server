@@ -580,3 +580,10 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
 }
 #settings-view.is-opening{animation:settings-draw 1.3s cubic-bezier(.3,.7,.2,1) both}
 @media (prefers-reduced-motion:reduce){#settings-view.is-opening{animation:none}}
+
+/* Phone search: the field grows out from the search button */
+@media (max-width: 760px){
+  .top-search.is-open .top-search-field{animation:top-search-in .4s cubic-bezier(.2,.8,.2,1) both;transform-origin:right center}
+  @media (prefers-reduced-motion:reduce){.top-search.is-open .top-search-field{animation:none}}
+}
+@keyframes top-search-in{from{opacity:0;transform:scaleX(.3)}to{opacity:1;transform:none}}
