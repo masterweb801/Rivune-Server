@@ -101,6 +101,117 @@
     });
     window.scrollTo(0,0);
   }
+  // Signed-in users can drag between the main pages, like Instagram: the next page follows the finger.
+  const swipePages=[
+    {view:'home',el:()=>document.getElementById('home-view')},
+    {view:'library',el:()=>libraryView},
+    {view:'pair',el:()=>pairView},
+    {view:'upload',el:()=>uploadView}
+  ];
+  const SWIPE_LOCK_PX=10;
+  const SWIPE_RESIST=0.3;
+  const SWIPE_SETTLE_MS=260;
+  const swipe={active:false,locked:false,startX:0,startY:0,dx:0,startT:0,index:-1,target:null,curEl:null,peekEl:null};
+
+  function swipeIgnored(target){
+    if(!target||!target.closest)return true;
+    if(target.closest('input,textarea,select,[contenteditable],footer,.app-top,.np,[data-no-swipe]'))return true;
+    // Horizontal carousels keep their own sideways scrolling.
+    for(let el=target;el&&el!==document.body;el=el.parentElement){
+      if(el.scrollWidth>el.clientWidth+2){
+        const overflow=getComputedStyle(el).overflowX;
+        if(overflow==='auto'||overflow==='scroll')return true;
+      }
+    }
+    return false;
+  }
+
+  function setSwipePeek(el){
+    if(swipe.peekEl===el)return;
+    if(swipe.peekEl){swipe.peekEl.classList.remove('is-peek');swipe.peekEl.style.transform='';}
+    swipe.peekEl=el;
+    if(el)el.classList.add('is-peek');
+  }
+
+  function swipeStart(event){
+    if(!auth.user||event.touches.length!==1)return;
+    const index=swipePages.findIndex(page=>page.view===currentView);
+    if(index<0||swipeIgnored(event.target))return;
+    const touch=event.touches[0];
+    Object.assign(swipe,{active:true,locked:false,startX:touch.clientX,startY:touch.clientY,dx:0,startT:performance.now(),index});
+  }
+
+  function swipeMove(event){
+    if(!swipe.active)return;
+    if(event.touches.length!==1){swipeCancel();return;}
+    const touch=event.touches[0];
+    const dx=touch.clientX-swipe.startX;
+    const dy=touch.clientY-swipe.startY;
+    if(!swipe.locked){
+      if(Math.abs(dx)<SWIPE_LOCK_PX&&Math.abs(dy)<SWIPE_LOCK_PX)return;
+      if(Math.abs(dy)>Math.abs(dx)){swipe.active=false;return;} // vertical scrolling wins
+      swipe.locked=true;
+      swipe.curEl=swipePages[swipe.index].el();
+    }
+    event.preventDefault(); // this gesture is ours now, so the page does not scroll sideways
+    swipe.dx=dx;
+    const width=window.innerWidth;
+    const dir=dx<0?1:-1;
+    const page=swipePages[swipe.index+dir];
+    if(!page){
+      swipe.target=null;
+      setSwipePeek(null);
+      swipe.curEl.style.transform=`translate3d(${dx*SWIPE_RESIST}px,0,0)`;
+      return;
+    }
+    swipe.target=page.view;
+    swipe.dir=dir;
+    setSwipePeek(page.el());
+    swipe.curEl.style.transform=`translate3d(${dx}px,0,0)`;
+    swipe.peekEl.style.transform=`translate3d(${dx+dir*width}px,0,0)`;
+  }
+
+  function swipeEnd(){
+    if(!swipe.active)return;
+    const wasLocked=swipe.locked;
+    swipe.active=false;
+    if(!wasLocked){swipe.curEl=null;return;}
+    const width=window.innerWidth;
+    const elapsed=Math.max(1,performance.now()-swipe.startT);
+    const fast=Math.abs(swipe.dx)>40&&Math.abs(swipe.dx)/elapsed>0.5;
+    const commit=!!swipe.target&&(Math.abs(swipe.dx)>width/3||fast);
+    const cur=swipe.curEl;
+    const peek=swipe.peekEl;
+    const target=swipe.target;
+    const dir=swipe.dir||1;
+    const finish=()=>{
+      cur.classList.remove('is-settling');
+      cur.style.transform='';
+      if(peek){peek.classList.remove('is-settling','is-peek');peek.style.transform='';}
+      swipe.peekEl=null;
+      swipe.curEl=null;
+      if(commit)showView(target);
+    };
+    if(!peek){finish();return;}
+    cur.classList.add('is-settling');
+    peek.classList.add('is-settling');
+    cur.style.transform=commit?`translate3d(${-dir*width}px,0,0)`:'translate3d(0,0,0)';
+    peek.style.transform=commit?'translate3d(0,0,0)':`translate3d(${dir*width}px,0,0)`;
+    setTimeout(finish,SWIPE_SETTLE_MS);
+  }
+
+  function swipeCancel(){
+    if(!swipe.active)return;
+    swipe.dx=0;
+    swipe.target=null;
+    swipeEnd();
+  }
+
+  document.addEventListener('touchstart',swipeStart,{passive:true});
+  document.addEventListener('touchmove',swipeMove,{passive:false});
+  document.addEventListener('touchend',swipeEnd,{passive:true});
+  document.addEventListener('touchcancel',swipeCancel,{passive:true});
+
   // Keep the brand mark as an in-app Home control; never reload the document.
   const appBrand=document.querySelector('.app-brand');
   if(appBrand)appBrand.addEventListener('click',event=>{

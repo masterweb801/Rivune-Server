@@ -567,3 +567,8 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
 /* Only the app's own close/clear control is shown: hide the browser's native clear (×) inside the top-bar search input. */
 .top-search input[type=search]::-webkit-search-cancel-button,
 .top-search input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+
+/* Page drag between the main pages (signed-in users). */
+.is-peek{display:block!important;position:fixed!important;top:0;left:0;right:0;bottom:0;z-index:21;overflow:hidden;pointer-events:none}
+.is-settling{transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+@media (prefers-reduced-motion: reduce){.is-settling{transition-duration:.01s}}
