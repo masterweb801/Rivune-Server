@@ -14,7 +14,9 @@
   let navPill=null;
   function placeNavPill(instant){
     const bar=document.getElementById('bottom-nav');
-    if(!bar||!navViewButtons.length)return;
+    if(!bar)return;
+    const tabs=[...bar.querySelectorAll('.nav-item[data-view]')];
+    if(!tabs.length)return;
     const created=!navPill;
     if(created){
       navPill=document.createElement('span');
@@ -22,7 +24,7 @@
       navPill.setAttribute('aria-hidden','true');
       bar.prepend(navPill);
     }
-    const active=navViewButtons.find(b=>b.classList.contains('is-active'));
+    const active=tabs.find(b=>b.classList.contains('is-active'));
     navPill.style.opacity=active?'1':'0'; // pages without a tab (Account & settings) show no pill
     if(!active)return;
     navPill.style.width=active.offsetWidth+'px';
@@ -109,6 +111,7 @@
     root.style.scrollBehavior=smooth;
   }
   function showView(view){
+    const previousView=currentView;
     if(!['settings','library','upload','pair'].includes(view))view='home';
     if((view==='library'||view==='upload')&&!auth.user)view='home'; // playlists and uploads are for signed-in users only
     if(view!==currentView&&!restoringNavigation)navigationStack.push(navigationSnapshot());
@@ -123,7 +126,7 @@
     document.body.classList.toggle('view-library',view==='library');
     document.body.classList.toggle('view-pair',view==='pair');
     settingsView.hidden=view!=='settings';
-    if(view==='settings'&&settingsView.hidden===false&&currentView!=='settings'){
+    if(view==='settings'&&previousView!=='settings'){
       // Account & settings opens as a circle growing out of the avatar button
       const avatar=document.getElementById('top-avatar');
       if(avatar){
