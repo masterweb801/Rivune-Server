@@ -33,8 +33,32 @@
   }
   window.addEventListener('resize',()=>placeNavPill(true));
   const settingsView=document.getElementById('settings-view');
+  // The circle grows from (or shrinks into) the avatar button in the top bar
+  function setSettingsOrigin(){
+    const avatar=document.getElementById('top-avatar');
+    if(!avatar)return;
+    const r=avatar.getBoundingClientRect();
+    settingsView.style.setProperty('--ox',(r.left+r.width/2)+'px');
+    settingsView.style.setProperty('--oy',(r.top+r.height/2)+'px');
+    // reach the far corner exactly, instead of an oversized radius that some browsers mishandle
+    settingsView.style.setProperty('--r',Math.ceil(Math.hypot(window.innerWidth,window.innerHeight))+'px');
+  }
+  function closeSettings(){
+    if(currentView!=='settings'||settingsView.classList.contains('is-closing'))return;
+    setSettingsOrigin();
+    settingsView.classList.remove('is-opening');
+    settingsView.offsetWidth;
+    settingsView.classList.add('is-closing');
+  }
   settingsView.addEventListener('animationend',e=>{
     if(e.target!==settingsView)return;
+    if(settingsView.classList.contains('is-closing')){
+      settingsView.classList.remove('is-closing');
+      const back=settingsReturnView;
+      settingsReturnView=null;
+      showView(back&&back!=='settings'?back:'home');
+      return;
+    }
     settingsView.classList.remove('is-opening');
     // Safari (iPhone 8) can leave the page lifted until a scroll repaints it: nudge the page by 1px
     window.scrollBy(0,1);window.scrollBy(0,-1);
@@ -108,6 +132,7 @@
   // Home keeps its scroll position while another page is open; other pages open at the top.
   let homeScrollY=0;
   let homeViewportTop=0; // where Home's top edge sat on screen when it was left
+  let settingsReturnView=null; // the page Account & settings was opened from
   // Move the window without the site's smooth scrolling, so the change is not animated.
   function jumpTo(y){
     const root=document.documentElement,smooth=root.style.scrollBehavior;
@@ -133,14 +158,8 @@
     settingsView.hidden=view!=='settings';
     if(view==='settings'&&previousView!=='settings'){
       // Account & settings opens as a circle growing out of the avatar button
-      const avatar=document.getElementById('top-avatar');
-      if(avatar){
-        const r=avatar.getBoundingClientRect();
-        settingsView.style.setProperty('--ox',(r.left+r.width/2)+'px');
-        settingsView.style.setProperty('--oy',(r.top+r.height/2)+'px');
-        // reach the far corner exactly, instead of an oversized radius that some browsers mishandle
-        settingsView.style.setProperty('--r',Math.ceil(Math.hypot(window.innerWidth,window.innerHeight))+'px');
-      }
+      settingsReturnView=previousView;
+      setSettingsOrigin();
       settingsView.classList.remove('is-opening');
       settingsView.offsetWidth; // restart the animation
       settingsView.classList.add('is-opening');
@@ -354,6 +373,7 @@
   navViewButtons.forEach(button=>button.addEventListener('click',()=>{
     if(isSearchOpen())setSearchOpen(false);
     const target=button.dataset.view;
+    if(target==='settings'&&currentView==='settings'){closeSettings();return;}
     if(target==='home'&&currentView==='home'){window.scrollTo({top:0,behavior:'smooth'});return;}
     if(target==='library'&&!auth.requireLogin('Log in to use your playlists and favourites.'))return;
     if(target==='upload'&&!auth.requireLogin('Log in to upload your own music.'))return;
@@ -2267,5 +2287,7 @@ const add=document.createElement('span');
   syncThemeSwitch();
   themeSwitch.addEventListener('click',()=>{const v=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=v;try{localStorage.setItem('rivune-theme',v);}catch(__){}syncThemeSwitch();});
   renderAccount();renderAbout();measureDock();
+  placeNavPill(true);
+  window.addEventListener('load',()=>placeNavPill(true));
   load();updateTimeline();
 })();
