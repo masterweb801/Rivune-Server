@@ -33,7 +33,12 @@
   }
   window.addEventListener('resize',()=>placeNavPill(true));
   const settingsView=document.getElementById('settings-view');
-  settingsView.addEventListener('animationend',e=>{if(e.target===settingsView)settingsView.classList.remove('is-opening');});
+  settingsView.addEventListener('animationend',e=>{
+    if(e.target!==settingsView)return;
+    settingsView.classList.remove('is-opening');
+    // Safari (iPhone 8) can leave the page lifted until a scroll repaints it: nudge the page by 1px
+    window.scrollBy(0,1);window.scrollBy(0,-1);
+  });
   const libraryView=document.getElementById('library-view');
   let currentView='home';
   let currentLibraryTab='favorites';
@@ -133,6 +138,8 @@
         const r=avatar.getBoundingClientRect();
         settingsView.style.setProperty('--ox',(r.left+r.width/2)+'px');
         settingsView.style.setProperty('--oy',(r.top+r.height/2)+'px');
+        // reach the far corner exactly, instead of an oversized radius that some browsers mishandle
+        settingsView.style.setProperty('--r',Math.ceil(Math.hypot(window.innerWidth,window.innerHeight))+'px');
       }
       settingsView.classList.remove('is-opening');
       settingsView.offsetWidth; // restart the animation
