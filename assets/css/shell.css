@@ -578,5 +578,5 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
   from{clip-path:circle(0px at var(--ox,50%) var(--oy,0px))}
   to{clip-path:circle(150vmax at var(--ox,50%) var(--oy,0px))}
 }
-#settings-view.is-opening{animation:settings-draw .7s cubic-bezier(.3,.7,.2,1) both}
+#settings-view.is-opening{animation:settings-draw 1.3s cubic-bezier(.3,.7,.2,1) both}
 @media (prefers-reduced-motion:reduce){#settings-view.is-opening{animation:none}}
