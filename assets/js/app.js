@@ -77,10 +77,20 @@
   }
   // The Android app's upload flow asks for the Upload page once a shared song is in the library.
   document.addEventListener('rivune:show-upload',()=>showView('upload'));
+  // Home keeps its scroll position while another page is open; other pages open at the top.
+  let homeScrollY=0;
+  // Move the window without the site's smooth scrolling, so the change is not animated.
+  function jumpTo(y){
+    const root=document.documentElement,smooth=root.style.scrollBehavior;
+    root.style.scrollBehavior='auto';
+    window.scrollTo(0,y);
+    root.style.scrollBehavior=smooth;
+  }
   function showView(view){
     if(!['settings','library','upload','pair'].includes(view))view='home';
     if((view==='library'||view==='upload')&&!auth.user)view='home'; // playlists and uploads are for signed-in users only
     if(view!==currentView&&!restoringNavigation)navigationStack.push(navigationSnapshot());
+    if(currentView==='home'&&view!=='home')homeScrollY=window.pageYOffset||document.documentElement.scrollTop||0;
     if(view!=='home'&&isSearchOpen())setSearchOpen(false);
     currentView=view;
     document.body.dataset.view=view;
@@ -99,7 +109,7 @@
       button.classList.toggle('is-active',active);
       if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
     });
-    window.scrollTo(0,0);
+    jumpTo(view==='home'?homeScrollY:0);
   }
   // Signed-in users can drag between the main pages, like Instagram: the next page follows the finger.
   const swipePages=[
@@ -190,15 +200,7 @@
       if(peek){peek.classList.remove('is-settling','is-peek');peek.style.transform='';}
       swipe.peekEl=null;
       swipe.curEl=null;
-      if(commit){
-        // Jump to the top before the new page appears; the site's smooth scrolling would glide it there.
-        const root=document.documentElement;
-        const smooth=root.style.scrollBehavior;
-        root.style.scrollBehavior='auto';
-        window.scrollTo(0,0);
-        root.style.scrollBehavior=smooth;
-        showView(target);
-      }
+      if(commit)showView(target);
     };
     if(!peek){finish();return;}
     cur.classList.add('is-settling');
