@@ -64,7 +64,7 @@ html[data-theme=light] .app-top .top-avatar .avatar{background:rgba(255,255,255,
   border-radius:24px;
   color:color-mix(in srgb,var(--text) 58%,transparent)!important;
   font-size:10px!important;font-weight:600!important;letter-spacing:.06em!important;
-  transition:background .25s ease,color .2s ease;
+  transition:background .3s ease .08s,box-shadow .3s ease .08s,color .25s ease .08s;
 }
 .bottom-nav .nav-item .ui-icon{width:19px;height:19px}
 /* Active tab: a lit glass lozenge */
