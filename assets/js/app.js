@@ -190,7 +190,15 @@
       if(peek){peek.classList.remove('is-settling','is-peek');peek.style.transform='';}
       swipe.peekEl=null;
       swipe.curEl=null;
-      if(commit)showView(target);
+      if(commit){
+        // Jump to the top before the new page appears; the site's smooth scrolling would glide it there.
+        const root=document.documentElement;
+        const smooth=root.style.scrollBehavior;
+        root.style.scrollBehavior='auto';
+        window.scrollTo(0,0);
+        root.style.scrollBehavior=smooth;
+        showView(target);
+      }
     };
     if(!peek){finish();return;}
     cur.classList.add('is-settling');
