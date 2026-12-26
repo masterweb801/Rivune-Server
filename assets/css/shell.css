@@ -572,3 +572,11 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
 .is-peek{display:block!important;position:fixed!important;top:0;left:0;right:0;bottom:0;z-index:21;overflow:hidden;pointer-events:none}
 .is-settling{transition:transform .26s cubic-bezier(.2,.8,.2,1)}
 @media (prefers-reduced-motion: reduce){.is-settling{transition-duration:.01s}}
+
+/* Account & settings: a circle grows out of the avatar button */
+@keyframes settings-draw{
+  from{clip-path:circle(0px at var(--ox,50%) var(--oy,0px))}
+  to{clip-path:circle(150vmax at var(--ox,50%) var(--oy,0px))}
+}
+#settings-view.is-opening{animation:settings-draw .7s cubic-bezier(.3,.7,.2,1) both}
+@media (prefers-reduced-motion:reduce){#settings-view.is-opening{animation:none}}

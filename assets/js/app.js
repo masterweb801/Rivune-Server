@@ -31,6 +31,7 @@
   }
   window.addEventListener('resize',()=>placeNavPill(true));
   const settingsView=document.getElementById('settings-view');
+  settingsView.addEventListener('animationend',e=>{if(e.target===settingsView)settingsView.classList.remove('is-opening');});
   const libraryView=document.getElementById('library-view');
   let currentView='home';
   let currentLibraryTab='favorites';
@@ -122,6 +123,18 @@
     document.body.classList.toggle('view-library',view==='library');
     document.body.classList.toggle('view-pair',view==='pair');
     settingsView.hidden=view!=='settings';
+    if(view==='settings'&&settingsView.hidden===false&&currentView!=='settings'){
+      // Account & settings opens as a circle growing out of the avatar button
+      const avatar=document.getElementById('top-avatar');
+      if(avatar){
+        const r=avatar.getBoundingClientRect();
+        settingsView.style.setProperty('--ox',(r.left+r.width/2)+'px');
+        settingsView.style.setProperty('--oy',(r.top+r.height/2)+'px');
+      }
+      settingsView.classList.remove('is-opening');
+      settingsView.offsetWidth; // restart the animation
+      settingsView.classList.add('is-opening');
+    }
     if(view==='settings'&&!nativeMode&&typeof auth.preload==='function')auth.preload();
     libraryView.hidden=view!=='library';
     uploadView.hidden=view!=='upload';
