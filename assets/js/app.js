@@ -22,7 +22,9 @@
       navPill.setAttribute('aria-hidden','true');
       bar.prepend(navPill);
     }
-    const active=navViewButtons.find(b=>b.classList.contains('is-active'))||navViewButtons[0];
+    const active=navViewButtons.find(b=>b.classList.contains('is-active'));
+    navPill.style.opacity=active?'1':'0'; // pages without a tab (Account & settings) show no pill
+    if(!active)return;
     navPill.style.width=active.offsetWidth+'px';
     navPill.style.transform='translate3d('+active.offsetLeft+'px,0,0)';
     if(instant||created){navPill.offsetWidth;navPill.classList.remove('no-anim');}
