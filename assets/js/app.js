@@ -1709,7 +1709,7 @@ const add=document.createElement('span');
     panel.setAttribute('aria-hidden',open?'false':'true');
     document.body.classList.toggle('player-expanded',open);
     if(open&&isSearchOpen())setSearchOpen(false);
-    if(!open){setQueueSheet(false);setSleepSheet(false);}
+    if(!open){setQueueSheet(false);setSleepSheet(false);panel.style.animation='';}
     resetPlayerScroll();
   }
   // The mode and the screen change at once. Restoring the full library (leaving shuffle for
@@ -2178,26 +2178,72 @@ const add=document.createElement('span');
     if(!miniTarget&&!expandedTarget){activePlayerTouch=null;return;}
     if(expandedTarget&&!expandedTarget.classList.contains('open')){activePlayerTouch=null;return;}
     const touch=event.touches[0];
-    activePlayerTouch={surface:miniTarget?'mini':'expanded',id:touch.identifier,x:touch.clientX,y:touch.clientY,triggered:false};
+    activePlayerTouch={surface:miniTarget?'mini':'expanded',id:touch.identifier,x:touch.clientX,y:touch.clientY,t:performance.now(),triggered:false,dragging:false,dy:0,p:0};
   },{capture:true,passive:true});
+  // The mini player is dragged up: the expanded player follows the finger from the bottom.
+  const miniDragStart=()=>{
+    expanded.style.display='flex';
+    expanded.style.animation='none'; // no rise animation: the sheet is already on screen
+    expanded.style.transition='none';
+    expanded.style.transform='translate3d(0,100%,0)';
+  };
+  const miniDragMove=p=>{
+    expanded.style.transform=`translate3d(0,${(1-p)*100}%,0)`;
+    mini.style.opacity=String(1-p*0.7);
+  };
+  const miniDragEnd=(p,flick)=>{
+    const commit=p>=0.45||flick;
+    expanded.style.transition='transform .3s cubic-bezier(.2,.8,.2,1)';
+    expanded.style.transform=`translate3d(0,${commit?0:100}%,0)`;
+    mini.style.transition='opacity .3s ease';
+    mini.style.opacity='1';
+    setTimeout(()=>{
+      expanded.style.transition='';
+      expanded.style.transform='';
+      mini.style.transition='';
+      mini.style.opacity='';
+      if(commit){setExpanded(true);}
+      else{expanded.style.display='';expanded.style.animation='';}
+    },300);
+  };
   document.addEventListener('touchmove',event=>{
     const gesture=activePlayerTouch;
-    if(!gesture||gesture.triggered)return;
+    if(!gesture)return;
     const touch=Array.from(event.changedTouches).find(item=>item.identifier===gesture.id);
     if(!touch)return;
     const dx=touch.clientX-gesture.x,dy=touch.clientY-gesture.y;
     const vertical=Math.abs(dy)>Math.abs(dx)*0.8;
-    const threshold=gesture.surface==='mini'?-24:28;
-    const crossed=gesture.surface==='mini'?dy<threshold:dy>threshold;
-    if(crossed&&vertical){
+    if(gesture.surface==='mini'){
+      if(!gesture.dragging){
+        if(!(vertical&&dy<-8))return;
+        gesture.dragging=true;
+        miniDragStart();
+      }
+      event.preventDefault();
+      const travel=Math.max(0,-dy);
+      gesture.dy=dy;
+      gesture.p=Math.min(1,travel/(window.innerHeight*0.6));
+      miniDragMove(gesture.p);
+      return;
+    }
+    if(gesture.triggered)return;
+    const threshold=28;
+    if(dy>threshold&&vertical){
       event.preventDefault();
       gesture.triggered=true;
-      setExpanded(gesture.surface==='mini');
+      setExpanded(false);
     }
   },{capture:true,passive:false});
-  const clearPlayerTouch=()=>{activePlayerTouch=null;};
-  document.addEventListener('touchend',clearPlayerTouch,{capture:true,passive:true});
-  document.addEventListener('touchcancel',clearPlayerTouch,{capture:true,passive:true});
+  const endPlayerTouch=cancelled=>{
+    const gesture=activePlayerTouch;
+    activePlayerTouch=null;
+    if(!gesture||!gesture.dragging)return;
+    const elapsed=Math.max(1,performance.now()-gesture.t);
+    const flick=!cancelled&&-gesture.dy>40&&-gesture.dy/elapsed>0.5;
+    miniDragEnd(cancelled?0:gesture.p,flick);
+  };
+  document.addEventListener('touchend',()=>endPlayerTouch(false),{capture:true,passive:true});
+  document.addEventListener('touchcancel',()=>endPlayerTouch(true),{capture:true,passive:true});
   const saved=localStorage.getItem('rivune-theme');if(saved==='light')document.documentElement.dataset.theme='light';
   const themeSwitch=$('theme');
   function syncThemeSwitch(){const light=document.documentElement.dataset.theme==='light';themeSwitch.setAttribute('aria-checked',light?'false':'true');}
