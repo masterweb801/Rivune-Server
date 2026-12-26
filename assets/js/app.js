@@ -1705,7 +1705,10 @@ const add=document.createElement('span');
   }
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('queue-sheet').hidden)setQueueSheet(false);});
   function setExpanded(open){
-    const panel=$('expanded-player');panel.classList.toggle('open',open);
+    const panel=$('expanded-player');
+    // The sheet grows out of the mini player: remember where that bar is on screen
+    if(open)panel.style.setProperty('--mt',$('mini-player').getBoundingClientRect().top+'px');
+    panel.classList.toggle('open',open);
     panel.setAttribute('aria-hidden',open?'false':'true');
     document.body.classList.toggle('player-expanded',open);
     if(open&&isSearchOpen())setSearchOpen(false);
@@ -2181,29 +2184,36 @@ const add=document.createElement('span');
     activePlayerTouch={surface:miniTarget?'mini':'expanded',id:touch.identifier,x:touch.clientX,y:touch.clientY,t:performance.now(),triggered:false,dragging:false,dy:0,p:0};
   },{capture:true,passive:true});
   // The mini player is dragged up: the expanded player follows the finger from the bottom.
+  let miniDragTop=0;
+  const sheetClip=(top,radius)=>`inset(${top}px 0px 0px 0px round ${radius}px)`;
   const miniDragStart=()=>{
+    miniDragTop=mini.getBoundingClientRect().top;
     expanded.style.display='flex';
-    expanded.style.animation='none'; // no rise animation: the sheet is already on screen
+    expanded.style.animation='none'; // the sheet is already on screen, so skip the open animation
     expanded.style.transition='none';
-    expanded.style.transform='translate3d(0,100%,0)';
+    expanded.style.clipPath=sheetClip(miniDragTop,20);
   };
   const miniDragMove=p=>{
-    expanded.style.transform=`translate3d(0,${(1-p)*100}%,0)`;
+    expanded.style.clipPath=sheetClip((1-p)*miniDragTop,20*(1-p));
     mini.style.opacity=String(1-p*0.7);
   };
   const miniDragEnd=(p,flick)=>{
     const commit=p>=0.45||flick;
-    expanded.style.transition='transform .3s cubic-bezier(.2,.8,.2,1)';
-    expanded.style.transform=`translate3d(0,${commit?0:100}%,0)`;
+    expanded.style.transition='clip-path .3s cubic-bezier(.2,.8,.2,1)';
+    expanded.style.clipPath=commit?sheetClip(0,0):sheetClip(miniDragTop,20);
     mini.style.transition='opacity .3s ease';
     mini.style.opacity='1';
     setTimeout(()=>{
       expanded.style.transition='';
-      expanded.style.transform='';
+      expanded.style.clipPath='';
       mini.style.transition='';
       mini.style.opacity='';
-      if(commit){setExpanded(true);}
-      else{expanded.style.display='';expanded.style.animation='';}
+      // Clear the inline display in both cases: a leftover 'flex' keeps the sheet on screen after minimizing
+      expanded.style.display='';
+      if(commit){
+        expanded.style.animation='none'; // opened by the drag already: no replay of the grow animation
+        setExpanded(true);
+      }else expanded.style.animation='';
     },300);
   };
   document.addEventListener('touchmove',event=>{

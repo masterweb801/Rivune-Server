@@ -304,8 +304,9 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
   background:var(--bg);color:var(--text);touch-action:none;
   padding:var(--safe-top) 0 var(--safe-bottom);
 }
-.np.open{display:flex;animation:np-rise .34s cubic-bezier(.2,.8,.2,1) both}
-@keyframes np-rise{from{transform:translateY(7%);opacity:0}to{transform:none;opacity:1}}
+.np.open{display:flex;animation:np-grow .42s cubic-bezier(.2,.8,.2,1) both}
+/* grows out of the mini player's bar (its top edge is --mt) */
+@keyframes np-grow{from{clip-path:inset(var(--mt,90%) 0px 0px 0px round 20px);opacity:.6}to{clip-path:inset(0px 0px 0px 0px round 0px);opacity:1}}
 .np-backdrop{
   position:absolute;inset:-12%;z-index:0;pointer-events:none;
   background:
