@@ -407,12 +407,23 @@
     if(!toast){
       toast=document.createElement('div');
       toast.id='shell-toast';toast.className='shell-toast';toast.setAttribute('role','status');
+      // popover: the browser's top layer, so the toast stays above open dialogs (playlist popup)
+      if('popover' in HTMLElement.prototype)toast.setAttribute('popover','manual');
       document.body.appendChild(toast);
     }
     toast.textContent=message;
+    if(toast.hasAttribute('popover')){
+      // showing again moves it to the top of the top layer
+      try{if(toast.matches(':popover-open'))toast.hidePopover();toast.showPopover();}catch(__){}
+    }
     requestAnimationFrame(()=>toast.classList.add('show'));
     clearTimeout(shellToastTimer);
-    shellToastTimer=setTimeout(()=>toast.classList.remove('show'),2600);
+    shellToastTimer=setTimeout(()=>{
+      toast.classList.remove('show');
+      setTimeout(()=>{
+        if(!toast.classList.contains('show')&&toast.hasAttribute('popover')){try{if(toast.matches(':popover-open'))toast.hidePopover();}catch(__){}}
+      },260);
+    },2600);
   }
 
   // Account. Firebase is wired in later by assigning RivuneAuth.signIn(provider) /
