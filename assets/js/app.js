@@ -134,7 +134,7 @@
   }
 
   function swipeStart(event){
-    if(!auth.user||event.touches.length!==1)return;
+    if(!auth.user||event.touches.length!==1||!window.matchMedia('(max-width: 760px)').matches)return;
     const index=swipePages.findIndex(page=>page.view===currentView);
     if(index<0||swipeIgnored(event.target))return;
     const touch=event.touches[0];
