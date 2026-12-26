@@ -97,6 +97,7 @@
   document.addEventListener('rivune:show-upload',()=>showView('upload'));
   // Home keeps its scroll position while another page is open; other pages open at the top.
   let homeScrollY=0;
+  let homeViewportTop=0; // where Home's top edge sat on screen when it was left
   // Move the window without the site's smooth scrolling, so the change is not animated.
   function jumpTo(y){
     const root=document.documentElement,smooth=root.style.scrollBehavior;
@@ -108,7 +109,10 @@
     if(!['settings','library','upload','pair'].includes(view))view='home';
     if((view==='library'||view==='upload')&&!auth.user)view='home'; // playlists and uploads are for signed-in users only
     if(view!==currentView&&!restoringNavigation)navigationStack.push(navigationSnapshot());
-    if(currentView==='home'&&view!=='home')homeScrollY=window.pageYOffset||document.documentElement.scrollTop||0;
+    if(currentView==='home'&&view!=='home'){
+      homeScrollY=window.pageYOffset||document.documentElement.scrollTop||0;
+      homeViewportTop=document.getElementById('home-view').getBoundingClientRect().top;
+    }
     if(view!=='home'&&isSearchOpen())setSearchOpen(false);
     currentView=view;
     document.body.dataset.view=view;
@@ -155,11 +159,20 @@
     return false;
   }
 
+  function resetSwipePeek(el){
+    el.classList.remove('is-peek','is-settling');
+    el.style.transform='';el.style.top='';el.style.bottom='';el.style.height='';
+  }
   function setSwipePeek(el){
     if(swipe.peekEl===el)return;
-    if(swipe.peekEl){swipe.peekEl.classList.remove('is-peek');swipe.peekEl.style.transform='';}
+    if(swipe.peekEl)resetSwipePeek(swipe.peekEl);
     swipe.peekEl=el;
-    if(el)el.classList.add('is-peek');
+    if(el){
+      // Home is shown where it was left (scrolled), not from the top of the screen
+      el.classList.add('is-peek');
+      el.style.top=(el.id==='home-view'?homeViewportTop:0)+'px';
+      el.style.bottom='auto';el.style.height='auto';
+    }
   }
 
   function swipeStart(event){
@@ -216,7 +229,7 @@
     const finish=()=>{
       cur.classList.remove('is-settling');
       cur.style.transform='';
-      if(peek){peek.classList.remove('is-settling','is-peek');peek.style.transform='';}
+      if(peek)resetSwipePeek(peek);
       swipe.peekEl=null;
       swipe.curEl=null;
       if(commit)showView(target);
