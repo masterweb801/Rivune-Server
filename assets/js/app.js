@@ -10,6 +10,24 @@
   const uploadView=document.getElementById('upload-view');
   const pairView=document.getElementById('pair-view');
   const navViewButtons=[...document.querySelectorAll('[data-view]')];
+  // The active tab's highlight is one pill that slides between tabs, so it never disappears.
+  let navPill=null;
+  function placeNavPill(instant){
+    const bar=document.getElementById('bottom-nav');
+    if(!bar||!navViewButtons.length)return;
+    const created=!navPill;
+    if(created){
+      navPill=document.createElement('span');
+      navPill.className='nav-pill no-anim';
+      navPill.setAttribute('aria-hidden','true');
+      bar.prepend(navPill);
+    }
+    const active=navViewButtons.find(b=>b.classList.contains('is-active'))||navViewButtons[0];
+    navPill.style.width=active.offsetWidth+'px';
+    navPill.style.transform='translate3d('+active.offsetLeft+'px,0,0)';
+    if(instant||created){navPill.offsetWidth;navPill.classList.remove('no-anim');}
+  }
+  window.addEventListener('resize',()=>placeNavPill(true));
   const settingsView=document.getElementById('settings-view');
   const libraryView=document.getElementById('library-view');
   let currentView='home';
@@ -109,6 +127,7 @@
       button.classList.toggle('is-active',active);
       if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
     });
+    placeNavPill(false);
     jumpTo(view==='home'?homeScrollY:0);
   }
   // Signed-in users can drag between the main pages, like Instagram: the next page follows the finger.

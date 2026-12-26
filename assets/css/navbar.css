@@ -64,21 +64,28 @@ html[data-theme=light] .app-top .top-avatar .avatar{background:rgba(255,255,255,
   border-radius:24px;
   color:color-mix(in srgb,var(--text) 58%,transparent)!important;
   font-size:10px!important;font-weight:600!important;letter-spacing:.06em!important;
-  transition:background .3s ease .08s,box-shadow .3s ease .08s,color .25s ease .08s;
+  transition:color .25s ease;
 }
 .bottom-nav .nav-item .ui-icon{width:19px;height:19px}
-/* Active tab: a lit glass lozenge */
-.bottom-nav .nav-item.is-active,
-html:not([data-theme=light]) .bottom-nav .nav-item.is-active{
-  color:var(--text)!important;
+/* One glass pill slides behind the active tab; it never leaves and comes back */
+.bottom-nav .nav-pill{
+  position:absolute;top:4px;bottom:4px;left:0;width:0;z-index:0;
+  border-radius:24px;pointer-events:none;will-change:transform,width;
   background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.07));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 0 0 1px rgba(255,255,255,.10),0 2px 8px -2px rgba(0,0,0,.25);
+  transition:transform .55s cubic-bezier(.45,0,.2,1),width .55s cubic-bezier(.45,0,.2,1);
 }
-html[data-theme=light] .bottom-nav .nav-item.is-active{
+.bottom-nav .nav-pill.no-anim{transition:none}
+html[data-theme=light] .bottom-nav .nav-pill{
   background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.55));
   box-shadow:inset 0 1px 0 #fff,0 2px 10px -3px rgba(60,40,110,.25);
 }
+.bottom-nav .nav-item{position:relative;z-index:1}
+.bottom-nav .nav-item.is-active,
+html:not([data-theme=light]) .bottom-nav .nav-item.is-active{color:var(--text)!important}
+html[data-theme=light] .bottom-nav .nav-item.is-active{color:var(--text)!important}
 .bottom-nav .nav-item.is-active::before{display:none}
+@media (prefers-reduced-motion:reduce){.bottom-nav .nav-pill{transition:none}}
 .bottom-nav .nav-item:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-3px}
 
 /* Keep the search bar the size it was before the capsule nav */
