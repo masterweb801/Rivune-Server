@@ -298,14 +298,41 @@
   document.addEventListener('scroll',syncTopBar,{passive:true});
   syncTopBar();
   search.addEventListener('keydown',event=>{if(event.key==='Escape')setSearchOpen(false);});
+  // A nav tap slides to the new page the same way a swipe does (phones only).
+  let navSliding=false;
+  function slideToView(target,after){
+    const from=swipePages.findIndex(page=>page.view===currentView);
+    const to=swipePages.findIndex(page=>page.view===target);
+    const width=window.innerWidth;
+    if(from<0||to<0||from===to||navSliding||swipe.active||!window.matchMedia('(max-width: 760px)').matches){
+      showView(target);if(after)after();return;
+    }
+    navSliding=true;
+    const dir=to>from?1:-1;
+    const cur=swipePages[from].el();
+    swipe.peekEl=null;
+    setSwipePeek(swipePages[to].el());
+    const peek=swipe.peekEl;
+    peek.style.transform=`translate3d(${dir*width}px,0,0)`;
+    peek.offsetWidth; // apply the start position before animating
+    cur.classList.add('is-settling');peek.classList.add('is-settling');
+    cur.style.transform=`translate3d(${-dir*width}px,0,0)`;
+    peek.style.transform='translate3d(0,0,0)';
+    setTimeout(()=>{
+      cur.classList.remove('is-settling');cur.style.transform='';
+      resetSwipePeek(peek);swipe.peekEl=null;
+      navSliding=false;
+      showView(target);
+      if(after)after();
+    },SWIPE_SETTLE_MS);
+  }
   navViewButtons.forEach(button=>button.addEventListener('click',()=>{
     if(isSearchOpen())setSearchOpen(false);
     const target=button.dataset.view;
     if(target==='home'&&currentView==='home'){window.scrollTo({top:0,behavior:'smooth'});return;}
     if(target==='library'&&!auth.requireLogin('Log in to use your playlists and favourites.'))return;
     if(target==='upload'&&!auth.requireLogin('Log in to upload your own music.'))return;
-    showView(target);
-    if(target==='library')selectLibraryTab('playlists',false);
+    slideToView(target,()=>{if(target==='library')selectLibraryTab('playlists',false);});
   }));
     // Library tabs: favourites | playlists.
   function selectLibraryTab(name,recordHistory=true){
