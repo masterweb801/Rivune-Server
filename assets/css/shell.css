@@ -289,12 +289,14 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
 
 /* ── Short notices (sign-in placeholder, etc.) ─────────────────────────── */
 .shell-toast{
-  position:fixed;left:50%;bottom:calc(var(--dock-h) + 14px);z-index:28;transform:translate(-50%,8px);
+  position:fixed;left:50%;bottom:calc(var(--dock-h) + 14px);z-index:2147483647;transform:translate(-50%,8px);
   max-width:calc(100% - 32px);padding:10px 18px;border-radius:999px;background:var(--surface);color:var(--text);
   border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.28);font-size:13px;text-align:center;
   opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;
 }
 .shell-toast.show{opacity:1;transform:translate(-50%,0)}
+/* As a popover the toast uses the browser's default popover box: reset it to the bottom-centre position */
+.shell-toast[popover]{top:auto;right:auto;margin:0;width:max-content;height:auto;padding:10px 18px;border:1px solid var(--line);overflow:visible}
 
 /* ── Now playing (expanded player) ────────────────────────────────────────
    Ambient screen: the artwork is blown up and blurred behind itself, the sleeve
@@ -407,7 +409,7 @@ html[data-theme=light] .np-backdrop{opacity:.5;filter:blur(46px) saturate(1.25)}
 }
 
 /* The full-screen player sits above the whole shell. */
-body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expanded .bottom-search,body.player-expanded .shell-toast{display:none}
+body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expanded .bottom-search{display:none}
 
 @media (prefers-reduced-motion:reduce){
   .bottom-search.is-opening{animation:none}
@@ -580,7 +582,12 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
   to{clip-path:circle(var(--r,150vmax) at var(--ox,50%) var(--oy,0px))}
 }
 #settings-view.is-opening{animation:settings-draw 1.3s cubic-bezier(.3,.7,.2,1) both}
-@media (prefers-reduced-motion:reduce){#settings-view.is-opening{animation:none}}
+@keyframes settings-undraw{
+  from{clip-path:circle(var(--r,150vmax) at var(--ox,50%) var(--oy,0px))}
+  to{clip-path:circle(0px at var(--ox,50%) var(--oy,0px))}
+}
+#settings-view.is-closing{animation:settings-undraw 1.3s cubic-bezier(.3,.7,.2,1) both}
+@media (prefers-reduced-motion:reduce){#settings-view.is-opening,#settings-view.is-closing{animation:none}}
 
 /* Phone search: the field grows out from the search button */
 @media (max-width: 760px){
