@@ -1755,6 +1755,29 @@ const add=document.createElement('span');
     if(!open){setQueueSheet(false);setSleepSheet(false);panel.style.animation='';}
     resetPlayerScroll();
   }
+  // Closing: the sheet shrinks back into the mini bar (the reverse of opening).
+  // fromPx is where a drag left the sheet's top edge; null starts from the full screen.
+  let minimizing=false;
+  function minimizePlayer(fromPx){
+    const panel=$('expanded-player');
+    if(minimizing||!panel.classList.contains('open'))return;
+    minimizing=true;
+    const clip=(top,radius)=>`inset(${top}px 0px 0px 0px round ${radius}px)`;
+    const mt=$('mini-player').getBoundingClientRect().top;
+    const from=fromPx||0;
+    panel.style.animation='none';
+    panel.style.transition='none';
+    panel.style.clipPath=clip(from,from?20:0);
+    panel.offsetWidth; // apply the start position before animating
+    panel.style.transition='clip-path .42s cubic-bezier(.3,.7,.2,1)';
+    panel.style.clipPath=clip(mt,20);
+    setTimeout(()=>{
+      panel.style.transition='';
+      panel.style.clipPath='';
+      minimizing=false;
+      setExpanded(false);
+    },440);
+  }
   // The mode and the screen change at once. Restoring the full library (leaving shuffle for
   // Loop All) loads in the background and then refreshes the queue, instead of making the tap wait.
   function applyPlaybackMode(nextMode,playlistScoped){
@@ -1999,7 +2022,7 @@ const add=document.createElement('span');
       if(dialogs.length){dialogs[dialogs.length-1].close();return true;}
       if(!$('queue-sheet').hidden){setQueueSheet(false);return true;}
       if(!$('sleep-sheet').hidden){setSleepSheet(false);return true;}
-      if(document.body.classList.contains('player-expanded')){setExpanded(false);return true;}
+      if(document.body.classList.contains('player-expanded')){minimizePlayer(null);return true;}
       if(isSearchOpen()){setSearchOpen(false);return true;}
       // Playlist detail is nested inside the Playlists tab, not a separate URL.
       if(window.RivunePlaylists&&typeof window.RivunePlaylists.handleBack==='function'
@@ -2170,7 +2193,7 @@ const add=document.createElement('span');
     }
     next();
   });
-  $('collapse-player').addEventListener('click',()=>setExpanded(false));
+  $('collapse-player').addEventListener('click',()=>minimizePlayer(null));
   $('mini-now').addEventListener('click',()=>setExpanded(true));
   $('expanded-share').addEventListener('click',shareCurrentTrack);
   openSharedSongFromLink();
@@ -2220,6 +2243,10 @@ const add=document.createElement('span');
     const expandedTarget=target.closest('#expanded-player');
     if(!miniTarget&&!expandedTarget){activePlayerTouch=null;return;}
     if(expandedTarget&&!expandedTarget.classList.contains('open')){activePlayerTouch=null;return;}
+    // a list that is scrolled down keeps its own scrolling
+    for(let el=target;expandedTarget&&el&&el!==expandedTarget;el=el.parentElement){
+      if(el.scrollTop>0){activePlayerTouch=null;return;}
+    }
     const touch=event.touches[0];
     activePlayerTouch={surface:miniTarget?'mini':'expanded',id:touch.identifier,x:touch.clientX,y:touch.clientY,t:performance.now(),triggered:false,dragging:false,dy:0,p:0};
   },{capture:true,passive:true});
@@ -2276,21 +2303,35 @@ const add=document.createElement('span');
       miniDragMove(gesture.p);
       return;
     }
-    if(gesture.triggered)return;
-    const threshold=28;
-    if(dy>threshold&&vertical){
-      event.preventDefault();
-      gesture.triggered=true;
-      setExpanded(false);
+    if(!gesture.dragging){
+      if(!(vertical&&dy>8))return;
+      gesture.dragging=true;
+      gesture.mt=$('mini-player').getBoundingClientRect().top;
+      expanded.style.animation='none';
+      expanded.style.transition='none';
     }
+    event.preventDefault();
+    gesture.dy=dy;
+    gesture.down=Math.min(Math.max(0,dy),gesture.mt);
+    gesture.p=gesture.mt>0?gesture.down/gesture.mt:1;
+    expanded.style.clipPath=`inset(${gesture.down}px 0px 0px 0px round ${20*gesture.p}px)`;
   },{capture:true,passive:false});
   const endPlayerTouch=cancelled=>{
     const gesture=activePlayerTouch;
     activePlayerTouch=null;
     if(!gesture||!gesture.dragging)return;
     const elapsed=Math.max(1,performance.now()-gesture.t);
-    const flick=!cancelled&&-gesture.dy>40&&-gesture.dy/elapsed>0.5;
-    miniDragEnd(cancelled?0:gesture.p,flick);
+    const flick=!cancelled&&Math.abs(gesture.dy)>40&&Math.abs(gesture.dy)/elapsed>0.5;
+    if(gesture.surface==='mini'){
+      miniDragEnd(cancelled?0:gesture.p,flick&&gesture.dy<0);
+      return;
+    }
+    // expanded: dragged far enough (or flicked down) to shrink into the mini bar, else snap back open
+    const down=!cancelled&&(gesture.p>=0.35||(flick&&gesture.dy>0));
+    if(down){minimizePlayer(gesture.down);return;}
+    expanded.style.transition='clip-path .3s cubic-bezier(.2,.8,.2,1)';
+    expanded.style.clipPath='inset(0px 0px 0px 0px round 0px)';
+    setTimeout(()=>{expanded.style.transition='';expanded.style.clipPath='';},300);
   };
   document.addEventListener('touchend',()=>endPlayerTouch(false),{capture:true,passive:true});
   document.addEventListener('touchcancel',()=>endPlayerTouch(true),{capture:true,passive:true});
