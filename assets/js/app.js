@@ -1744,17 +1744,58 @@ const add=document.createElement('span');
     sync();updateTimeline();
   }
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('queue-sheet').hidden)setQueueSheet(false);});
+  // One morphing element: the mini bar and the full player are the same node.
+  // --p is the progress from the bar (0) to full screen (1); every open, close and drag sets it.
+  let playerTarget=0; // where the player is heading: 0 = bar, 1 = full screen
+  let morphFrame=0;
+  const setMorph=p=>expanded.style.setProperty('--p',String(Math.min(1,Math.max(0,p))));
+  const morphNow=()=>parseFloat(expanded.style.getPropertyValue('--p'))||0;
+  // The bar's rectangle is where the morph starts and ends
+  const measureMorph=()=>{
+    const r=$('player-placeholder').getBoundingClientRect();
+    expanded.style.setProperty('--m-t',r.top+'px');
+    expanded.style.setProperty('--m-l',r.left+'px');
+    expanded.style.setProperty('--m-w',r.width+'px');
+    expanded.style.setProperty('--m-h',r.height+'px');
+  };
+  const tweenMorph=(to,ms,done)=>{
+    cancelAnimationFrame(morphFrame);
+    const from=morphNow();
+    const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:ms;
+    const start=performance.now();
+    const step=now=>{
+      const k=duration?Math.min(1,(now-start)/duration):1;
+      setMorph(from+(to-from)*(1-Math.pow(1-k,3)));
+      if(k<1)morphFrame=requestAnimationFrame(step);
+      else{morphFrame=0;if(done)done();}
+    };
+    morphFrame=requestAnimationFrame(step);
+  };
+  const openedState=on=>{
+    expanded.classList.toggle('open',on);
+    document.body.classList.toggle('player-expanded',on);
+    expanded.setAttribute('aria-hidden',on?'false':'true');
+  };
+  const finishClose=()=>{
+    if(playerTarget!==0)return; // reopened while closing
+    openedState(false);setQueueSheet(false);setSleepSheet(false);resetPlayerScroll();
+  };
   function setExpanded(open){
-    const panel=$('expanded-player');
-    // The sheet grows out of the mini player: remember where that bar is on screen
-    if(open)panel.style.setProperty('--mt',$('mini-player').getBoundingClientRect().top+'px');
-    panel.classList.toggle('open',open);
-    panel.setAttribute('aria-hidden',open?'false':'true');
-    document.body.classList.toggle('player-expanded',open);
-    if(open&&isSearchOpen())setSearchOpen(false);
-    if(!open){setQueueSheet(false);setSleepSheet(false);panel.style.animation='';}
-    resetPlayerScroll();
+    if(open){
+      if(playerTarget===1)return;
+      playerTarget=1;
+      measureMorph();
+      openedState(true);
+      if(isSearchOpen())setSearchOpen(false);
+      tweenMorph(1,420);
+    }else{
+      if(playerTarget===0)return;
+      playerTarget=0;
+      tweenMorph(0,380,finishClose);
+    }
   }
+  const minimizePlayer=()=>setExpanded(false);
+  window.addEventListener('resize',()=>{if(playerTarget===0)measureMorph();});
   // The mode and the screen change at once. Restoring the full library (leaving shuffle for
   // Loop All) loads in the background and then refreshes the queue, instead of making the tap wait.
   function applyPlaybackMode(nextMode,playlistScoped){
@@ -1999,7 +2040,7 @@ const add=document.createElement('span');
       if(dialogs.length){dialogs[dialogs.length-1].close();return true;}
       if(!$('queue-sheet').hidden){setQueueSheet(false);return true;}
       if(!$('sleep-sheet').hidden){setSleepSheet(false);return true;}
-      if(document.body.classList.contains('player-expanded')){setExpanded(false);return true;}
+      if(document.body.classList.contains('player-expanded')){minimizePlayer(null);return true;}
       if(isSearchOpen()){setSearchOpen(false);return true;}
       // Playlist detail is nested inside the Playlists tab, not a separate URL.
       if(window.RivunePlaylists&&typeof window.RivunePlaylists.handleBack==='function'
@@ -2170,7 +2211,7 @@ const add=document.createElement('span');
     }
     next();
   });
-  $('collapse-player').addEventListener('click',()=>setExpanded(false));
+  $('collapse-player').addEventListener('click',()=>minimizePlayer(null));
   $('mini-now').addEventListener('click',()=>setExpanded(true));
   $('expanded-share').addEventListener('click',shareCurrentTrack);
   openSharedSongFromLink();
@@ -2195,6 +2236,8 @@ const add=document.createElement('span');
   mini.addEventListener('click',e=>{if(!e.target.closest('button,input,label'))setExpanded(true);});
 
   const expanded=$('expanded-player');
+  measureMorph();
+  setMorph(0);
   let expandedGesture=null;
   expanded.addEventListener('pointerdown',e=>{
     if(e.pointerType==='touch'||!e.isPrimary||e.button!==0||e.target.closest('button,input,a,select,textarea'))return;
@@ -2218,43 +2261,30 @@ const add=document.createElement('span');
     if(target.closest('button,input,a,select,textarea,label')){activePlayerTouch=null;return;}
     const miniTarget=target.closest('#mini-player');
     const expandedTarget=target.closest('#expanded-player');
-    if(!miniTarget&&!expandedTarget){activePlayerTouch=null;return;}
-    if(expandedTarget&&!expandedTarget.classList.contains('open')){activePlayerTouch=null;return;}
+    const isOpen=expanded.classList.contains('open');
+    const surface=isOpen?(expandedTarget?'expanded':null):(miniTarget?'mini':null);
+    if(!surface){activePlayerTouch=null;return;}
+    // a list that is scrolled down keeps its own scrolling
+    for(let el=target;surface==='expanded'&&el&&el!==expandedTarget;el=el.parentElement){
+      if(el.scrollTop>0){activePlayerTouch=null;return;}
+    }
     const touch=event.touches[0];
-    activePlayerTouch={surface:miniTarget?'mini':'expanded',id:touch.identifier,x:touch.clientX,y:touch.clientY,t:performance.now(),triggered:false,dragging:false,dy:0,p:0};
+    activePlayerTouch={surface,id:touch.identifier,x:touch.clientX,y:touch.clientY,t:performance.now(),triggered:false,dragging:false,dy:0,p:0};
   },{capture:true,passive:true});
-  // The mini player is dragged up: the expanded player follows the finger from the bottom.
-  let miniDragTop=0;
-  const sheetClip=(top,radius)=>`inset(${top}px 0px 0px 0px round ${radius}px)`;
+  // The mini bar is dragged up: --p follows the finger from the bar to full screen.
   const miniDragStart=()=>{
-    miniDragTop=mini.getBoundingClientRect().top;
-    expanded.style.display='flex';
-    expanded.style.animation='none'; // the sheet is already on screen, so skip the open animation
-    expanded.style.transition='none';
-    expanded.style.clipPath=sheetClip(miniDragTop,20);
+    playerTarget=1; // provisional: a release short of the threshold sets it back to 0
+    cancelAnimationFrame(morphFrame);
+    measureMorph();
+    openedState(true);
+    setMorph(0);
   };
-  const miniDragMove=p=>{
-    expanded.style.clipPath=sheetClip((1-p)*miniDragTop,20*(1-p));
-    mini.style.opacity=String(1-p*0.7);
-  };
+  const miniDragMove=p=>setMorph(p);
   const miniDragEnd=(p,flick)=>{
     const commit=p>=0.45||flick;
-    expanded.style.transition='clip-path .3s cubic-bezier(.2,.8,.2,1)';
-    expanded.style.clipPath=commit?sheetClip(0,0):sheetClip(miniDragTop,20);
-    mini.style.transition='opacity .3s ease';
-    mini.style.opacity='1';
-    setTimeout(()=>{
-      expanded.style.transition='';
-      expanded.style.clipPath='';
-      mini.style.transition='';
-      mini.style.opacity='';
-      // Clear the inline display in both cases: a leftover 'flex' keeps the sheet on screen after minimizing
-      expanded.style.display='';
-      if(commit){
-        expanded.style.animation='none'; // opened by the drag already: no replay of the grow animation
-        setExpanded(true);
-      }else expanded.style.animation='';
-    },300);
+    playerTarget=commit?1:0;
+    if(commit)tweenMorph(1,300);
+    else tweenMorph(0,300,finishClose);
   };
   document.addEventListener('touchmove',event=>{
     const gesture=activePlayerTouch;
@@ -2270,27 +2300,36 @@ const add=document.createElement('span');
         miniDragStart();
       }
       event.preventDefault();
-      const travel=Math.max(0,-dy);
       gesture.dy=dy;
-      gesture.p=Math.min(1,travel/(window.innerHeight*0.6));
+      gesture.p=Math.min(1,Math.max(0,-dy)/(window.innerHeight*0.6));
       miniDragMove(gesture.p);
       return;
     }
-    if(gesture.triggered)return;
-    const threshold=28;
-    if(dy>threshold&&vertical){
-      event.preventDefault();
-      gesture.triggered=true;
-      setExpanded(false);
+    // the open sheet dragged down: --p follows the finger back toward the bar
+    if(!gesture.dragging){
+      if(!(vertical&&dy>8))return;
+      gesture.dragging=true;
+      cancelAnimationFrame(morphFrame);
     }
+    event.preventDefault();
+    gesture.dy=dy;
+    gesture.p=1-Math.min(1,Math.max(0,dy)/(window.innerHeight*0.6));
+    setMorph(gesture.p);
   },{capture:true,passive:false});
   const endPlayerTouch=cancelled=>{
     const gesture=activePlayerTouch;
     activePlayerTouch=null;
     if(!gesture||!gesture.dragging)return;
     const elapsed=Math.max(1,performance.now()-gesture.t);
-    const flick=!cancelled&&-gesture.dy>40&&-gesture.dy/elapsed>0.5;
-    miniDragEnd(cancelled?0:gesture.p,flick);
+    const flick=!cancelled&&Math.abs(gesture.dy)>40&&Math.abs(gesture.dy)/elapsed>0.5;
+    if(gesture.surface==='mini'){
+      miniDragEnd(cancelled?0:gesture.p,flick&&gesture.dy<0);
+      return;
+    }
+    // sheet: past the middle (or flicked down) closes into the bar, otherwise it returns to full screen
+    const down=!cancelled&&(gesture.p<=0.65||(flick&&gesture.dy>0));
+    if(down){playerTarget=0;tweenMorph(0,300,finishClose);}
+    else{playerTarget=1;tweenMorph(1,250);}
   };
   document.addEventListener('touchend',()=>endPlayerTouch(false),{capture:true,passive:true});
   document.addEventListener('touchcancel',()=>endPlayerTouch(true),{capture:true,passive:true});
