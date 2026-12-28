@@ -301,14 +301,28 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
 /* ── Now playing (expanded player) ────────────────────────────────────────
    Ambient screen: the artwork is blown up and blurred behind itself, the sleeve
    floats on top and breathes when the music starts and stops. ─────────────── */
+/* One morphing element: the mini bar and the full player are the same node.
+   --p runs 0 (the bar, at --m-*) to 1 (full screen); app.js drives it. */
 .np{
-  position:fixed;inset:0;z-index:30;display:none;flex-direction:column;overflow:hidden;
-  background:var(--bg);color:var(--text);touch-action:none;
-  padding:var(--safe-top) 0 var(--safe-bottom);
+  --p:0;
+  position:fixed;z-index:30;display:flex;flex-direction:column;overflow:hidden;
+  top:calc(var(--m-t,0px) * (1 - var(--p)));
+  left:calc(var(--m-l,0px) * (1 - var(--p)));
+  width:calc(var(--m-w,100%) + (100% - var(--m-w,100%)) * var(--p));
+  height:calc(var(--m-h,64px) + (100% - var(--m-h,64px)) * var(--p));
+  border-radius:calc(30px * (1 - var(--p)));
+  padding:calc(var(--safe-top) * var(--p)) 0 calc(var(--safe-bottom) * var(--p));
+  color:var(--text);touch-action:none;pointer-events:none;
 }
-.np.open{display:flex;animation:np-grow .42s cubic-bezier(.2,.8,.2,1) both}
-/* grows out of the mini player's bar (its top edge is --mt) */
-@keyframes np-grow{from{clip-path:inset(var(--mt,90%) 0px 0px 0px round 20px);opacity:.6}to{clip-path:inset(0px 0px 0px 0px round 0px);opacity:1}}
+.np.open{pointer-events:auto}
+.np #mini-player{
+  position:absolute;inset:0;z-index:1;width:auto!important;height:auto!important;min-height:0!important;margin:0!important;
+  border-radius:inherit;opacity:max(0,1 - var(--p) * 2);
+}
+.np.open #mini-player{pointer-events:none}
+.np:not(.open) .np-top,.np:not(.open) .np-body{visibility:hidden}
+.np-top,.np-body{opacity:max(0,(var(--p) - .5) * 2)}
+.player-placeholder{visibility:hidden;pointer-events:none}
 .np-backdrop{
   position:absolute;inset:-12%;z-index:0;pointer-events:none;
   background:
@@ -318,9 +332,12 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
 }
 .np::before{
   content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  opacity:var(--p);
   background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 25%,transparent) 0%,color-mix(in srgb,var(--bg) 62%,transparent) 48%,var(--bg) 96%);
 }
 html[data-theme=light] .np-backdrop{opacity:.5;filter:blur(46px) saturate(1.25)}
+.np .np-backdrop{opacity:calc(.62 * var(--p))}
+html[data-theme=light] .np .np-backdrop{opacity:calc(.5 * var(--p))}
 .np-top,.np-body{position:relative;z-index:1}
 .np-top{
   flex:none;width:min(520px,100%);margin:0 auto;padding:10px 14px 0;
@@ -415,7 +432,6 @@ body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expan
   .bottom-search.is-opening{animation:none}
   body.is-playing .app-eq i{animation:none;height:10px}
   .nav-item,.nav-item .ui-icon,.avatar,.switch,.switch-knob,.shell-toast,.np-art{transition:none}
-  .np.open{animation:none}
 }
 
 /* ── Uploads ──────────────────────────────────────────────────────────── */

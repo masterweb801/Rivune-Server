@@ -198,13 +198,13 @@ html[data-theme=light] .sort-control select{
     linear-gradient(150deg,rgba(255,255,255,.78),rgba(255,255,255,.42) 70%)!important;
 }
 
-/* Full-screen player sits on the same colour field as the app */
-.np{background:
+/* Full-screen player sits on the same colour field as the app (faded in by --p) */
+.np::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:var(--p);background:
     radial-gradient(60% 45% at 10% 8%,rgba(99,102,241,.30),transparent 70%),
     radial-gradient(55% 40% at 95% 30%,rgba(168,85,247,.26),transparent 70%),
     radial-gradient(70% 50% at 20% 100%,rgba(14,165,233,.20),transparent 70%),
     linear-gradient(180deg,#0e0d1a,#12101f 50%,#0b0b16)!important}
-html[data-theme=light] .np{background:
+html[data-theme=light] .np::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:var(--p);background:
     radial-gradient(65% 45% at 6% 4%,rgba(99,102,241,.38),transparent 72%),
     radial-gradient(55% 42% at 98% 26%,rgba(192,132,252,.40),transparent 72%),
     radial-gradient(75% 50% at 14% 100%,rgba(56,189,248,.38),transparent 72%),
