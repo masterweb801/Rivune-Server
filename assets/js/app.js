@@ -401,11 +401,13 @@
   document.querySelectorAll('.seg[data-lib]').forEach(tab=>tab.addEventListener('click',()=>selectLibraryTab(tab.dataset.lib)));
 
 
-  // Pair Play, phase 1: invite a listener with a code and link the two accounts.
+  // Pair Play, phase 1: send a proposal with a code, accept or decline one, and link the two accounts.
   const pairPanel=document.getElementById('pair-panel');
-  let pairState=null, pairMessage='', pairLastCode='';
+  let pairState=null, pairMessage='', pairLastCode='', pairPrefill='';
   const pairEl=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!=null)el.textContent=text;return el;};
   const pairClock=ts=>new Date(ts*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  const pairFormatCode=code=>code.slice(0,4)+' '+code.slice(4);
+  const pairToday=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
   async function pairApi(action,body){
     let res;
     try{
@@ -419,6 +421,37 @@
     pairState=await pairApi('status');
     if(pairState&&pairState.ok===false&&pairState.error)pairMessage=pairState.error;
     renderPair();
+  }
+  function pairCopy(text,done){
+    const fail=()=>{pairMessage='Copy is not available here.';renderPair();};
+    if(!navigator.clipboard||!window.isSecureContext)return fail();
+    navigator.clipboard.writeText(text).then(()=>{pairMessage=done;renderPair();},fail);
+  }
+  async function pairShare(code){
+    const link=location.origin+location.pathname+'?pair='+code;
+    if(navigator.share){
+      try{await navigator.share({title:'Rivune',text:'Pair with me on Rivune',url:link});}
+      catch(_){}
+      return;
+    }
+    pairCopy(link,'Link copied.');
+  }
+  // Birth date is asked once, before the first proposal or acceptance. The server enforces the same rule.
+  function pairBirthForm(){
+    const form=pairEl('form','pair-form');
+    form.append(pairEl('p','muted','Pair Play is for listeners aged 18 or older. Enter your birth date once. It cannot be changed here.'));
+    const input=document.createElement('input');
+    input.type='date';input.className='pair-input pair-date';input.required=true;input.max=pairToday();
+    input.setAttribute('aria-label','Birth date');
+    const save=pairEl('button','auth-btn','Save birth date');save.type='submit';
+    form.append(input,save);
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();
+      const result=await pairApi('birth_date',{birth_date:input.value});
+      pairMessage=result.ok?(result.adult===false?'Pair Play is for listeners aged 18 or older.':'Birth date saved.'):(result.error||'Could not save your birth date.');
+      loadPair();
+    });
+    return form;
   }
   function renderPair(){
     pairPanel.replaceChildren();
@@ -446,42 +479,75 @@
         loadPair();
       });
       pairPanel.append(card,unlink);
-    }else if(s.proposal){
-      pairPanel.append(pairEl('p','muted',pairLastCode
-        ? 'Share this code. It expires at '+pairClock(s.proposal.expires_at)+'.'
-        : 'Your code is waiting for a listener. It expires at '+pairClock(s.proposal.expires_at)+'. Codes are shown only when made, so cancel to get a new one.'));
-      if(pairLastCode)pairPanel.append(pairEl('div','pair-code',pairLastCode.slice(0,4)+' '+pairLastCode.slice(4)));
-      const cancel=pairEl('button','auth-btn','Cancel code');
-      cancel.type='button';
-      cancel.addEventListener('click',async()=>{await pairApi('cancel',{});pairLastCode='';pairMessage='';loadPair();});
-      pairPanel.append(cancel);
+    }else if(!s.birthDateSet){
+      pairPanel.append(pairBirthForm());
+    }else if(!s.adult){
+      pairPanel.append(pairEl('p','muted','Pair Play is for listeners aged 18 or older.'));
     }else{
-      const make=pairEl('button','auth-btn','Make a pairing code');
-      make.type='button';
-      make.addEventListener('click',async()=>{
-        const result=await pairApi('create',{});
-        pairMessage=result.ok?'':(result.error||'Could not make a code.');
-        pairLastCode=result.ok?result.code:'';
-        loadPair();
-      });
-      const form=pairEl('form','pair-form');
-      const input=document.createElement('input');
-      input.type='text';input.placeholder='Enter a listener\u2019s code';input.maxLength=11;
-      input.autocomplete='off';input.autocapitalize='characters';input.spellcheck=false;input.className='pair-input';
-      input.setAttribute('aria-label','Pairing code');
-      const pair=pairEl('button','auth-btn','Pair');
-      pair.type='submit';
-      form.append(input,pair);
-      form.addEventListener('submit',async e=>{
-        e.preventDefault();
-        const result=await pairApi('accept',{code:input.value});
-        pairMessage=result.ok?'You are paired.':(result.error||'Could not pair. Please try again.');
-        pairLastCode='';
-        loadPair();
-      });
-      pairPanel.append(make,pairEl('p','muted','or'),form);
+      pairPanel.append(pairEl('p','pair-intro','Propose using Rivune! If everything goes well you might get a chance to listen music together \ud83d\ude0d'));
+      if(s.proposal){
+        if(pairLastCode){
+          pairPanel.append(pairEl('p','muted','Share this code or link. It expires at '+pairClock(s.proposal.expires_at)+'.'));
+          pairPanel.append(pairEl('div','pair-code',pairFormatCode(pairLastCode)));
+          const row=pairEl('div','pair-actions');
+          const copyBtn=pairEl('button','auth-btn','Copy code');copyBtn.type='button';
+          copyBtn.addEventListener('click',()=>pairCopy(pairLastCode,'Code copied.'));
+          const shareBtn=pairEl('button','auth-btn','Share');shareBtn.type='button';
+          shareBtn.addEventListener('click',()=>pairShare(pairLastCode));
+          row.append(copyBtn,shareBtn);
+          pairPanel.append(row);
+        }else{
+          pairPanel.append(pairEl('p','muted','Your proposal is waiting. It expires at '+pairClock(s.proposal.expires_at)+'. Codes are shown only when sent, so cancel to get a new one.'));
+        }
+        const cancel=pairEl('button','auth-btn','Cancel proposal');
+        cancel.type='button';
+        cancel.addEventListener('click',async()=>{await pairApi('cancel',{});pairLastCode='';pairMessage='';loadPair();});
+        pairPanel.append(cancel);
+      }else{
+        const send=pairEl('button','auth-btn','Send a proposal');
+        send.type='button';
+        send.addEventListener('click',async()=>{
+          const result=await pairApi('create',{});
+          pairMessage=result.ok?'':(result.error||'Could not send a proposal.');
+          pairLastCode=result.ok?result.code:'';
+          loadPair();
+        });
+        const form=pairEl('form','pair-form');
+        const input=document.createElement('input');
+        input.type='text';input.placeholder='Enter a proposal code';input.maxLength=11;
+        input.autocomplete='off';input.autocapitalize='characters';input.spellcheck=false;input.className='pair-input';
+        input.setAttribute('aria-label','Proposal code');
+        if(pairPrefill){input.value=pairPrefill;pairPrefill='';}
+        const row=pairEl('div','pair-actions');
+        const accept=pairEl('button','auth-btn','Accept');accept.type='submit';
+        const decline=pairEl('button','auth-btn pair-secondary','Decline');decline.type='button';
+        decline.addEventListener('click',async()=>{
+          if(!input.value.trim()){pairMessage='Enter the code first.';renderPair();return;}
+          const result=await pairApi('decline',{code:input.value});
+          pairMessage=result.ok?'Proposal declined.':(result.error||'Could not decline the proposal.');
+          input.value='';
+          loadPair();
+        });
+        row.append(accept,decline);
+        form.append(input,row);
+        form.addEventListener('submit',async e=>{
+          e.preventDefault();
+          const result=await pairApi('accept',{code:input.value});
+          pairMessage=result.ok?'You are paired.':(result.error||'Could not pair. Please try again.');
+          pairLastCode='';
+          loadPair();
+        });
+        pairPanel.append(send,pairEl('p','muted','or'),form);
+      }
     }
     if(pairMessage){pairPanel.append(pairEl('p','muted pair-message',pairMessage));pairMessage='';}
+  }
+  // A shared link (?pair=CODE) opens Pair with the code filled in, so the listener only taps Accept.
+  const pairUrlCode=new URLSearchParams(location.search).get('pair');
+  if(pairUrlCode){
+    pairPrefill=pairUrlCode.toUpperCase();
+    try{history.replaceState(null,'',location.pathname);}catch(_){}
+    setTimeout(()=>{if(typeof showView==='function')showView('pair');},0);
   }
 
   // Short notices above the dock.

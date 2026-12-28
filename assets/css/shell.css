@@ -618,3 +618,8 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
 .pair-form{display:grid;gap:10px}
 .pair-input{width:100%;min-height:50px;padding:12px 16px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:18px;letter-spacing:.12em;text-transform:uppercase}
 .pair-message{text-align:center}
+.pair-intro{text-align:center;font-weight:600;margin:0}
+.pair-actions{display:flex;gap:10px;flex-wrap:wrap}
+.pair-actions .auth-btn{flex:1 1 0;min-width:120px}
+.pair-secondary{opacity:.8}
+.pair-date{letter-spacing:normal;text-transform:none;font-size:16px}
