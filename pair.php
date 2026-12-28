@@ -57,12 +57,11 @@ function pair_tables(PDO $pdo): void {
     INDEX idx_pair_queue_pair (pair_id, position),
     CONSTRAINT fk_pair_queue_pair FOREIGN KEY (pair_id) REFERENCES pairs(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-  // One birth date per account, set once. Only the date is kept here, not in the users table.
-  $pdo->exec("CREATE TABLE IF NOT EXISTS pair_ages (
+  // Set once per account when the user answers "Are you 18 or older?" with yes. No birth date is stored.
+  $pdo->exec("CREATE TABLE IF NOT EXISTS pair_adult_checks (
     user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
-    birth_date DATE NOT NULL,
-    saved_at BIGINT UNSIGNED NOT NULL,
-    CONSTRAINT fk_pair_ages_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    confirmed_at BIGINT UNSIGNED NOT NULL,
+    CONSTRAINT fk_pair_adult_checks_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 }
 
@@ -109,29 +108,16 @@ function pair_new_code(): string {
   return $code;
 }
 
-function pair_birth_date(PDO $pdo, int $userId): ?string {
-  $stmt = $pdo->prepare('SELECT birth_date FROM pair_ages WHERE user_id = ? LIMIT 1');
+function pair_adult_confirmed(PDO $pdo, int $userId): bool {
+  $stmt = $pdo->prepare('SELECT 1 FROM pair_adult_checks WHERE user_id = ? LIMIT 1');
   $stmt->execute([$userId]);
-  $value = $stmt->fetchColumn();
-  return $value === false ? null : (string)$value;
-}
-
-/** Whole years for a YYYY-MM-DD date, or null when the date is not valid or not in the past. */
-function pair_age_years(string $iso): ?int {
-  $dob = DateTimeImmutable::createFromFormat('!Y-m-d', $iso);
-  if (!$dob || $dob->format('Y-m-d') !== $iso) return null;
-  $today = new DateTimeImmutable('today');
-  if ($dob > $today || (int)$dob->format('Y') < 1900) return null;
-  return (int)$dob->diff($today)->y;
+  return (bool)$stmt->fetchColumn();
 }
 
 /** The reason an account may not propose or accept yet, or null when it may. Checked on the server for every link. */
 function pair_gate_error(PDO $pdo, int $userId): ?array {
-  $dob = pair_birth_date($pdo, $userId);
-  if ($dob === null) return ['error' => 'Add your birth date first.', 'code' => 'birth_date_required'];
-  $age = pair_age_years($dob);
-  if ($age === null || $age < PAIR_MIN_AGE) {
-    return ['error' => 'Pair Play is for listeners aged ' . PAIR_MIN_AGE . ' or older.', 'code' => 'too_young'];
+  if (!pair_adult_confirmed($pdo, $userId)) {
+    return ['error' => 'Confirm that you are ' . PAIR_MIN_AGE . ' or older first.', 'code' => 'age_confirmation_required'];
   }
   return null;
 }
@@ -148,8 +134,7 @@ if ($method === 'GET' && $action === 'status') {
     'ok' => true,
     'protocol' => PAIR_PROTOCOL,
     'signedIn' => true,
-    'birthDateSet' => pair_birth_date($pdo, $user['id']) !== null,
-    'adult' => pair_gate_error($pdo, $user['id']) === null,
+    'ageConfirmed' => pair_adult_confirmed($pdo, $user['id']),
     'pair' => $pair,
     'proposal' => $pair ? null : pair_open_proposal($pdo, $user['id']),
   ]);
@@ -165,13 +150,13 @@ if (!is_array($input)) pair_reply(['ok' => false, 'error' => 'Invalid request.']
 $action = (string)($input['action'] ?? '');
 $me = $user['id'];
 
-if ($action === 'birth_date') {
-  $iso = trim((string)($input['birth_date'] ?? ''));
-  if (pair_birth_date($pdo, $me) !== null) pair_reply(['ok' => false, 'error' => 'Your birth date is already saved.'], 409);
-  $age = pair_age_years($iso);
-  if ($age === null) pair_reply(['ok' => false, 'error' => 'Enter a valid birth date.'], 422);
-  $pdo->prepare('INSERT INTO pair_ages (user_id, birth_date, saved_at) VALUES (?,?,?)')->execute([$me, $iso, time()]);
-  pair_reply(['ok' => true, 'adult' => $age >= PAIR_MIN_AGE]);
+if ($action === 'confirm_age') {
+  // A "no" is not stored. Only a yes is saved, once.
+  if (($input['adult'] ?? null) !== true) pair_reply(['ok' => false, 'error' => 'Pair Play is for listeners aged ' . PAIR_MIN_AGE . ' or older.'], 403);
+  if (!pair_adult_confirmed($pdo, $me)) {
+    $pdo->prepare('INSERT INTO pair_adult_checks (user_id, confirmed_at) VALUES (?,?)')->execute([$me, time()]);
+  }
+  pair_reply(['ok' => true]);
 }
 
 if ($action === 'create') {

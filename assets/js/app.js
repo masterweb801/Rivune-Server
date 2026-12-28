@@ -407,7 +407,6 @@
   const pairEl=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!=null)el.textContent=text;return el;};
   const pairClock=ts=>new Date(ts*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   const pairFormatCode=code=>code.slice(0,4)+' '+code.slice(4);
-  const pairToday=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
   async function pairApi(action,body){
     let res;
     try{
@@ -436,22 +435,22 @@
     }
     pairCopy(link,'Link copied.');
   }
-  // Birth date is asked once, before the first proposal or acceptance. The server enforces the same rule.
-  function pairBirthForm(){
-    const form=pairEl('form','pair-form');
-    form.append(pairEl('p','muted','Pair Play is for listeners aged 18 or older. Enter your birth date once. It cannot be changed here.'));
-    const input=document.createElement('input');
-    input.type='date';input.className='pair-input pair-date';input.required=true;input.max=pairToday();
-    input.setAttribute('aria-label','Birth date');
-    const save=pairEl('button','auth-btn','Save birth date');save.type='submit';
-    form.append(input,save);
-    form.addEventListener('submit',async e=>{
-      e.preventDefault();
-      const result=await pairApi('birth_date',{birth_date:input.value});
-      pairMessage=result.ok?(result.adult===false?'Pair Play is for listeners aged 18 or older.':'Birth date saved.'):(result.error||'Could not save your birth date.');
+  // Asked once, before the first proposal or acceptance, as a single yes or no. The server enforces the same rule.
+  function pairAgeForm(){
+    const box=pairEl('div','pair-age');
+    box.append(pairEl('p','pair-intro','Are you 18 or older?'));
+    const row=pairEl('div','pair-actions');
+    const yes=pairEl('button','auth-btn','Yes');yes.type='button';
+    const no=pairEl('button','auth-btn pair-secondary','No');no.type='button';
+    yes.addEventListener('click',async()=>{
+      const result=await pairApi('confirm_age',{adult:true});
+      pairMessage=result.ok?'':(result.error||'Could not save your answer.');
       loadPair();
     });
-    return form;
+    no.addEventListener('click',()=>{pairMessage='Pair Play is for listeners aged 18 or older.';renderPair();});
+    row.append(yes,no);
+    box.append(row);
+    return box;
   }
   function renderPair(){
     pairPanel.replaceChildren();
@@ -479,10 +478,8 @@
         loadPair();
       });
       pairPanel.append(card,unlink);
-    }else if(!s.birthDateSet){
-      pairPanel.append(pairBirthForm());
-    }else if(!s.adult){
-      pairPanel.append(pairEl('p','muted','Pair Play is for listeners aged 18 or older.'));
+    }else if(!s.ageConfirmed){
+      pairPanel.append(pairAgeForm());
     }else{
       pairPanel.append(pairEl('p','pair-intro','Propose using Rivune! If everything goes well you might get a chance to listen music together \ud83d\ude0d'));
       if(s.proposal){

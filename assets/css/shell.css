@@ -622,4 +622,3 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
 .pair-actions{display:flex;gap:10px;flex-wrap:wrap}
 .pair-actions .auth-btn{flex:1 1 0;min-width:120px}
 .pair-secondary{opacity:.8}
-.pair-date{letter-spacing:normal;text-transform:none;font-size:16px}
