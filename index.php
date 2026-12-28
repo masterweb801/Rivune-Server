@@ -75,7 +75,7 @@ try{var pm=localStorage.getItem("rivune-perf"),lite=pm==="lite"||(pm!=="full"&&(
 </section>
 <section class="wrap library-view pair-view" id="pair-view" aria-label="Pair Play" hidden>
   <div class="section-head"><div><p class="eyebrow">LISTEN TOGETHER</p><h2>Pair Play</h2></div></div>
-  <div class="empty-state pair-coming-soon"><span class="empty-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2.5 19c.5-3 2.3-4.5 5.5-4.5M21.5 19c-.5-3-2.3-4.5-5.5-4.5M9 15c.8-.4 1.8-.6 3-.6s2.2.2 3 .6"/></svg></span><strong>Coming soon</strong><p>Pair Play is on its way. A new way to listen together is coming to RIVUNE.</p></div>
+  <div id="pair-panel" class="pair-panel" aria-live="polite"></div>
 </section>
 <section class="wrap settings-view" id="settings-view" aria-label="Settings" hidden>
 <div class="section-head"><div><p class="eyebrow">ACCOUNT</p><h2>Account &amp; settings</h2></div></div>

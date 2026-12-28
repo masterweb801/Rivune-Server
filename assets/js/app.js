@@ -168,6 +168,7 @@
     libraryView.hidden=view!=='library';
     uploadView.hidden=view!=='upload';
     pairView.hidden=view!=='pair';
+    if(view==='pair')loadPair();
     document.body.classList.toggle('view-upload',view==='upload');
     if(view==='upload')document.dispatchEvent(new CustomEvent('rivune:upload-view'));
     navViewButtons.forEach(button=>{
@@ -399,6 +400,89 @@
   }
   document.querySelectorAll('.seg[data-lib]').forEach(tab=>tab.addEventListener('click',()=>selectLibraryTab(tab.dataset.lib)));
 
+
+  // Pair Play, phase 1: invite a listener with a code and link the two accounts.
+  const pairPanel=document.getElementById('pair-panel');
+  let pairState=null, pairMessage='', pairLastCode='';
+  const pairEl=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!=null)el.textContent=text;return el;};
+  const pairClock=ts=>new Date(ts*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  async function pairApi(action,body){
+    let res;
+    try{
+      res=body
+        ? await fetch('pair.php',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify(Object.assign({action},body))})
+        : await fetch('pair.php?action='+encodeURIComponent(action),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store'});
+    }catch(_){return {ok:false,error:'You appear to be offline.'};}
+    try{return await res.json();}catch(_){return {ok:false,error:'Something went wrong. Please try again.'};}
+  }
+  async function loadPair(){
+    pairState=await pairApi('status');
+    if(pairState&&pairState.ok===false&&pairState.error)pairMessage=pairState.error;
+    renderPair();
+  }
+  function renderPair(){
+    pairPanel.replaceChildren();
+    const s=pairState||{};
+    if(!s.signedIn){
+      pairPanel.append(pairEl('p','muted','Sign in from Account & settings to pair with a listener.'));
+      return;
+    }
+    if(s.pair){
+      const partner=s.pair.partner;
+      const card=pairEl('div','account-card');
+      const avatar=pairEl('div','avatar avatar-lg');
+      if(partner.photoURL){const img=document.createElement('img');img.src=partner.photoURL;img.alt='';avatar.append(img);}
+      else avatar.textContent=(partner.name||'?').trim().charAt(0).toUpperCase()||'?';
+      const copy=pairEl('div','account-copy');
+      copy.append(pairEl('strong',null,partner.name||'Listener'),pairEl('span',null,'Paired. Shared queue and playback come in the next step.'));
+      card.append(avatar,copy);
+      const unlink=pairEl('button','auth-btn','Unlink');
+      unlink.type='button';
+      unlink.addEventListener('click',async()=>{
+        if(!confirm('Unlink from this listener? The shared queue is deleted for both of you.'))return;
+        const result=await pairApi('leave',{});
+        pairMessage=result.ok?'You are unlinked.':(result.error||'Could not unlink. Please try again.');
+        pairLastCode='';
+        loadPair();
+      });
+      pairPanel.append(card,unlink);
+    }else if(s.proposal){
+      pairPanel.append(pairEl('p','muted',pairLastCode
+        ? 'Share this code. It expires at '+pairClock(s.proposal.expires_at)+'.'
+        : 'Your code is waiting for a listener. It expires at '+pairClock(s.proposal.expires_at)+'. Codes are shown only when made, so cancel to get a new one.'));
+      if(pairLastCode)pairPanel.append(pairEl('div','pair-code',pairLastCode.slice(0,4)+' '+pairLastCode.slice(4)));
+      const cancel=pairEl('button','auth-btn','Cancel code');
+      cancel.type='button';
+      cancel.addEventListener('click',async()=>{await pairApi('cancel',{});pairLastCode='';pairMessage='';loadPair();});
+      pairPanel.append(cancel);
+    }else{
+      const make=pairEl('button','auth-btn','Make a pairing code');
+      make.type='button';
+      make.addEventListener('click',async()=>{
+        const result=await pairApi('create',{});
+        pairMessage=result.ok?'':(result.error||'Could not make a code.');
+        pairLastCode=result.ok?result.code:'';
+        loadPair();
+      });
+      const form=pairEl('form','pair-form');
+      const input=document.createElement('input');
+      input.type='text';input.placeholder='Enter a listener\u2019s code';input.maxLength=11;
+      input.autocomplete='off';input.autocapitalize='characters';input.spellcheck=false;input.className='pair-input';
+      input.setAttribute('aria-label','Pairing code');
+      const pair=pairEl('button','auth-btn','Pair');
+      pair.type='submit';
+      form.append(input,pair);
+      form.addEventListener('submit',async e=>{
+        e.preventDefault();
+        const result=await pairApi('accept',{code:input.value});
+        pairMessage=result.ok?'You are paired.':(result.error||'Could not pair. Please try again.');
+        pairLastCode='';
+        loadPair();
+      });
+      pairPanel.append(make,pairEl('p','muted','or'),form);
+    }
+    if(pairMessage){pairPanel.append(pairEl('p','muted pair-message',pairMessage));pairMessage='';}
+  }
 
   // Short notices above the dock.
   let shellToastTimer=0;

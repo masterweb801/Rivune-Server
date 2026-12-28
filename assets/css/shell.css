@@ -611,3 +611,10 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
   @media (prefers-reduced-motion:reduce){.top-search.is-open .top-search-field{animation:none}}
 }
 @keyframes top-search-in{from{opacity:0;transform:scaleX(.3)}to{opacity:1;transform:none}}
+
+/* Pair Play */
+.pair-panel{display:grid;gap:14px;max-width:520px}
+.pair-code{font-size:32px;font-weight:700;letter-spacing:.14em;text-align:center;padding:18px 12px;border-radius:20px;border:1px solid var(--line);background:var(--surface);font-variant-numeric:tabular-nums}
+.pair-form{display:grid;gap:10px}
+.pair-input{width:100%;min-height:50px;padding:12px 16px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:18px;letter-spacing:.12em;text-transform:uppercase}
+.pair-message{text-align:center}
