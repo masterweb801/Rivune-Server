@@ -140,6 +140,16 @@
     window.scrollTo(0,y);
     root.style.scrollBehavior=smooth;
   }
+  // Moves the active tab highlight to a view without showing it yet, so the tab changes
+  // the moment a slide starts instead of when it ends.
+  function highlightNavTab(view){
+    navViewButtons.forEach(button=>{
+      const active=button.dataset.view===view;
+      button.classList.toggle('is-active',active);
+      if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+    });
+    placeNavPill(false);
+  }
   function showView(view){
     const previousView=currentView;
     if(!['settings','library','upload','pair'].includes(view))view='home';
@@ -170,12 +180,7 @@
     pairView.hidden=view!=='pair';
     document.body.classList.toggle('view-upload',view==='upload');
     if(view==='upload')document.dispatchEvent(new CustomEvent('rivune:upload-view'));
-    navViewButtons.forEach(button=>{
-      const active=button.dataset.view===view;
-      button.classList.toggle('is-active',active);
-      if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
-    });
-    placeNavPill(false);
+    highlightNavTab(view);
     jumpTo(view==='home'?homeScrollY:0);
   }
   // Signed-in users can drag between the main pages, like Instagram: the next page follows the finger.
@@ -266,6 +271,7 @@
     const elapsed=Math.max(1,performance.now()-swipe.startT);
     const fast=Math.abs(swipe.dx)>40&&Math.abs(swipe.dx)/elapsed>0.5;
     const commit=!!swipe.target&&(Math.abs(swipe.dx)>width/3||fast);
+    if(commit)highlightNavTab(swipe.target);
     const cur=swipe.curEl;
     const peek=swipe.peekEl;
     const target=swipe.target;
@@ -352,6 +358,7 @@
       showView(target);if(after)after();return;
     }
     navSliding=true;
+    highlightNavTab(target);
     const dir=to>from?1:-1;
     const cur=swipePages[from].el();
     swipe.peekEl=null;
