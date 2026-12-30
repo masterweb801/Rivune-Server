@@ -99,7 +99,7 @@ html[data-theme=light] .seg.is-active{background:linear-gradient(180deg,#fff,rgb
 .player{background:transparent!important;border:0!important;box-shadow:none!important;pointer-events:none;padding:0!important}
 .player-inner{
   pointer-events:auto;
-  width:min(560px,calc(100% - 24px))!important;min-height:64px!important;margin:0 auto;padding:7px 14px 9px 8px!important;
+  width:min(560px,calc(100% - 24px))!important;min-height:76px!important;margin:0 auto;padding:8px 14px 17px 8px!important;
   background:var(--glass-sheet),var(--glass-tint);
   -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
   border:1px solid var(--glass-rim);border-radius:30px;
