@@ -46,17 +46,26 @@
   function closeSettings(){
     if(currentView!=='settings'||settingsView.classList.contains('is-closing'))return;
     setSettingsOrigin();
+    // Keep the page on screen where it was: the settings view becomes a fixed overlay at its
+    // current position, and the page underneath is shown at once while the circle shrinks.
+    const contentTop=settingsView.getBoundingClientRect().top+24; // 24px = the view's top padding
+    const back=settingsReturnView;
+    settingsReturnView=null;
     settingsView.classList.remove('is-opening');
-    settingsView.offsetWidth;
     settingsView.classList.add('is-closing');
+    settingsView.style.paddingTop=Math.max(0,contentTop)+'px';
+    settingsView.scrollTop=Math.max(0,-contentTop);
+    settingsView.offsetWidth;
+    settingsView.classList.add('is-undrawing');
+    showView(back&&back!=='settings'?back:'home');
   }
   settingsView.addEventListener('animationend',e=>{
     if(e.target!==settingsView)return;
     if(settingsView.classList.contains('is-closing')){
-      settingsView.classList.remove('is-closing');
-      const back=settingsReturnView;
-      settingsReturnView=null;
-      showView(back&&back!=='settings'?back:'home');
+      settingsView.classList.remove('is-closing','is-undrawing');
+      settingsView.style.paddingTop='';
+      settingsView.scrollTop=0;
+      settingsView.hidden=currentView!=='settings';
       return;
     }
     settingsView.classList.remove('is-opening');
@@ -165,7 +174,7 @@
     document.body.classList.toggle('view-settings',view==='settings');
     document.body.classList.toggle('view-library',view==='library');
     document.body.classList.toggle('view-pair',view==='pair');
-    settingsView.hidden=view!=='settings';
+    settingsView.hidden=view!=='settings'&&!settingsView.classList.contains('is-closing');
     if(view==='settings'&&previousView!=='settings'){
       // Account & settings opens as a circle growing out of the avatar button
       settingsReturnView=previousView;

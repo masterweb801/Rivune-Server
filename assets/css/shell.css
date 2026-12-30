@@ -621,7 +621,13 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
   from{clip-path:circle(var(--r,150vmax) at var(--ox,50%) var(--oy,0px))}
   to{clip-path:circle(0px at var(--ox,50%) var(--oy,0px))}
 }
-#settings-view.is-closing{animation:settings-undraw 1.3s cubic-bezier(.3,.7,.2,1) both}
+/* While it closes, the view is a fixed overlay over the page that is already showing */
+#settings-view.is-closing{
+  position:fixed;top:0;left:0;bottom:0;right:0;z-index:21;
+  width:min(680px,100%);max-width:none;margin:0 auto;overflow-y:auto;overscroll-behavior:contain;
+  background:var(--bg);box-sizing:border-box;
+}
+#settings-view.is-undrawing{animation:settings-undraw 1.3s cubic-bezier(.3,.7,.2,1) both}
 @media (prefers-reduced-motion:reduce){#settings-view.is-opening,#settings-view.is-closing{animation:none}}
 
 /* Phone search: the field grows out from the search button */
