@@ -1207,10 +1207,11 @@ const add=document.createElement('span');
     const trackKey=t?String(t.id):'';
     if(npPanel.dataset.artTrack!==trackKey||(artKey&&!npPanel.dataset.artKey)){
       npPanel.dataset.artTrack=trackKey;
-      if(!artKey){npPanel.dataset.artKey='';npPanel.style.setProperty('--np-art','none');}
+      const backdrop=npPanel.querySelector('.np-backdrop');
+      if(!artKey){npPanel.dataset.artKey='';backdrop.style.backgroundImage='none';}
       else if(npPanel.dataset.artKey!==artKey){
         const safe=artKey.replace(/["\\\n]/g,'');const probe=new Image();
-        const apply=()=>{if(npPanel.dataset.artTrack!==trackKey)return;npPanel.dataset.artKey=artKey;npPanel.style.setProperty('--np-art','url("'+safe+'")');};
+        const apply=()=>{if(npPanel.dataset.artTrack!==trackKey)return;npPanel.dataset.artKey=artKey;backdrop.style.backgroundImage='url("'+safe+'")';};
         probe.onload=apply;probe.onerror=apply;probe.src=safe;
         if(probe.complete)apply();
       }
