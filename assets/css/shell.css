@@ -343,9 +343,10 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
 .player-placeholder{visibility:hidden;pointer-events:none}
 .np-backdrop{
   position:absolute;inset:-12%;z-index:0;pointer-events:none;
-  background:
-    var(--np-art,none) center/cover no-repeat,
-    var(--bg);
+  /* The artwork itself is set as an inline background-image on this element by app.js, once per
+     track. It must not come from a custom property on .np: --p changes on .np every frame of the
+     open/close morph, and that made the browser rebuild and re-decode the image on every frame. */
+  background-color:var(--bg);background-position:center;background-size:cover;background-repeat:no-repeat;
   filter:blur(46px) saturate(1.5);transform:scale(1.15);opacity:.62;
 }
 .np::before{
