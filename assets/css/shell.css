@@ -5,7 +5,7 @@
 :root{
   --top-h:66px;
   --nav-h:54px;
-  --player-h:92px;
+  --player-h:104px;
   --dock-h:calc(var(--nav-h) + var(--player-h) + var(--safe-bottom));
   --shell-glass:color-mix(in srgb,var(--bg) 58%,transparent);
   --shell-border:color-mix(in srgb,var(--line) 75%,transparent);
