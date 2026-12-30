@@ -1544,7 +1544,7 @@ const add=document.createElement('span');
     catch(error){shellToast(link);}
   }
   // The download link and text sent when someone shares the app from Account & settings.
-  const APP_DOWNLOAD_URL='https://play.google.com/store/apps/details?id=com.logicrealm.rivune';
+  const APP_DOWNLOAD_URL='https://github.com/masterweb801/Rivune/releases/latest';
   const APP_SHARE_TEXT='Listen to music without boundaries on RIVUNE. Download the app:';
   async function shareApp(){
     const title='RIVUNE';
