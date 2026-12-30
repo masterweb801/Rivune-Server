@@ -99,13 +99,14 @@ html[data-theme=light] .seg.is-active{background:linear-gradient(180deg,#fff,rgb
 .player{background:transparent!important;border:0!important;box-shadow:none!important;pointer-events:none;padding:0!important}
 .player-inner{
   pointer-events:auto;
-  width:min(560px,calc(100% - 24px))!important;min-height:76px!important;margin:0 auto;padding:8px 14px 17px 8px!important;
+  width:min(560px,calc(100% - 24px))!important;min-height:70px!important;margin:0 auto;padding:7px 14px 13px 8px!important;
   background:var(--glass-sheet),var(--glass-tint);
   -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
   border:1px solid var(--glass-rim);border-radius:30px;
   box-shadow:var(--glass-edge),var(--glass-lift);
   overflow:hidden;
 }
+@media(min-width:761px){.player-inner{min-height:78px!important}}
 .mini-progress{left:22px!important;right:22px!important;bottom:5px!important;height:3px!important;border-radius:3px;background:rgba(255,255,255,.14)!important}
 html[data-theme=light] .mini-progress{background:rgba(60,40,110,.14)!important}
 .mini-progress span{border-radius:3px}
