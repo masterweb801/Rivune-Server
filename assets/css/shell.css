@@ -315,11 +315,29 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
   color:var(--text);touch-action:none;pointer-events:none;
 }
 .np.open{pointer-events:auto}
+/* While open, the player is laid out once at full size. --p only moves a clip window from the
+   bar's rectangle to the screen edges, so opening, closing and dragging never re-run layout. */
+.np.open{
+  top:0;left:0;width:100%;height:100%;border-radius:0;
+  padding:var(--safe-top) 0 var(--safe-bottom);
+  clip-path:inset(
+    calc(var(--m-t,0px) * (1 - var(--p)))
+    calc((100% - var(--m-l,0px) - var(--m-w,100%)) * (1 - var(--p)))
+    calc((100% - var(--m-t,0px) - var(--m-h,64px)) * (1 - var(--p)))
+    calc(var(--m-l,0px) * (1 - var(--p)))
+    round calc(30px * (1 - var(--p))));
+}
+.np.morphing .np-panel{-webkit-backdrop-filter:none;backdrop-filter:none}
 .np #mini-player{
   position:absolute;inset:0;z-index:1;width:auto!important;height:auto!important;min-height:0!important;margin:0!important;
   border-radius:inherit;opacity:max(0,1 - var(--p) * 2);
 }
-.np.open #mini-player{pointer-events:none}
+.np.open #mini-player{
+  pointer-events:none;border-radius:30px;
+  top:var(--m-t,0px);left:var(--m-l,0px);right:auto;bottom:auto;
+  width:var(--m-w,100%)!important;height:var(--m-h,64px)!important;
+  transform:translate3d(calc(var(--m-l,0px) * -1 * var(--p)),calc(var(--m-t,0px) * -1 * var(--p)),0);
+}
 .np:not(.open) .np-top,.np:not(.open) .np-body{visibility:hidden}
 .np-top,.np-body{opacity:max(0,(var(--p) - .5) * 2)}
 .player-placeholder{visibility:hidden;pointer-events:none}
