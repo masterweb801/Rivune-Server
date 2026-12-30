@@ -1543,6 +1543,21 @@ const add=document.createElement('span');
     try{await navigator.clipboard.writeText(link);shellToast('Link copied.');}
     catch(error){shellToast(link);}
   }
+  // The download link and text sent when someone shares the app from Account & settings.
+  const APP_DOWNLOAD_URL='https://play.google.com/store/apps/details?id=com.logicrealm.rivune';
+  const APP_SHARE_TEXT='Listen to music without boundaries on RIVUNE. Download the app:';
+  async function shareApp(){
+    const title='RIVUNE';
+    // Inside the Android app: the phone's own share sheet, like songs and playlists.
+    if(window.RivuneApp?.canNativeShare?.()&&window.RivuneApp.nativeShare(title,APP_SHARE_TEXT,APP_DOWNLOAD_URL))return;
+    if(typeof navigator.share==='function'){
+      try{await navigator.share({title,text:APP_SHARE_TEXT,url:APP_DOWNLOAD_URL});return;}
+      catch(error){if(error&&error.name==='AbortError')return;}
+    }
+    try{await navigator.clipboard.writeText(APP_SHARE_TEXT+' '+APP_DOWNLOAD_URL);shellToast('Download link copied.');}
+    catch(error){shellToast(APP_DOWNLOAD_URL);}
+  }
+  $('share-app').addEventListener('click',shareApp);
   function cueSharedTrack(t){
     if(nativeMode){
       // The Android player loads the song and keeps it paused until Play. Older app builds only pause.

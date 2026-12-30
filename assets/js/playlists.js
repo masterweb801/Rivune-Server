@@ -287,7 +287,10 @@
       favorite.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 8.8c0 5.1-8.8 10.2-8.8 10.2S3.2 13.9 3.2 8.8A4.7 4.7 0 0 1 12 6.1a4.7 4.7 0 0 1 8.8 2.7Z"/></svg>';
       favorite.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();document.dispatchEvent(new CustomEvent('rivune:toggle-favorite',{detail:{track}}));});
       const del=el('button','playlist-track-remove','×');del.type='button';del.setAttribute('aria-label','Remove '+track.title+' from playlist');
-      del.addEventListener('click',()=>removeTrack(playlist,track));
+      del.addEventListener('click',()=>{
+        if(!window.confirm('Remove "'+(track.title||'this song')+'" from "'+playlist.name+'"?'))return;
+        removeTrack(playlist,track);
+      });
       if(canEdit)row.append(cover,text,start,favorite,del);else row.append(cover,text,start,favorite);list.append(row);
     });
     root.append(list);updateSyncIndicator();
