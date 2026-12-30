@@ -1760,6 +1760,7 @@ const add=document.createElement('span');
   };
   const tweenMorph=(to,ms,done)=>{
     cancelAnimationFrame(morphFrame);
+    expanded.classList.add('morphing');
     const from=morphNow();
     const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:ms;
     const start=performance.now();
@@ -1767,7 +1768,7 @@ const add=document.createElement('span');
       const k=duration?Math.min(1,(now-start)/duration):1;
       setMorph(from+(to-from)*(1-Math.pow(1-k,3)));
       if(k<1)morphFrame=requestAnimationFrame(step);
-      else{morphFrame=0;if(done)done();}
+      else{morphFrame=0;expanded.classList.remove('morphing');if(done)done();}
     };
     morphFrame=requestAnimationFrame(step);
   };
@@ -2277,6 +2278,7 @@ const add=document.createElement('span');
     cancelAnimationFrame(morphFrame);
     measureMorph();
     openedState(true);
+    expanded.classList.add('morphing');
     setMorph(0);
   };
   const miniDragMove=p=>setMorph(p);
