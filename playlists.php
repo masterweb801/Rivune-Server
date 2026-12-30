@@ -153,12 +153,10 @@ try {
       $track['artwork_media_url'] = rivune_artwork_media_url((int)$track['id']);
     }
     unset($track);
-    $playlist['share_token'] = null;
-    if (!$isShared) {
-      $shareStmt = $pdo->prepare('SELECT token FROM playlist_shares WHERE playlist_id=? LIMIT 1');
-      $shareStmt->execute([$id]);
-      $playlist['share_token'] = $shareStmt->fetchColumn() ?: null;
-    }
+    // The owner and the people following the playlist both get the link, so a follower can share it too.
+    $shareStmt = $pdo->prepare('SELECT token FROM playlist_shares WHERE playlist_id=? LIMIT 1');
+    $shareStmt->execute([$id]);
+    $playlist['share_token'] = $shareStmt->fetchColumn() ?: null;
     playlist_reply(['ok'=>true,'playlist'=>$playlist,'tracks'=>$tracks]);
   }
   if ($method !== 'POST') playlist_reply(['ok'=>false,'error'=>'Unknown request.'], 404);

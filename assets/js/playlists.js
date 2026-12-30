@@ -271,7 +271,7 @@
     });
     const share=actionButton('share','Share playlist','playlist-action-share');share.disabled=!activeTracks.length;
     share.addEventListener('click',()=>openShare(playlist));
-    if(playlist.shared)tools.append(play,random,remove);else tools.append(play,random,share,rename,remove);root.append(tools);
+    if(playlist.shared)tools.append(play,random,share,remove);else tools.append(play,random,share,rename,remove);root.append(tools);
     const canEdit=!playlist.shared||!!playlist.can_edit;
     if(!activeTracks.length){const empty=el('div','empty-state playlist-empty');empty.append(el('strong','','This playlist is empty'),el('p','',playlist.shared?'Songs appear here when '+(playlist.owner_name||'the owner')+' adds them.':'Return to the music library and tap the ＋ button on a song to add it here.'));root.append(empty);return;}
     const list=el('div','playlist-track-list');
@@ -486,6 +486,9 @@
   const PENDING_SHARE_KEY='rivune-pending-share';
   const shareUrl=token=>{const url=new URL(window.location.href);url.search='?pl='+token;url.hash='';return url.toString();};
   async function openShare(playlist){
+    // A playlist someone else shared: only the link and sharing options, no mode or Stop sharing controls.
+    const follower=!!playlist.shared;
+    if(follower&&!playlist.share_token){notify('This playlist is no longer shared.');return;}
     const content=el('div','playlist-form');
     const note=el('p','muted','Anyone with this link can listen to the playlist and add it to their own account. Your account details are not shown.');
     // Owner's choice: View only (followers listen) or Editor (followers can also add and remove songs).
@@ -518,7 +521,7 @@
     const copyIcon=actionButton('copy','Copy link','playlist-copy-button');copyIcon.disabled=true;
     copyRow.append(input,copyIcon);
     const social=el('div','playlist-social-row');social.hidden=true;
-    content.append(note,modes,modeNote,copyRow,social);
+    content.append(note,...(follower?[]:[modes,modeNote]),copyRow,social);
     const actions=el('div','playlist-modal-actions');
     const stop=el('button','secondary','Stop sharing');stop.type='button';stop.hidden=true;
     const share=el('button','primary','Share');share.type='button';share.disabled=true;
@@ -527,8 +530,8 @@
     let link='';
     const shareText='Listen to "'+playlist.name+'" on RIVUNE';
     try{
-      const data=await request('',{action:'share',playlist_id:playlist.id});
-      link=shareUrl(data.token);input.value=link;copyIcon.disabled=false;share.disabled=false;stop.hidden=false;
+      const data=follower?{token:playlist.share_token}:await request('',{action:'share',playlist_id:playlist.id});
+      link=shareUrl(data.token);input.value=link;copyIcon.disabled=false;share.disabled=false;stop.hidden=follower;
       currentMode=data.access==='edit'?'edit':'view';paintMode(currentMode);
     }catch(error){dialog.close();notify(error.message);return;}
     [
