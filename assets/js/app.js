@@ -1800,7 +1800,7 @@ const add=document.createElement('span');
       const k=duration?Math.min(1,(now-start)/duration):1;
       setMorph(from+(to-from)*(1-Math.pow(1-k,3)));
       if(k<1)morphFrame=requestAnimationFrame(step);
-      else{morphFrame=0;expanded.classList.remove('morphing');if(done)done();}
+      else{morphFrame=0;expanded.classList.remove('morphing');updateTimeline();if(done)done();}
     };
     morphFrame=requestAnimationFrame(step);
   };
@@ -1953,9 +1953,18 @@ const add=document.createElement('span');
     }else if(nativeMode){bufferedEnd=Math.max(livePosition,Number(nativePlaybackState?.bufferedPositionMs||0)/1000);}
     const playedPercent=duration>0?Math.max(0,Math.min(100,position/duration*100)):0;
     const bufferedPercent=duration>0?Math.max(playedPercent,Math.min(100,bufferedEnd/duration*100)):0;
-    $('expanded-elapsed').textContent=fmt(position);$('expanded-duration').textContent=fmt(duration);
-    const seek=$('expanded-seek');seek.value=String(playedPercent*10);seek.style.setProperty('--pct',playedPercent+'%');
-    seek.style.setProperty('--played',playedPercent+'%');seek.style.setProperty('--buffered',bufferedPercent+'%');
+    // The controls are only rewritten when something changed, and not while the player is still
+    // morphing open or closed: tweenMorph calls updateTimeline again once the morph has finished.
+    if(!$('expanded-player').classList.contains('morphing')){
+      const elapsed=$('expanded-elapsed'),total=$('expanded-duration');
+      if(elapsed.textContent!==fmt(position))elapsed.textContent=fmt(position);
+      if(total.textContent!==fmt(duration))total.textContent=fmt(duration);
+      const seek=$('expanded-seek');const value=String(playedPercent*10);
+      if(seek.value!==value)seek.value=value;
+      const played=playedPercent+'%',buffered=bufferedPercent+'%';
+      if(seek.style.getPropertyValue('--played')!==played)seek.style.setProperty('--pct',played),seek.style.setProperty('--played',played);
+      if(seek.style.getPropertyValue('--buffered')!==buffered)seek.style.setProperty('--buffered',buffered);
+    }
     const miniPlayed=$('mini-progress');if(miniPlayed)miniPlayed.style.width=playedPercent+'%';
     const miniBuffered=$('mini-buffered');if(miniBuffered)miniBuffered.style.width=bufferedPercent+'%';
   }
