@@ -417,6 +417,27 @@
 
 
   // Short notices above the dock.
+  // A tiny copy of the artwork, scaled back up, reads as the soft backdrop. It is drawn once per track, so the
+  // player morph never has to run a CSS blur over the whole screen on every frame. '' when the canvas can't be read.
+  function softArtwork(img){
+    try{
+      if(!img.naturalWidth)return '';
+      const w=16,h=Math.max(1,Math.round(w*img.naturalHeight/img.naturalWidth));
+      const small=document.createElement('canvas');small.width=w;small.height=h;
+      const smallContext=small.getContext('2d');smallContext.drawImage(img,0,0,w,h);
+      // the old backdrop used saturate(1.5); push the colour out the same way while the copy is tiny
+      const pixels=smallContext.getImageData(0,0,w,h);
+      for(let i=0;i<pixels.data.length;i+=4){
+        const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2],gray=.2126*r+.7152*g+.0722*b;
+        for(let c=0;c<3;c++)pixels.data[i+c]=Math.min(255,Math.max(0,gray+(pixels.data[i+c]-gray)*1.5));
+      }
+      smallContext.putImageData(pixels,0,0);
+      const big=document.createElement('canvas');big.width=160;big.height=Math.round(160*h/w);
+      const context=big.getContext('2d');context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';
+      context.drawImage(small,0,0,big.width,big.height);
+      return big.toDataURL('image/jpeg',0.9);
+    }catch(error){return '';}
+  }
   let shellToastTimer=0;
   function shellToast(message){
     let toast=document.getElementById('shell-toast');
@@ -1233,10 +1254,16 @@ const add=document.createElement('span');
     if(npPanel.dataset.artTrack!==trackKey||(artKey&&!npPanel.dataset.artKey)){
       npPanel.dataset.artTrack=trackKey;
       const backdrop=npPanel.querySelector('.np-backdrop');
-      if(!artKey){npPanel.dataset.artKey='';backdrop.style.backgroundImage='none';}
+      if(!artKey){npPanel.dataset.artKey='';backdrop.classList.remove('is-soft');backdrop.style.backgroundImage='none';}
       else if(npPanel.dataset.artKey!==artKey){
         const safe=artKey.replace(/["\\\n]/g,'');const probe=new Image();
-        const apply=()=>{if(npPanel.dataset.artTrack!==trackKey)return;npPanel.dataset.artKey=artKey;backdrop.style.backgroundImage='url("'+safe+'")';};
+        const apply=()=>{
+          if(npPanel.dataset.artTrack!==trackKey)return;
+          npPanel.dataset.artKey=artKey;
+          const soft=softArtwork(probe);
+          backdrop.classList.toggle('is-soft',!!soft);
+          backdrop.style.backgroundImage='url("'+(soft||safe)+'")';
+        };
         probe.onload=apply;probe.onerror=apply;probe.src=safe;
         if(probe.complete)apply();
       }
