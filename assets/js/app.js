@@ -1429,7 +1429,7 @@ const add=document.createElement('span');
     if(modeButton.dataset.mode!==playbackMode)modeButton.dataset.mode=playbackMode;
     modeButton.classList.toggle('selected',playbackMode!=='loop-all');
     updateActiveTrack();
-    syncExpandedHeart();
+    setFavoriteButton($('expanded-favorite'),t);
   }
   const listenTracker={trackId:null,lastPositionMs:null,listenedMs:0,playId:null,recorded:false};
   function resetListenTracker(trackId,positionMs=0){
@@ -1861,19 +1861,16 @@ const add=document.createElement('span');
   // ---- Player options: the favourite heart and the three-dot menu ----------------------------
   // The heart is the same element and rules as the Home list heart. Its state is written only when
   // the track or the favourite changes, and never while the player is moving (the write waits).
-  function syncExpandedHeart(){
-    const heart=document.getElementById('expanded-favorite');
-    if(!heart)return;
-    const player=document.getElementById('expanded-player');
-    if(player&&player.classList.contains('morphing')){heart.dataset.pending='1';return;}
-    delete heart.dataset.pending;
-    const t=queue[current];
+  // Same pattern as setArtwork: called from sync() with the current track, and it writes only when
+  // the key (track plus favourite state) differs from what is already on the element.
+  function setFavoriteButton(element,t){
+    if(!element)return;
     const key=t?String(t.id)+(window.RivuneFavorites?.isFavorite(t.id)?'1':'0'):'';
-    if(heart.dataset.key===key)return;
-    heart.dataset.key=key;
-    if(!t){heart.hidden=true;return;}
-    heart.hidden=false;
-    syncTrackFavoriteButton(heart,t);
+    if(element.dataset.favoriteKey===key)return;
+    element.dataset.favoriteKey=key;
+    if(!t){element.hidden=true;return;}
+    element.hidden=false;
+    syncTrackFavoriteButton(element,t);
   }
   const npHeart=$('expanded-favorite');
   // Each tap flips the favourite at once (rivune:favorites-updated refreshes the heart); the
@@ -1885,8 +1882,7 @@ const add=document.createElement('span');
   };
   npHeart.addEventListener('click',toggleNpFavorite);
   npHeart.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){toggleNpFavorite(event);}});
-  document.addEventListener('rivune:favorites-updated',syncExpandedHeart);
-  syncExpandedHeart();
+  document.addEventListener('rivune:favorites-updated',()=>setFavoriteButton($('expanded-favorite'),queue[current]));
   const npMore=$('np-more'),npMenu=$('np-menu');
   const npMenuItems=()=>[...npMenu.querySelectorAll('[role="menuitem"]')].filter(item=>!item.hidden);
   // Look elements up by id here: the morph can call these before this block has run.
@@ -2046,7 +2042,7 @@ const add=document.createElement('span');
       const k=duration?Math.min(1,(now-start)/duration):1;
       setMorph(from+(to-from)*(1-Math.pow(1-k,3)));
       if(k<1)morphFrame=requestAnimationFrame(step);
-      else{morphFrame=0;expanded.classList.remove('morphing');updateTimeline();const heart=document.getElementById('expanded-favorite');if(heart&&heart.dataset.pending)syncExpandedHeart();if(done)done();}
+      else{morphFrame=0;expanded.classList.remove('morphing');updateTimeline();if(done)done();}
     };
     morphFrame=requestAnimationFrame(step);
   };
