@@ -428,6 +428,13 @@
       document.body.appendChild(toast);
     }
     toast.textContent=message;
+    if(!toast.hasAttribute('popover')){
+      // Without the Popover API (older WebViews) a fixed box in the page sits under an open modal's backdrop,
+      // so put the toast inside that modal; it goes back to the page once no modal is open
+      const modal=document.querySelector('dialog[open]');
+      const host=modal||document.body;
+      if(toast.parentNode!==host)host.appendChild(toast);
+    }
     if(toast.hasAttribute('popover')){
       // showing again moves it to the top of the top layer
       try{if(toast.matches(':popover-open'))toast.hidePopover();toast.showPopover();}catch(__){}
