@@ -37,20 +37,54 @@ try {
   $userId = (int)$user['id'];
   $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
   if ($method === 'GET') {
-    if (($_GET['action'] ?? 'list') !== 'list') favorites_reply(['ok'=>false,'error'=>'Unknown request.'], 404);
-    $stmt = $pdo->prepare("SELECT t.id,t.title,t.artist,t.album,t.created_at,uf.added_at
+    $action = (string)($_GET['action'] ?? 'list');
+    if ($action === 'ids') {
+      // Every favourite id, so the app knows which hearts are on without loading the whole list.
+      $stmt = $pdo->prepare('SELECT track_id FROM user_favorites WHERE user_id=?');
+      $stmt->execute([$userId]);
+      favorites_reply(['ok'=>true,'ids'=>array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN))]);
+    }
+    if ($action !== 'list') favorites_reply(['ok'=>false,'error'=>'Unknown request.'], 404);
+    // Pages run newest first. "before" is the "next" cursor of the previous page: "<added_at>|<favorite id>".
+    // Without limit/before the whole list is returned, as before.
+    $paged = isset($_GET['limit']) || isset($_GET['before']);
+    $limit = min(100, max(1, (int)($_GET['limit'] ?? 50)));
+    $where = 'uf.user_id=?';
+    $params = [$userId];
+    if (isset($_GET['before'])) {
+      $parts = explode('|', (string)$_GET['before'], 2);
+      $beforeAdded = $parts[0];
+      $beforeId = (int)($parts[1] ?? 0);
+      if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $beforeAdded) || $beforeId < 1) {
+        favorites_reply(['ok'=>false,'error'=>'Invalid page.'], 400);
+      }
+      $where .= ' AND (uf.added_at < ? OR (uf.added_at = ? AND uf.id < ?))';
+      array_push($params, $beforeAdded, $beforeAdded, $beforeId);
+    }
+    $sql = "SELECT t.id,t.title,t.artist,t.album,t.created_at,uf.added_at,uf.id AS favorite_id
       FROM user_favorites uf JOIN tracks t ON t.id=uf.track_id
-      WHERE uf.user_id=? ORDER BY uf.added_at DESC,uf.id DESC");
-    $stmt->execute([$userId]);
-    $tracks = $stmt->fetchAll();
+      WHERE $where ORDER BY uf.added_at DESC,uf.id DESC";
+    if ($paged) $sql .= ' LIMIT ' . ($limit + 1); // one extra row tells whether another page exists
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll();
+    $hasMore = $paged && count($rows) > $limit;
+    if ($hasMore) $rows = array_slice($rows, 0, $limit);
+    $next = '';
+    if ($hasMore) {
+      $last = $rows[count($rows) - 1];
+      $next = $last['added_at'] . '|' . (int)$last['favorite_id'];
+    }
+    $tracks = $rows;
     foreach ($tracks as &$track) {
       $track['id'] = (int)$track['id'];
+      unset($track['favorite_id']);
       $track['stream_url'] = 'stream.php?id='.(int)$track['id'];
       $track['artwork_url'] = rivune_artwork_url((int)$track['id']);
       $track['artwork_media_url'] = rivune_artwork_media_url((int)$track['id']);
     }
     unset($track);
-    favorites_reply(['ok'=>true,'tracks'=>$tracks]);
+    favorites_reply(['ok'=>true,'tracks'=>$tracks,'has_more'=>$hasMore,'next'=>$next]);
   }
   if ($method !== 'POST') favorites_reply(['ok'=>false,'error'=>'Unknown request.'], 404);
   $originError = rivune_same_origin_post_error();
