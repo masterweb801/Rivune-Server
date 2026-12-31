@@ -575,6 +575,13 @@
       document.body.appendChild(toast);
     }
     toast.textContent=message;
+    if(!toast.hasAttribute('popover')){
+      // Without the Popover API (older WebViews) a fixed box in the page sits under an open modal's backdrop,
+      // so put the toast inside that modal; it goes back to the page once no modal is open
+      const modal=document.querySelector('dialog[open]');
+      const host=modal||document.body;
+      if(toast.parentNode!==host)host.appendChild(toast);
+    }
     if(toast.hasAttribute('popover')){
       // showing again moves it to the top of the top layer
       try{if(toast.matches(':popover-open'))toast.hidePopover();toast.showPopover();}catch(__){}
@@ -1357,10 +1364,12 @@ const add=document.createElement('span');
   function sync(){
     const t=queue[current],playing=nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused;
     updateMediaSession(t,playing);
-    $('now-title').textContent=t?.title||'Nothing playing';$('now-artist').textContent=t?.artist||'Choose a track';
+    // Title and artist are only rewritten when they change: sync() runs on every play, pause and buffer event.
+    const setText=(id,value)=>{const node=$(id);if(node.textContent!==value)node.textContent=value;};
+    setText('now-title',t?.title||'Nothing playing');setText('now-artist',t?.artist||'Choose a track');
     setArtwork($('cover'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
     setArtwork($('expanded-art'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
-    $('expanded-title').textContent=t?.title||'Nothing playing';$('expanded-artist').textContent=t?.artist||'Choose a track';
+    setText('expanded-title',t?.title||'Nothing playing');setText('expanded-artist',t?.artist||'Choose a track');
     const npPanel=$('expanded-player');
     const artKey=t?.artwork_url?String(t.artwork_url):'';
     // The blurred backdrop follows the *track*, not the URL string: a queue rebuild (e.g. changing
@@ -1383,14 +1392,15 @@ const add=document.createElement('span');
     if(syncUiKey.playing!==playing){syncUiKey.playing=playing;$('toggle').replaceChildren(icon(playing?'pause':'play',20));$('expanded-toggle').replaceChildren(icon(playing?'pause':'play',30));}
     const loading=nativeMode?nativePlaybackState?.playbackState==='buffering':isBuffering;
     $('toggle').classList.toggle('is-loading',loading);$('expanded-toggle').classList.toggle('is-loading',loading);
-    $('toggle').setAttribute('aria-label',playing?'Pause':'Play');$('expanded-toggle').setAttribute('aria-label',playing?'Pause':'Play');
+    const setAttr=(el,name,value)=>{if(el.getAttribute(name)!==value)el.setAttribute(name,value);};
+    setAttr($('toggle'),'aria-label',playing?'Pause':'Play');setAttr($('expanded-toggle'),'aria-label',playing?'Pause':'Play');
     const modeButton=$('expanded-shuffle');
     const modePresentation={'loop-all':{icon:'repeat',label:'Loop all'},'loop-one':{icon:'repeatOne',label:'Loop one'},'shuffle':{icon:'shuffle',label:'Shuffle'}}[playbackMode];
     if(syncUiKey.mode!==playbackMode){syncUiKey.mode=playbackMode;modeButton.replaceChildren(icon(modePresentation.icon,20));}
-    modeButton.setAttribute('aria-label',modePresentation.label);
-    modeButton.setAttribute('title',modePresentation.label);
-    modeButton.setAttribute('aria-pressed',playbackMode==='shuffle'?'true':'false');
-    modeButton.dataset.mode=playbackMode;
+    setAttr(modeButton,'aria-label',modePresentation.label);
+    setAttr(modeButton,'title',modePresentation.label);
+    setAttr(modeButton,'aria-pressed',playbackMode==='shuffle'?'true':'false');
+    if(modeButton.dataset.mode!==playbackMode)modeButton.dataset.mode=playbackMode;
     modeButton.classList.toggle('selected',playbackMode!=='loop-all');
     updateActiveTrack();
   }
@@ -1947,7 +1957,7 @@ const add=document.createElement('span');
       const k=duration?Math.min(1,(now-start)/duration):1;
       setMorph(from+(to-from)*(1-Math.pow(1-k,3)));
       if(k<1)morphFrame=requestAnimationFrame(step);
-      else{morphFrame=0;expanded.classList.remove('morphing');if(done)done();}
+      else{morphFrame=0;expanded.classList.remove('morphing');updateTimeline();if(done)done();}
     };
     morphFrame=requestAnimationFrame(step);
   };
@@ -2100,9 +2110,18 @@ const add=document.createElement('span');
     }else if(nativeMode){bufferedEnd=Math.max(livePosition,Number(nativePlaybackState?.bufferedPositionMs||0)/1000);}
     const playedPercent=duration>0?Math.max(0,Math.min(100,position/duration*100)):0;
     const bufferedPercent=duration>0?Math.max(playedPercent,Math.min(100,bufferedEnd/duration*100)):0;
-    $('expanded-elapsed').textContent=fmt(position);$('expanded-duration').textContent=fmt(duration);
-    const seek=$('expanded-seek');seek.value=String(playedPercent*10);seek.style.setProperty('--pct',playedPercent+'%');
-    seek.style.setProperty('--played',playedPercent+'%');seek.style.setProperty('--buffered',bufferedPercent+'%');
+    // The controls are only rewritten when something changed, and not while the player is still
+    // morphing open or closed: tweenMorph calls updateTimeline again once the morph has finished.
+    if(!$('expanded-player').classList.contains('morphing')){
+      const elapsed=$('expanded-elapsed'),total=$('expanded-duration');
+      if(elapsed.textContent!==fmt(position))elapsed.textContent=fmt(position);
+      if(total.textContent!==fmt(duration))total.textContent=fmt(duration);
+      const seek=$('expanded-seek');const value=String(playedPercent*10);
+      if(seek.value!==value)seek.value=value;
+      const played=playedPercent+'%',buffered=bufferedPercent+'%';
+      if(seek.style.getPropertyValue('--played')!==played)seek.style.setProperty('--pct',played),seek.style.setProperty('--played',played);
+      if(seek.style.getPropertyValue('--buffered')!==buffered)seek.style.setProperty('--buffered',buffered);
+    }
     const miniPlayed=$('mini-progress');if(miniPlayed)miniPlayed.style.width=playedPercent+'%';
     const miniBuffered=$('mini-buffered');if(miniBuffered)miniBuffered.style.width=bufferedPercent+'%';
   }

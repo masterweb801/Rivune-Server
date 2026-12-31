@@ -187,7 +187,9 @@ body.view-settings #home-view,body.view-settings footer,body.view-library #home-
 .account-copy strong{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .account-copy span{color:var(--muted);font-size:13px;line-height:1.45}
 .auth-actions{display:flex;flex-direction:column;gap:10px;margin-top:14px}
-.share-app-btn{width:auto;flex:none;margin-left:auto;white-space:nowrap;padding-inline:18px;}
+.share-app-icon{width:44px;height:44px;flex:none;margin-left:auto;display:grid;place-items:center;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.share-app-icon:active{transform:scale(.94)}
+.share-app-icon:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 .auth-btn{
   display:flex;align-items:center;justify-content:center;gap:12px;min-height:52px;padding:0 18px;
   border-radius:var(--radius-pill,999px);border:1px solid var(--line);background:var(--surface);color:var(--text);
@@ -298,6 +300,9 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
 .shell-toast.show{opacity:1;transform:translate(-50%,0)}
 /* As a popover the toast uses the browser's default popover box: reset it to the bottom-centre position */
 .shell-toast[popover]{top:auto;right:auto;margin:0;width:max-content;height:auto;padding:10px 18px;border:1px solid var(--line);overflow:visible}
+/* Without the Popover API shellToast puts the toast inside an open playlist dialog. A transformed dialog would make
+   the toast's fixed position relative to the dialog, so drop the dialog's pop-in transform on those browsers. */
+@supports not selector(:popover-open){.playlist-dialog.playlist-dialog[open]{animation:none}}
 
 /* ── Now playing (expanded player) ────────────────────────────────────────
    Ambient screen: the artwork is blown up and blurred behind itself, the sleeve
@@ -446,12 +451,18 @@ html[data-theme=light] .np .np-backdrop{opacity:calc(.5 * var(--p))}
 }
 
 /* The full-screen player sits above the whole shell. */
-body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expanded .bottom-search{display:none}
+/* Fade the header and bottom bars out with the player instead of removing them in the first frame
+   of the open; they fade back in when the player closes. */
+.app-top,.bottom-nav,.bottom-search{transition:opacity .3s ease,visibility 0s linear 0s}
+body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expanded .bottom-search{
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity .3s ease,visibility 0s linear .3s;
+}
 
 @media (prefers-reduced-motion:reduce){
   .bottom-search.is-opening{animation:none}
   body.is-playing .app-eq i{animation:none;height:10px}
-  .nav-item,.nav-item .ui-icon,.avatar,.switch,.switch-knob,.shell-toast,.np-art{transition:none}
+  .nav-item,.nav-item .ui-icon,.avatar,.switch,.switch-knob,.shell-toast,.np-art,.app-top,.bottom-nav,.bottom-search{transition:none}
 }
 
 /* ── Uploads ──────────────────────────────────────────────────────────── */
