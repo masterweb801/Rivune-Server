@@ -1881,7 +1881,6 @@ const add=document.createElement('span');
     if(t)document.dispatchEvent(new CustomEvent('rivune:toggle-favorite',{detail:{track:t}}));
   };
   npHeart.addEventListener('click',toggleNpFavorite);
-  npHeart.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){toggleNpFavorite(event);}});
   document.addEventListener('rivune:favorites-updated',()=>setFavoriteButton($('expanded-favorite'),queue[current]));
   const npMore=$('np-more'),npMenu=$('np-menu');
   const npMenuItems=()=>[...npMenu.querySelectorAll('[role="menuitem"]')].filter(item=>!item.hidden);
