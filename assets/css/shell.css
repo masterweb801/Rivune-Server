@@ -187,7 +187,7 @@ body.view-settings #home-view,body.view-settings footer,body.view-library #home-
 .account-copy strong{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .account-copy span{color:var(--muted);font-size:13px;line-height:1.45}
 .auth-actions{display:flex;flex-direction:column;gap:10px;margin-top:14px}
-.share-app-icon{width:44px;height:44px;flex:none;margin-left:auto;display:grid;place-items:center;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer}
+.share-app-icon{width:44px;height:44px;flex:none;margin-left:auto;display:grid;place-items:center;padding:0;border-radius:50%;border:0;background:var(--accent2);color:#fff;cursor:pointer}
 .share-app-icon:active{transform:scale(.94)}
 .share-app-icon:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 .auth-btn{
