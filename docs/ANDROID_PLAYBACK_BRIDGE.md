@@ -167,8 +167,10 @@ WebView has no Web Share API, so the page asks the app to open Android's own sha
 
 - The app announces the `nativeShare` capability in the `setNativeMode` handshake. Older apps do not, and
   the page then shows its own WhatsApp, Telegram, Facebook and X links instead.
-- The page sends `share` with `{ "title": string, "text": string, "url": string }`
-  (`window.RivuneApp.nativeShare(title, text, url)`). `url` must be on the trusted RIVUNE host; the app
+- The page sends `share` with `{ "title": string, "text": string, "url": string, "kind": string }`
+  (`window.RivuneApp.nativeShare(title, text, url, kind)`). `kind` is `song`, `playlist` or `app`; the app uses it
+  to label the sheet ("Share song", "Share playlist", "Share app"). For `app`, the app shares its own fixed
+  download link instead of the `url` sent. `url` must be on the trusted RIVUNE host; the app
   ignores anything else, and truncates `title` to 120 and `text` to 300 characters.
 - The app opens an `ACTION_SEND` (`text/plain`) chooser whose text is `text` followed by `url`.
 
