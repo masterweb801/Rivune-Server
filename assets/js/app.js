@@ -1345,10 +1345,9 @@ const add=document.createElement('span');
       mediaSessionMetadataKey=metadataKey;
       try{
         if(track&&'MediaMetadata' in window){
+          // One entry: the server's lock-screen copy (384 px JPEG). iOS 16 shows no artwork for larger images.
           const artwork=artworkUrl?[
-            {src:artworkUrl,sizes:'512x512',...(artworkType?{type:artworkType}:{})},
-            {src:artworkUrl,sizes:'256x256',...(artworkType?{type:artworkType}:{})},
-            {src:artworkUrl,sizes:'128x128',...(artworkType?{type:artworkType}:{})}
+            {src:artworkUrl,sizes:'384x384',...(artworkType?{type:artworkType}:{})}
           ]:[];
           session.metadata=new MediaMetadata({title,artist,album,artwork});
         }else{session.metadata=null;}
