@@ -662,3 +662,6 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
 .np-menu-item svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .np-menu-sub{margin-left:auto;font-size:12px;opacity:.6}
 .np-top{z-index:3}
+/* The player's heart is a 44px button like the other header buttons; colours come from favorites.css. */
+.np-top-actions .track-favorite{flex:0 0 44px;width:44px;height:44px;min-width:44px;opacity:1}
+#expanded-favorite svg{width:20px;height:20px}
