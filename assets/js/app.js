@@ -1210,10 +1210,12 @@ const add=document.createElement('span');
   function sync(){
     const t=queue[current],playing=nativeMode?!!nativePlaybackState?.isPlaying:!audio.paused;
     updateMediaSession(t,playing);
-    $('now-title').textContent=t?.title||'Nothing playing';$('now-artist').textContent=t?.artist||'Choose a track';
+    // Title and artist are only rewritten when they change: sync() runs on every play, pause and buffer event.
+    const setText=(id,value)=>{const node=$(id);if(node.textContent!==value)node.textContent=value;};
+    setText('now-title',t?.title||'Nothing playing');setText('now-artist',t?.artist||'Choose a track');
     setArtwork($('cover'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
     setArtwork($('expanded-art'),t?.artwork_url,(t?.title||'Track')+' artwork',true);
-    $('expanded-title').textContent=t?.title||'Nothing playing';$('expanded-artist').textContent=t?.artist||'Choose a track';
+    setText('expanded-title',t?.title||'Nothing playing');setText('expanded-artist',t?.artist||'Choose a track');
     const npPanel=$('expanded-player');
     const artKey=t?.artwork_url?String(t.artwork_url):'';
     // The blurred backdrop follows the *track*, not the URL string: a queue rebuild (e.g. changing
@@ -1236,14 +1238,15 @@ const add=document.createElement('span');
     if(syncUiKey.playing!==playing){syncUiKey.playing=playing;$('toggle').replaceChildren(icon(playing?'pause':'play',20));$('expanded-toggle').replaceChildren(icon(playing?'pause':'play',30));}
     const loading=nativeMode?nativePlaybackState?.playbackState==='buffering':isBuffering;
     $('toggle').classList.toggle('is-loading',loading);$('expanded-toggle').classList.toggle('is-loading',loading);
-    $('toggle').setAttribute('aria-label',playing?'Pause':'Play');$('expanded-toggle').setAttribute('aria-label',playing?'Pause':'Play');
+    const setAttr=(el,name,value)=>{if(el.getAttribute(name)!==value)el.setAttribute(name,value);};
+    setAttr($('toggle'),'aria-label',playing?'Pause':'Play');setAttr($('expanded-toggle'),'aria-label',playing?'Pause':'Play');
     const modeButton=$('expanded-shuffle');
     const modePresentation={'loop-all':{icon:'repeat',label:'Loop all'},'loop-one':{icon:'repeatOne',label:'Loop one'},'shuffle':{icon:'shuffle',label:'Shuffle'}}[playbackMode];
     if(syncUiKey.mode!==playbackMode){syncUiKey.mode=playbackMode;modeButton.replaceChildren(icon(modePresentation.icon,20));}
-    modeButton.setAttribute('aria-label',modePresentation.label);
-    modeButton.setAttribute('title',modePresentation.label);
-    modeButton.setAttribute('aria-pressed',playbackMode==='shuffle'?'true':'false');
-    modeButton.dataset.mode=playbackMode;
+    setAttr(modeButton,'aria-label',modePresentation.label);
+    setAttr(modeButton,'title',modePresentation.label);
+    setAttr(modeButton,'aria-pressed',playbackMode==='shuffle'?'true':'false');
+    if(modeButton.dataset.mode!==playbackMode)modeButton.dataset.mode=playbackMode;
     modeButton.classList.toggle('selected',playbackMode!=='loop-all');
     updateActiveTrack();
   }
