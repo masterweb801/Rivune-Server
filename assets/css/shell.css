@@ -361,6 +361,9 @@ html:not([data-theme=light]) .home-greeting{color:#b9a2ff}
   background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 25%,transparent) 0%,color-mix(in srgb,var(--bg) 62%,transparent) 48%,var(--bg) 96%);
 }
 html[data-theme=light] .np-backdrop{opacity:.5;filter:blur(46px) saturate(1.25)}
+/* app.js bakes a soft copy of the artwork (.is-soft), so the morph never runs a blur over the screen.
+   glass.css sets the backdrop blur with !important, so this has to be important too. */
+.np-backdrop.is-soft,html[data-theme=light] .np-backdrop.is-soft{filter:none!important}
 .np .np-backdrop{opacity:calc(.62 * var(--p))}
 html[data-theme=light] .np .np-backdrop{opacity:calc(.5 * var(--p))}
 .np-top,.np-body{position:relative;z-index:1}
