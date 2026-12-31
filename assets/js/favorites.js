@@ -110,7 +110,10 @@
     if(track.artwork_url){const img=el('img');img.src=track.artwork_url;img.alt='';img.loading='lazy';art.append(img);}else art.textContent='♫';
     const copy=el('div','favorite-track-copy');copy.append(el('strong','',track.title||'Untitled'),el('span','',track.artist||'Unknown artist'));
     const start=el('button','favorite-track-play','▶');start.type='button';start.setAttribute('aria-label','Play '+(track.title||'song'));start.addEventListener('click',()=>window.RivuneApp?.playTracks(tracks,tracks.findIndex(t=>String(t.id)===String(track.id))));
-    const remove=el('button','favorite-track-remove','♡');remove.type='button';remove.setAttribute('aria-label','Remove '+(track.title||'song')+' from favorites');remove.addEventListener('click',()=>toggle(track));
+    // Same heart as the Home rows (track-favorite): filled and pink, because every row here is a favourite.
+    const remove=el('button','track-favorite is-favorite');remove.type='button';remove.setAttribute('aria-label','Remove '+(track.title||'song')+' from favorites');remove.setAttribute('aria-pressed','true');remove.title='Remove from favourites';
+    remove.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20.8 8.8c0 5.1-8.8 10.2-8.8 10.2S3.2 13.9 3.2 8.8A4.7 4.7 0 0 1 12 6.1a4.7 4.7 0 0 1 8.8 2.7Z"/></svg>';
+    remove.addEventListener('click',()=>toggle(track));
     row.append(art,copy,start,remove);
     return row;
   }
