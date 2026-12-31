@@ -446,12 +446,18 @@ html[data-theme=light] .np .np-backdrop{opacity:calc(.5 * var(--p))}
 }
 
 /* The full-screen player sits above the whole shell. */
-body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expanded .bottom-search{display:none}
+/* Fade the header and bottom bars out with the player instead of removing them in the first frame
+   of the open; they fade back in when the player closes. */
+.app-top,.bottom-nav,.bottom-search{transition:opacity .3s ease,visibility 0s linear 0s}
+body.player-expanded .app-top,body.player-expanded .bottom-nav,body.player-expanded .bottom-search{
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity .3s ease,visibility 0s linear .3s;
+}
 
 @media (prefers-reduced-motion:reduce){
   .bottom-search.is-opening{animation:none}
   body.is-playing .app-eq i{animation:none;height:10px}
-  .nav-item,.nav-item .ui-icon,.avatar,.switch,.switch-knob,.shell-toast,.np-art{transition:none}
+  .nav-item,.nav-item .ui-icon,.avatar,.switch,.switch-knob,.shell-toast,.np-art,.app-top,.bottom-nav,.bottom-search{transition:none}
 }
 
 /* ── Uploads ──────────────────────────────────────────────────────────── */
