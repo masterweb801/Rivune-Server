@@ -1282,6 +1282,7 @@ const add=document.createElement('span');
     if(modeButton.dataset.mode!==playbackMode)modeButton.dataset.mode=playbackMode;
     modeButton.classList.toggle('selected',playbackMode!=='loop-all');
     updateActiveTrack();
+    syncExpandedHeart();
   }
   const listenTracker={trackId:null,lastPositionMs:null,listenedMs:0,playId:null,recorded:false};
   function resetListenTracker(trackId,positionMs=0){
@@ -1680,13 +1681,14 @@ const add=document.createElement('span');
     return m+':'+String(sec).padStart(2,'0');
   }
   function renderSleep(){
-    const btn=$('sleep-timer-btn');if(!btn)return;
-    btn.hidden=!sleepSupported();
+    const item=$('np-menu-sleep');if(!item)return;
+    item.hidden=!sleepSupported();
     const active=sleepActive();
-    btn.classList.toggle('is-active',active);
     const badge=$('sleep-badge');
     if(badge){badge.hidden=!active;badge.textContent=sleepTimer.endOfTrack?'End':String(Math.max(1,Math.ceil((sleepTimer.endsAt-Date.now())/60000)))+'m';}
-    btn.setAttribute('aria-label',active?(sleepTimer.endOfTrack?'Sleep timer: end of track':'Sleep timer: '+sleepRemainingText()+' left'):'Sleep timer');
+    const sub=$('np-menu-sleep-sub');
+    const subText=!active?'Off':(sleepTimer.endOfTrack?'End of track':sleepRemainingText()+' left');
+    if(sub&&sub.textContent!==subText)sub.textContent=subText;
     const status=$('sleep-status');
     if(status)status.textContent=!active?'Music stops after the time you pick.':(sleepTimer.endOfTrack?'Music stops when this track ends.':'Music stops in '+sleepRemainingText()+'.');
     document.querySelectorAll('#sleep-sheet [data-sleep]').forEach(b=>b.classList.toggle('is-selected',active&&sleepTimer.endOfTrack&&b.dataset.sleep==='end'));
@@ -1698,18 +1700,79 @@ const add=document.createElement('span');
   function resetPlayerScroll(){const np=document.getElementById('expanded-player');if(np&&np.scrollTop)np.scrollTop=0;}
   function setSleepSheet(open){
     const sheet=$('sleep-sheet');if(!sheet)return;
-    sheet.hidden=!open;$('sleep-timer-btn').setAttribute('aria-expanded',open?'true':'false');
+    sheet.hidden=!open;
     resetPlayerScroll();
     if(open){renderSleep();const first=sheet.querySelector('button');if(first)first.focus({preventScroll:true});}
   }
   renderSleep();
-  $('sleep-timer-btn').addEventListener('click',()=>setSleepSheet(true));
   $('sleep-sheet').addEventListener('click',e=>{
     if(e.target===$('sleep-sheet')){setSleepSheet(false);return;}
     const b=e.target.closest('[data-sleep]');if(!b)return;
     setSleepTimer(b.dataset.sleep);setSleepSheet(false);
   });
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sleep-sheet').hidden)setSleepSheet(false);});
+  // ---- Player options: the favourite heart and the three-dot menu ----------------------------
+  // The heart is the same element and rules as the Home list heart. Its state is written only when
+  // the track or the favourite changes, and never while the player is moving (the write waits).
+  function syncExpandedHeart(){
+    const heart=document.getElementById('expanded-favorite');
+    if(!heart)return;
+    const player=document.getElementById('expanded-player');
+    if(player&&player.classList.contains('morphing')){heart.dataset.pending='1';return;}
+    delete heart.dataset.pending;
+    const t=queue[current];
+    const key=t?String(t.id)+(window.RivuneFavorites?.isFavorite(t.id)?'1':'0'):'';
+    if(heart.dataset.key===key)return;
+    heart.dataset.key=key;
+    if(!t){heart.hidden=true;return;}
+    heart.hidden=false;
+    syncTrackFavoriteButton(heart,t);
+  }
+  const npHeart=$('expanded-favorite');
+  // Each tap flips the favourite at once (rivune:favorites-updated refreshes the heart); the
+  // debounced sync then sends only the final state, so a burst of taps makes one request.
+  const toggleNpFavorite=event=>{
+    event.preventDefault();event.stopPropagation();
+    const t=queue[current];
+    if(t)document.dispatchEvent(new CustomEvent('rivune:toggle-favorite',{detail:{track:t}}));
+  };
+  npHeart.addEventListener('click',toggleNpFavorite);
+  npHeart.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){toggleNpFavorite(event);}});
+  document.addEventListener('rivune:favorites-updated',syncExpandedHeart);
+  syncExpandedHeart();
+  const npMore=$('np-more'),npMenu=$('np-menu');
+  const npMenuItems=()=>[...npMenu.querySelectorAll('[role="menuitem"]')].filter(item=>!item.hidden);
+  // Look elements up by id here: the morph can call these before this block has run.
+  function closeNpMenu(returnFocus){
+    const menu=document.getElementById('np-menu'),more=document.getElementById('np-more');
+    if(!menu||menu.hidden)return;
+    menu.hidden=true;more.setAttribute('aria-expanded','false');
+    if(returnFocus)more.focus({preventScroll:true});
+  }
+  function openNpMenu(){
+    npMenu.hidden=false;npMore.setAttribute('aria-expanded','true');
+    const first=npMenuItems()[0];if(first)first.focus({preventScroll:true});
+  }
+  npMore.addEventListener('click',()=>{if(npMenu.hidden)openNpMenu();else closeNpMenu(true);});
+  npMore.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();openNpMenu();}});
+  npMenu.addEventListener('keydown',e=>{
+    const items=npMenuItems(),index=items.indexOf(document.activeElement);
+    if(e.key==='ArrowDown'){e.preventDefault();items[Math.min(items.length-1,index+1)].focus();}
+    else if(e.key==='ArrowUp'){e.preventDefault();items[Math.max(0,index-1)].focus();}
+    else if(e.key==='Home'){e.preventDefault();items[0].focus();}
+    else if(e.key==='End'){e.preventDefault();items[items.length-1].focus();}
+    else if(e.key==='Escape'||e.key==='Tab'){closeNpMenu(true);}
+  });
+  document.addEventListener('click',e=>{if(!npMenu.hidden&&!npMore.parentElement.contains(e.target))closeNpMenu(false);});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!npMenu.hidden)closeNpMenu(true);});
+  $('np-menu-playlist').addEventListener('click',()=>{
+    closeNpMenu(false);
+    const t=queue[current];
+    if(!t){shellToast('Play a song first, then add it.');return;}
+    document.dispatchEvent(new CustomEvent('rivune:add-track',{detail:{track:t}}));
+  });
+  $('np-menu-sleep').addEventListener('click',()=>{closeNpMenu(false);setSleepSheet(true);});
+  $('np-menu-share').addEventListener('click',()=>{closeNpMenu(false);shareCurrentTrack();});
   // ---- Up next (queue viewer) ------------------------------------------------------------
   // The queue can hold hundreds of songs, so only a small window of rows is ever in the DOM:
   // a few before the playing song and a chunk after it, with "earlier"/"more" loaded on demand.
@@ -1836,7 +1899,7 @@ const add=document.createElement('span');
       const k=duration?Math.min(1,(now-start)/duration):1;
       setMorph(from+(to-from)*(1-Math.pow(1-k,3)));
       if(k<1)morphFrame=requestAnimationFrame(step);
-      else{morphFrame=0;expanded.classList.remove('morphing');updateTimeline();if(done)done();}
+      else{morphFrame=0;expanded.classList.remove('morphing');updateTimeline();const heart=document.getElementById('expanded-favorite');if(heart&&heart.dataset.pending)syncExpandedHeart();if(done)done();}
     };
     morphFrame=requestAnimationFrame(step);
   };
@@ -1844,12 +1907,14 @@ const add=document.createElement('span');
     expanded.classList.toggle('open',on);
     document.body.classList.toggle('player-expanded',on);
     expanded.setAttribute('aria-hidden',on?'false':'true');
+    document.dispatchEvent(new CustomEvent('rivune:player-state',{detail:on}));
   };
   const finishClose=()=>{
     if(playerTarget!==0)return; // reopened while closing
     openedState(false);setQueueSheet(false);setSleepSheet(false);resetPlayerScroll();
   };
   function setExpanded(open){
+    closeNpMenu(false);
     if(open){
       if(playerTarget===1)return;
       playerTarget=1;
@@ -2291,7 +2356,6 @@ const add=document.createElement('span');
   });
   $('collapse-player').addEventListener('click',()=>minimizePlayer(null));
   $('mini-now').addEventListener('click',()=>setExpanded(true));
-  $('expanded-share').addEventListener('click',shareCurrentTrack);
   openSharedSongFromLink();
   $('mini-now').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setExpanded(true);}});
   const mini=$('mini-player');
@@ -2318,7 +2382,7 @@ const add=document.createElement('span');
   setMorph(0);
   let expandedGesture=null;
   expanded.addEventListener('pointerdown',e=>{
-    if(e.pointerType==='touch'||!e.isPrimary||e.button!==0||e.target.closest('button,input,a,select,textarea'))return;
+    if(e.pointerType==='touch'||!e.isPrimary||e.button!==0||e.target.closest('button,input,a,select,textarea,.track-favorite'))return;
     expandedGesture={id:e.pointerId,x:e.clientX,y:e.clientY};
   });
   expanded.addEventListener('pointermove',e=>{
@@ -2336,7 +2400,7 @@ const add=document.createElement('span');
   document.addEventListener('touchstart',event=>{
     if(event.touches.length!==1){activePlayerTouch=null;return;}
     const target=event.target;
-    if(target.closest('button,input,a,select,textarea,label')){activePlayerTouch=null;return;}
+    if(target.closest('button,input,a,select,textarea,label,.track-favorite')){activePlayerTouch=null;return;}
     const miniTarget=target.closest('#mini-player');
     const expandedTarget=target.closest('#expanded-player');
     const isOpen=expanded.classList.contains('open');
