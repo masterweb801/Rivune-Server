@@ -262,7 +262,10 @@
     }));
     const remove=actionButton('delete',playlist.shared?'Remove from my playlists':'Delete playlist','playlist-delete playlist-action-delete');
     remove.addEventListener('click',async()=>{
-      if(!window.confirm(playlist.shared?'Remove "'+playlist.name+'" from your playlists? It stays with '+(playlist.owner_name||'its owner')+'.':'Delete "'+playlist.name+'" and remove its songs from this playlist?'))return;
+      const ok=playlist.shared
+        ?await confirmAction('Remove playlist?','"'+playlist.name+'" will leave your playlists. It stays with '+(playlist.owner_name||'its owner')+'.','Remove')
+        :await confirmAction('Delete playlist?','"'+playlist.name+'" and its songs will be deleted.','Delete');
+      if(!ok)return;
       const oldPlaylists=playlists.slice();const oldDetail=details[String(playlist.id)];
       playlists=playlists.filter(item=>String(item.id)!==String(playlist.id));delete details[String(playlist.id)];
       activePlaylistId=null;writeCache();renderPlaylistList();
@@ -271,7 +274,7 @@
     });
     const share=actionButton('share','Share playlist','playlist-action-share');share.disabled=!activeTracks.length;
     share.addEventListener('click',()=>openShare(playlist));
-    if(playlist.shared)tools.append(play,random,remove);else tools.append(play,random,share,rename,remove);root.append(tools);
+    if(playlist.shared)tools.append(play,random,share,remove);else tools.append(play,random,share,rename,remove);root.append(tools);
     const canEdit=!playlist.shared||!!playlist.can_edit;
     if(!activeTracks.length){const empty=el('div','empty-state playlist-empty');empty.append(el('strong','','This playlist is empty'),el('p','',playlist.shared?'Songs appear here when '+(playlist.owner_name||'the owner')+' adds them.':'Return to the music library and tap the ＋ button on a song to add it here.'));root.append(empty);return;}
     const list=el('div','playlist-track-list');
@@ -287,7 +290,11 @@
       favorite.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 8.8c0 5.1-8.8 10.2-8.8 10.2S3.2 13.9 3.2 8.8A4.7 4.7 0 0 1 12 6.1a4.7 4.7 0 0 1 8.8 2.7Z"/></svg>';
       favorite.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();document.dispatchEvent(new CustomEvent('rivune:toggle-favorite',{detail:{track}}));});
       const del=el('button','playlist-track-remove','×');del.type='button';del.setAttribute('aria-label','Remove '+track.title+' from playlist');
-      del.addEventListener('click',()=>removeTrack(playlist,track));
+      del.addEventListener('click',async()=>{
+        const ok=await confirmAction('Remove song?','"'+(track.title||'This song')+'" will be removed from "'+playlist.name+'".','Remove');
+        if(!ok)return;
+        removeTrack(playlist,track);
+      });
       if(canEdit)row.append(cover,text,start,favorite,del);else row.append(cover,text,start,favorite);list.append(row);
     });
     root.append(list);updateSyncIndicator();
@@ -482,7 +489,31 @@
   const SHARE_RE=/^[0-9a-f]{32}$/;
   const PENDING_SHARE_KEY='rivune-pending-share';
   const shareUrl=token=>{const url=new URL(window.location.href);url.search='?pl='+token;url.hash='';return url.toString();};
+  // In-app confirmation for destructive actions. Resolves true only when the confirm button is pressed.
+  function confirmAction(title, message, label) {
+    return new Promise(resolve => {
+      const content = el('div', 'playlist-form');
+      content.append(el('p', 'muted', message));
+      const actions = el('div', 'playlist-modal-actions');
+      const cancel = el('button', 'secondary', 'Cancel'); cancel.type = 'button';
+      const confirm = el('button', 'primary playlist-danger', label); confirm.type = 'button';
+      actions.append(cancel, confirm);
+      const dialog = showModal(title, content, actions);
+      let answered = false;
+      const finish = value => {
+        if (answered) return;
+        answered = true; resolve(value); dialog.close();
+      };
+      cancel.addEventListener('click', () => finish(false));
+      confirm.addEventListener('click', () => finish(true));
+      // The × button and a tap outside the dialog close it without confirming.
+      dialog.addEventListener('close', () => finish(false), { once: true });
+    });
+  }
   async function openShare(playlist){
+    // A playlist someone else shared: only the link and sharing options, no mode or Stop sharing controls.
+    const follower=!!playlist.shared;
+    if(follower&&!playlist.share_token){notify('This playlist is no longer shared.');return;}
     const content=el('div','playlist-form');
     const note=el('p','muted','Anyone with this link can listen to the playlist and add it to their own account. Your account details are not shown.');
     // Owner's choice: View only (followers listen) or Editor (followers can also add and remove songs).
@@ -515,7 +546,7 @@
     const copyIcon=actionButton('copy','Copy link','playlist-copy-button');copyIcon.disabled=true;
     copyRow.append(input,copyIcon);
     const social=el('div','playlist-social-row');social.hidden=true;
-    content.append(note,modes,modeNote,copyRow,social);
+    content.append(note,...(follower?[]:[modes,modeNote]),copyRow,social);
     const actions=el('div','playlist-modal-actions');
     const stop=el('button','secondary','Stop sharing');stop.type='button';stop.hidden=true;
     const share=el('button','primary','Share');share.type='button';share.disabled=true;
@@ -524,8 +555,8 @@
     let link='';
     const shareText='Listen to "'+playlist.name+'" on RIVUNE';
     try{
-      const data=await request('',{action:'share',playlist_id:playlist.id});
-      link=shareUrl(data.token);input.value=link;copyIcon.disabled=false;share.disabled=false;stop.hidden=false;
+      const data=follower?{token:playlist.share_token}:await request('',{action:'share',playlist_id:playlist.id});
+      link=shareUrl(data.token);input.value=link;copyIcon.disabled=false;share.disabled=false;stop.hidden=follower;
       currentMode=data.access==='edit'?'edit':'view';paintMode(currentMode);
     }catch(error){dialog.close();notify(error.message);return;}
     [
