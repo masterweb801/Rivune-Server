@@ -1084,7 +1084,8 @@ const add=document.createElement('span');
     canSoftReload:()=>nativeMode&&nativeCapabilities.has('softReload'),
     // Opens Android's own share sheet. Only apps new enough to advertise 'nativeShare' support it.
     canNativeShare:()=>nativeMode&&nativeCapabilities.has('nativeShare'),
-    nativeShare:(title,text,url)=>nativeMode&&nativeCapabilities.has('nativeShare')&&sendNative('share',{title:String(title||''),text:String(text||''),url:String(url||'')}),
+    // kind ('song' | 'playlist' | 'app') lets the app label its share sheet. Older apps ignore it.
+    nativeShare:(title,text,url,kind)=>nativeMode&&nativeCapabilities.has('nativeShare')&&sendNative('share',{title:String(title||''),text:String(text||''),url:String(url||''),kind:String(kind||'')}),
     playTracks:(items,index=0)=>{
       if(!Array.isArray(items)||!items.length)return false;
       const safeIndex=Math.max(0,Math.min(items.length-1,Number(index)||0));
@@ -1572,7 +1573,7 @@ const add=document.createElement('span');
     const text=title+' by '+String(t.artist||'Unknown artist')+' on RIVUNE';
     const link=trackShareLink(t);
     // Inside the Android app: the phone's own share sheet.
-    if(window.RivuneApp?.canNativeShare?.()&&window.RivuneApp.nativeShare(title,text,link))return;
+    if(window.RivuneApp?.canNativeShare?.()&&window.RivuneApp.nativeShare(title,text,link,'song'))return;
     if(typeof navigator.share==='function'){
       try{await navigator.share({title,text,url:link});return;}
       catch(error){if(error&&error.name==='AbortError')return;}
@@ -1586,7 +1587,7 @@ const add=document.createElement('span');
   async function shareApp(){
     const title='RIVUNE';
     // Inside the Android app: the phone's own share sheet, like songs and playlists.
-    if(window.RivuneApp?.canNativeShare?.()&&window.RivuneApp.nativeShare(title,APP_SHARE_TEXT,APP_DOWNLOAD_URL))return;
+    if(window.RivuneApp?.canNativeShare?.()&&window.RivuneApp.nativeShare(title,APP_SHARE_TEXT,APP_DOWNLOAD_URL,'app'))return;
     if(typeof navigator.share==='function'){
       try{await navigator.share({title,text:APP_SHARE_TEXT,url:APP_DOWNLOAD_URL});return;}
       catch(error){if(error&&error.name==='AbortError')return;}

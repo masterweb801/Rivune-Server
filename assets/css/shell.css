@@ -665,3 +665,5 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
 /* The player's heart is a 44px button like the other header buttons; colours come from favorites.css. */
 .np-top-actions .track-favorite{flex:0 0 44px;width:44px;height:44px;min-width:44px;opacity:1}
 #expanded-favorite svg{width:20px;height:20px}
+/* Inactive player heart: same resting look as the other header buttons (full opacity, text colour, same fill). */
+.np-top-actions .track-favorite:not(.is-favorite){opacity:1;color:var(--text);background:color-mix(in srgb,var(--text) 9%,transparent)!important}
