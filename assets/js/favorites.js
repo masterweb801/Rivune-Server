@@ -24,6 +24,13 @@
   const syncingIds = new Set();
   let loaded = false;
   let hasRendered = false;
+  // The list is rebuilt only while it can be seen and the player is closed. Rebuilding a hidden
+  // list, or one behind the full-screen player, does nothing for the reader and stalls the morph.
+  let renderPending = false;
+  const listVisible = () => { const panel = root.closest('[data-lib-panel]'); return !panel || !panel.hidden; };
+  const playerOpen = () => document.body.classList.contains('player-expanded');
+  const renderSoon = () => { if (listVisible() && !playerOpen()) render(); else renderPending = true; };
+  const flushPendingRender = () => { if (renderPending && listVisible() && !playerOpen()) { renderPending = false; render(); } };
   let requestInFlight = false;
   let syncCount = 0;
   let syncErrorShown = false;
@@ -207,7 +214,7 @@
       if(syncingIds.has(id))continue;
       const shouldExist=ids.has(id);
       const action=shouldExist?'add':'remove';
-      syncingIds.add(id);syncCount++;render();
+      syncingIds.add(id);syncCount++;renderSoon();
       try{
         await request(action,id);
         if(shouldExist)serverIds.add(id);else serverIds.delete(id);
@@ -217,7 +224,7 @@
       }catch(error){
         if(!syncErrorShown){notify(error.message);syncErrorShown=true;}
       }finally{
-        syncingIds.delete(id);syncCount=Math.max(0,syncCount-1);render();
+        syncingIds.delete(id);syncCount=Math.max(0,syncCount-1);renderSoon();
       }
       // If the desired local state changed while the request was in flight,
       // the next pass will send only the one operation still needed.
@@ -232,7 +239,7 @@
     else{ids.add(id);tracks=[{...track},...tracks.filter(t=>String(t.id)!==id)];}
     if(hasServerSnapshot)localDirtyIds.delete(id);else localDirtyIds.add(id);
     // Persist and repaint before any network request or account lookup.
-    persist();publish();render();
+    persist();publish();renderSoon();
     const beginSync=()=>{
       persist();
       if(hasServerSnapshot)scheduleSync();
@@ -289,7 +296,8 @@
     finally{requestInFlight=false;}
   }
   document.addEventListener('rivune:toggle-favorite',event=>{if(event.detail?.track)toggle(event.detail.track);});
-  document.addEventListener('rivune:library-tab',event=>{if(event.detail==='favorites'&&auth.user)load();});
+  document.addEventListener('rivune:library-tab',event=>{if(event.detail==='favorites'){flushPendingRender();if(auth.user)load();}});
+  document.addEventListener('rivune:player-state',()=>flushPendingRender());
   document.addEventListener('rivune:auth-changed',event=>{
     accountEpoch++;accountRequest=null;accountId=null;tracks=[];ids=new Set();serverIds=new Set();hasServerSnapshot=false;localDirtyIds.clear();loaded=false;hasRendered=false;requestInFlight=false;if(syncTimer){clearTimeout(syncTimer);syncTimer=null;}syncingIds.clear();syncCount=0;syncErrorShown=false;
     hasMore=false;nextCursor='';pagePromise=null;pageErrorShown=false;listGeneration++;listEl=null;sentinel=null;

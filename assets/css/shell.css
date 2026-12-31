@@ -662,3 +662,13 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
 .pair-actions{display:flex;gap:10px;flex-wrap:wrap}
 .pair-actions .auth-btn{flex:1 1 0;min-width:120px}
 .pair-secondary{opacity:.8}
+/* Player options: the favourite heart (same markup as the Home list) and the three-dot menu. */
+#expanded-favorite[hidden]{display:none}
+.np-more-wrap{position:relative;display:flex;z-index:20}
+.np-menu{position:absolute;top:calc(100% + 8px);right:0;min-width:212px;padding:6px;border-radius:16px;display:flex;flex-direction:column;gap:2px;background:var(--surface);border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.35)}
+.np-menu[hidden],.np-menu-item[hidden]{display:none}
+.np-menu-item{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:11px;background:none;color:var(--text);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.np-menu-item:hover,.np-menu-item:focus-visible{background:var(--glass-hover);outline:none}
+.np-menu-item svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.np-menu-sub{margin-left:auto;font-size:12px;opacity:.6}
+.np-top{z-index:3}
