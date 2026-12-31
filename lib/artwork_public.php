@@ -51,28 +51,46 @@ function rivune_artwork_url(int $trackId): ?string {
   return 'public/artwork/'.$name;
 }
 
+/** Longest side of the lock-screen copy. iOS 16 shows no artwork for covers larger than about 384 px. */
+const RIVUNE_LOCKSCREEN_ARTWORK_SIZE = 384;
+
 /**
- * URL for lock-screen / media-session artwork. iOS lock screens often cannot
- * decode WebP, so WebP covers get a JPEG companion. JPEG/PNG covers are used as-is.
+ * URL for lock-screen / media-session artwork (iOS lock screen and Control Center).
+ * A JPEG no larger than 384 px on its longest side, named by the cover's version, so
+ * it is purged together with the cover. Only this URL is downscaled: artwork_url keeps
+ * the full cover for the app's own screens. Falls back to artwork_url when the copy
+ * cannot be made (no GD, or the public folder is not writable).
  */
 function rivune_artwork_media_url(int $trackId): ?string {
   $url=rivune_artwork_url($trackId);
-  if ($url===null || substr($url,-5)!=='.webp') return $url;
-  $webp=__DIR__.'/../'.$url;
-  $jpeg=substr($webp,0,-5).'-m.jpg';
-  if (!is_file($jpeg)) {
-    if (!function_exists('imagecreatefromwebp') || !function_exists('imagejpeg') || !is_file($webp)) return $url;
-    $image=@imagecreatefromwebp($webp);
-    if (!$image) return $url;
-    $canvas=imagecreatetruecolor(imagesx($image),imagesy($image));
-    if (!$canvas) { imagedestroy($image); return $url; }
-    imagefill($canvas,0,0,imagecolorallocate($canvas,24,24,32));
-    imagecopy($canvas,$image,0,0,0,0,imagesx($image),imagesy($image));
-    $temporary=dirname($jpeg).'/'.bin2hex(random_bytes(8)).'.tmp';
-    $ok=@imagejpeg($canvas,$temporary,86) && @rename($temporary,$jpeg);
-    imagedestroy($canvas); imagedestroy($image);
-    if (!$ok) { @unlink($temporary); return $url; }
-    @chmod($jpeg,0644);
-  }
-  return substr($url,0,-5).'-m.jpg';
+  if ($url===null || strpos($url,'public/artwork/')!==0) return $url;
+  $name=substr($url,strlen('public/artwork/'));
+  $dot=strrpos($name,'.');
+  if ($dot===false) return $url;
+  $copyName=substr($name,0,$dot).'-m'.RIVUNE_LOCKSCREEN_ARTWORK_SIZE.'.jpg';
+  $directory=__DIR__.'/../public/artwork';
+  $copy=$directory.'/'.$copyName;
+  if (is_file($copy)) return 'public/artwork/'.$copyName;
+  if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) return $url;
+  $data=@file_get_contents($directory.'/'.$name);
+  if ($data===false || $data==='') return $url;
+  $image=@imagecreatefromstring($data);
+  if (!$image) return $url;
+  $width=imagesx($image); $height=imagesy($image);
+  $scale=min(1,RIVUNE_LOCKSCREEN_ARTWORK_SIZE/max($width,$height));
+  $targetWidth=max(1,(int)round($width*$scale));
+  $targetHeight=max(1,(int)round($height*$scale));
+  $canvas=imagecreatetruecolor($targetWidth,$targetHeight);
+  if (!$canvas) { imagedestroy($image); return $url; }
+  // JPEG has no alpha: transparent pixels are flattened onto the app's dark background.
+  imagefilledrectangle($canvas,0,0,$targetWidth,$targetHeight,imagecolorallocate($canvas,24,24,32));
+  imagealphablending($canvas,true);
+  imagecopyresampled($canvas,$image,0,0,0,0,$targetWidth,$targetHeight,$width,$height);
+  imagedestroy($image);
+  $temporary=$directory.'/'.bin2hex(random_bytes(8)).'.tmp';
+  $ok=@imagejpeg($canvas,$temporary,86) && @rename($temporary,$copy);
+  imagedestroy($canvas);
+  if (!$ok) { @unlink($temporary); return $url; }
+  @chmod($copy,0644);
+  return 'public/artwork/'.$copyName;
 }

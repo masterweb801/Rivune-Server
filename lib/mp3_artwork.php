@@ -166,6 +166,10 @@ function rivune_save_embedded_artwork(int $trackId, array $artwork): bool {
     $old=$directory.'/'.$trackId.'.'.$other;
     if (is_file($old)) @unlink($old);
   }
+  // Prepare the lock-screen copy now, so the first library load does not resize it.
+  // If that fails the cover is still saved and the lock screen falls back to the full image.
+  require_once __DIR__.'/artwork_public.php';
+  rivune_artwork_media_url($trackId);
   return true;
 }
 
