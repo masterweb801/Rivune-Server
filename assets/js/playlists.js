@@ -338,7 +338,8 @@
       return;
     }
     if (!listLoaded) readCache();
-    renderPlaylistList();
+    // Coming back to the tab must not replace an open playlist with the list. Its detail stays until the user goes back.
+    if (activePlaylistId === null) renderPlaylistList();
     refreshListInBackground();
   }
   // Accepts a full share link (…?pl=TOKEN) or a bare 32-character token.
