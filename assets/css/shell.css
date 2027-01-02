@@ -673,3 +673,19 @@ html[data-theme=light] .np-icon-btn,html[data-theme=light] .np-skip,html[data-th
 html[data-theme=light] .np-icon-btn:hover,html[data-theme=light] .np-skip:hover,html[data-theme=light] .np-top-actions .track-favorite:hover{background:rgba(255,255,255,.9)!important}
 html[data-theme=light] .np-top-actions .track-favorite.is-favorite{color:#d9405f!important}
 .np-top-actions .track-favorite:not(.is-favorite){color:var(--text)}
+
+/* Landscape phones: the transport row stays whole and round. Buttons do not shrink, so the row
+   fits the panel; narrow landscape phones get a smaller set. */
+@media (orientation:landscape) and (max-height:540px){
+  .np-panel .np-controls{gap:6px!important;justify-content:space-between;width:100%}
+  .np-panel .np-controls>*{flex:0 0 auto}
+  .np-panel .np-controls .np-icon-btn{width:38px;height:38px;min-width:38px}
+  .np-panel .np-controls .np-skip{width:42px;height:42px;min-width:42px}
+  .np-panel .np-controls .np-play{width:54px;height:54px;min-width:54px}
+}
+@media (orientation:landscape) and (max-height:540px) and (max-width:700px){
+  .np-panel .np-controls{gap:4px!important}
+  .np-panel .np-controls .np-icon-btn{width:32px;height:32px;min-width:32px}
+  .np-panel .np-controls .np-skip{width:38px;height:38px;min-width:38px}
+  .np-panel .np-controls .np-play{width:48px;height:48px;min-width:48px}
+}
