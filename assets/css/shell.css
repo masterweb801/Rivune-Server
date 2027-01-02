@@ -665,5 +665,11 @@ html[data-theme=light] body .top-search-toggle{background:rgba(255,255,255,.7)!i
 /* The player's heart is a 44px button like the other header buttons; colours come from favorites.css. */
 .np-top-actions .track-favorite{flex:0 0 44px;width:44px;height:44px;min-width:44px;opacity:1}
 #expanded-favorite svg{width:20px;height:20px}
-/* Inactive player heart: same resting look as the other header buttons (full opacity, text colour, same fill). */
-.np-top-actions .track-favorite:not(.is-favorite){opacity:1;color:var(--text);background:color-mix(in srgb,var(--text) 9%,transparent)!important}
+/* Header heart: the same glass as the other header buttons in dark mode (the glass rules in glass.css). */
+/* Light mode: one glass style for the player's round buttons and transport buttons, the same as the home heart. */
+html[data-theme=light] .np-icon-btn,html[data-theme=light] .np-skip,html[data-theme=light] .np-top-actions .track-favorite{
+  background:rgba(255,255,255,.7)!important;box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(70,52,140,.10)!important;color:#4a4168!important;
+}
+html[data-theme=light] .np-icon-btn:hover,html[data-theme=light] .np-skip:hover,html[data-theme=light] .np-top-actions .track-favorite:hover{background:rgba(255,255,255,.9)!important}
+html[data-theme=light] .np-top-actions .track-favorite.is-favorite{color:#d9405f!important}
+.np-top-actions .track-favorite:not(.is-favorite){color:var(--text)}
