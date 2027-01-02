@@ -689,3 +689,13 @@ html[data-theme=light] .np-top-actions .track-favorite.is-favorite{color:#d9405f
   .np-panel .np-controls .np-skip{width:38px;height:38px;min-width:38px}
   .np-panel .np-controls .np-play{width:48px;height:48px;min-width:48px}
 }
+
+/* Large screens, light mode: the engraved search well is a light recess on the light top bar
+   (the dark well above reads as a grey box on white). */
+@media (min-width:621px){
+  html[data-theme=light] body .top-search .top-search-field{
+    background:linear-gradient(180deg,rgba(70,52,140,.08),rgba(70,52,140,.03))!important;
+    border:1px solid rgba(70,52,140,.16)!important;
+    box-shadow:inset 0 2px 4px rgba(70,52,140,.10),inset 0 0 0 1px rgba(70,52,140,.06),0 1px 0 #ffffff!important;
+  }
+}
